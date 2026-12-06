@@ -67,3 +67,22 @@ jobs:
           path: dist/walkie-talkie.tar.gz.gpg
           if-no-files-found: error
           retention-days: 7
+
+  server-validation:
+    if: github.ref == 'refs/heads/custom/family'
+    runs-on: ubuntu-latest
+    # The server fork may not yet have Actions enabled. This job uses no family credentials.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: maicardi/ptt-server
+          ref: 3eb2c03a7af45875d8092e18a8aa197d27647d09
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test channel directory and relay
+        run: ./gradlew --no-daemon build
+      - name: Validate Docker image
+        run: docker build -t ptt-family-server-test .
