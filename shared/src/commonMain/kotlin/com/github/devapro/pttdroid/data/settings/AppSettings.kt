@@ -61,6 +61,10 @@ data class AppSettings(
     val voxSensitivity: Int = 65,
     val voxHangMs: Int = 1000,
     val voxBackground: Boolean = false,
+    val antiFeedback: Boolean = true,
+    val echoCancellation: Boolean = true,
+    val speechGate: Boolean = true,
+    val feedbackHoldMs: Int = 2000,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 

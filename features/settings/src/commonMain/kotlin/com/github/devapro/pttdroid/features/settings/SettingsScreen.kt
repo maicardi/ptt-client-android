@@ -507,6 +507,15 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
                 form.rxNoiseGate, { edit(SettingsEdit.RxNoiseGate(it)) })
         }
     }
+    SectionCard(title = stringResource(Res.string.feedback_title)) {
+        ToggleRow(stringResource(Res.string.feedback_title), stringResource(Res.string.feedback_summary), form.antiFeedback, { edit(SettingsEdit.AntiFeedback(it)) })
+        if (form.antiFeedback) {
+            if (com.github.devapro.pttdroid.domain.canRouteAudioOutput) ToggleRow(stringResource(Res.string.feedback_aec), stringResource(Res.string.feedback_aec_summary), form.echoCancellation, { edit(SettingsEdit.EchoCancellation(it)) })
+            ToggleRow(stringResource(Res.string.feedback_speech), stringResource(Res.string.feedback_speech_summary), form.speechGate, { edit(SettingsEdit.SpeechGate(it)) })
+            Text(stringResource(Res.string.feedback_hold, form.feedbackHoldMs))
+            Slider(value = form.feedbackHoldMs.toFloat(), onValueChange = { edit(SettingsEdit.FeedbackHold(it.roundToInt())) }, valueRange = 500f..5000f, steps = 8)
+        }
+    }
     SectionCard(title = stringResource(Res.string.vox_title)) {
         ToggleRow(stringResource(Res.string.vox_enable), stringResource(Res.string.vox_summary),
             form.voxEnabled, { edit(SettingsEdit.Vox(it)) })

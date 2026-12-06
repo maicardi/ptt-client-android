@@ -169,7 +169,7 @@ class PttControllerTest {
 
     @Test
     fun `VOX waits for floor grant and turning it off releases the channel`() = runTest(UnconfinedTestDispatcher()) {
-        val settings = MutableStateFlow(AppSettings(voxEnabled = true, broadcastStartBipEnabled = false))
+        val settings = MutableStateFlow(AppSettings(voxEnabled = true, broadcastStartBipEnabled = false, antiFeedback = false))
         val (controller, connection, fakes) = harness(this, settings.value, settingsChanges = settings)
         try {
             controller.start()
@@ -194,7 +194,7 @@ class PttControllerTest {
 
     @Test
     fun `incoming playback blocks VOX and the loudspeaker tail cannot request a floor`() = runTest(UnconfinedTestDispatcher()) {
-        val settings = MutableStateFlow(AppSettings(voxEnabled = true))
+        val settings = MutableStateFlow(AppSettings(voxEnabled = true, antiFeedback = false))
         val (controller, connection, fakes) = harness(this, settings.value, settingsChanges = settings)
         try {
             controller.start()

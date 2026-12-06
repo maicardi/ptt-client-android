@@ -11,6 +11,7 @@ import kotlinx.coroutines.channels.ReceiveChannel
 interface VoiceRecorderContract {
     /** Captured PCM frames, sized per `AudioConfig.FRAME_BYTES`. */
     val frames: ReceiveChannel<ByteArray>
+    fun setEchoCancellation(enabled: Boolean) {}
     fun start()
     fun stop()
     fun release()

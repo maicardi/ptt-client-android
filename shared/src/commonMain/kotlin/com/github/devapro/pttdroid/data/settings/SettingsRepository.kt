@@ -59,6 +59,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             voxSensitivity = (prefs[KEY_VOX_SENSITIVITY] ?: 65).coerceIn(0, 100),
             voxHangMs = (prefs[KEY_VOX_HANG] ?: 1000).coerceIn(200, 3000),
             voxBackground = prefs[KEY_VOX_BACKGROUND] ?: false,
+            antiFeedback = prefs[KEY_ANTI_FEEDBACK] ?: true,
+            echoCancellation = prefs[KEY_AEC] ?: true,
+            speechGate = prefs[KEY_SPEECH_GATE] ?: true,
+            feedbackHoldMs = (prefs[KEY_FEEDBACK_HOLD] ?: 2000).coerceIn(500, 5000),
             floatingButtonX = prefs[KEY_FLOATING_X] ?: 0,
             floatingButtonY = prefs[KEY_FLOATING_Y] ?: 300,
         )
@@ -101,6 +105,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_VOX_SENSITIVITY] = settings.voxSensitivity.coerceIn(0, 100)
         prefs[KEY_VOX_HANG] = settings.voxHangMs.coerceIn(200, 3000)
         prefs[KEY_VOX_BACKGROUND] = settings.voxBackground
+        prefs[KEY_ANTI_FEEDBACK] = settings.antiFeedback
+        prefs[KEY_AEC] = settings.echoCancellation
+        prefs[KEY_SPEECH_GATE] = settings.speechGate
+        prefs[KEY_FEEDBACK_HOLD] = settings.feedbackHoldMs.coerceIn(500, 5000)
     }
 
     /** Set up the family profile in a single transaction. */
@@ -141,6 +149,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     // VOX on/off is intentionally available to children as well.
+    suspend fun setVoxSensitivity(value: Int) = edit { prefs ->
+        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_VOX_SENSITIVITY] = value.coerceIn(0, 100)
+    }
+
     suspend fun setVoxEnabled(enabled: Boolean) = edit { prefs ->
         prefs[KEY_VOX] = enabled
     }
@@ -185,6 +197,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     private companion object {
+        val KEY_ANTI_FEEDBACK = booleanPreferencesKey("anti_feedback")
+        val KEY_AEC = booleanPreferencesKey("echo_cancellation")
+        val KEY_SPEECH_GATE = booleanPreferencesKey("speech_gate")
+        val KEY_FEEDBACK_HOLD = intPreferencesKey("feedback_hold_ms")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")
         val KEY_RX_GATE = booleanPreferencesKey("rx_noise_gate")

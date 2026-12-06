@@ -156,4 +156,15 @@
     <string name="vox_listening">VOX: microfono in ascolto</string>
     <string name="vox_transmitting">VOX: in trasmissione</string>
     <string name="vox_tx_short">VOX TX</string>
+    <string name="vox_gate_label">Soglia VOX: %1$d dBFS</string>
+    <string name="vox_meter_label">Mic: %1$d dBFS</string>
+    <string name="vox_feedback">Trasmissione automatica sospesa: feedback tonale</string>
+    <string name="vox_feedback_short">VOX FB</string>
+    <string name="feedback_title">Anti-Larsen</string>
+    <string name="feedback_summary">Attenua i fischi persistenti e sospende il VOX dopo la trasmissione o il rilevamento del feedback.</string>
+    <string name="feedback_aec">Cancellazione eco acustico (Android)</string>
+    <string name="feedback_aec_summary">Utilizza AEC nativa sui dispositivi compatibili.</string>
+    <string name="feedback_speech">Filtro spettrale del parlato</string>
+    <string name="feedback_speech_summary">Esclude toni e segnali fuori dalla banda vocale; non è riconoscimento del parlato.</string>
+    <string name="feedback_hold">Tempo di protezione VOX: %1$d ms</string>
 </resources>

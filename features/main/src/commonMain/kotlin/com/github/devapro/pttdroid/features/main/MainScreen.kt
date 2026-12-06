@@ -95,6 +95,8 @@ fun MainScreen(
     onToggleChildMode: (() -> Unit)? = null,
     voxEnabled: Boolean = false,
     onToggleVox: (() -> Unit)? = null,
+    voxGate: (@Composable () -> Unit)? = null,
+    feedbackBlocked: Boolean = false,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -115,6 +117,7 @@ fun MainScreen(
                         TextButton(onClick = onToggleVox, enabled = state.micPermissionGranted || voxEnabled) {
                             Text(stringResource(when {
                                 !voxEnabled -> Res.string.vox_off
+                                feedbackBlocked -> Res.string.vox_feedback_short
                                 ptt.voxListening && ptt.isTransmitting -> Res.string.vox_tx_short
                                 ptt.voxListening -> Res.string.vox_on
                                 else -> Res.string.vox_paused
@@ -209,6 +212,7 @@ fun MainScreen(
                             modifier = Modifier.widthIn(max = READOUT_MAX_WIDTH),
                         )
                         Spacer(modifier = Modifier.height(16.dp))
+                        voxGate?.invoke()
                         ChannelSelector(
                             channel = ptt.channel,
                             enabled = !ptt.isTransmitting,
@@ -248,6 +252,7 @@ fun MainScreen(
                     )
                     Spacer(modifier = Modifier.height(18.dp))
 
+                    voxGate?.invoke()
                     ChannelSelector(
                         channel = ptt.channel,
                         // Switching channels mid-transmission would strand the floor.

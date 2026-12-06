@@ -5,6 +5,9 @@ import com.github.devapro.pttdroid.audio.AudioConfig
 import com.github.devapro.pttdroid.audio.EnhancingVoicePlayer
 import com.github.devapro.pttdroid.audio.VoxActivity
 import com.github.devapro.pttdroid.audio.VoxPreRoll
+import com.github.devapro.pttdroid.audio.FeedbackGuard
+import com.github.devapro.pttdroid.audio.PcmLevel
+import kotlin.math.log10
 import com.github.devapro.pttdroid.audio.VoicePlayerContract
 import com.github.devapro.pttdroid.audio.VoiceRecorderContract
 import com.github.devapro.pttdroid.data.settings.AppSettings
@@ -83,6 +86,14 @@ class PttController(
     private val voxCapturing = MutableStateFlow(false)
     private val voxOwnsFloor = MutableStateFlow(false)
     private val voxManualHold = MutableStateFlow(false)
+    private val _micDb = MutableStateFlow(-60f)
+    val micDb = _micDb.asStateFlow()
+    private val _feedbackBlocked = MutableStateFlow(false)
+    val feedbackBlocked = _feedbackBlocked.asStateFlow()
+    private val thresholdOverride = MutableStateFlow<Int?>(null)
+    fun previewVoxSensitivity(value: Int?) { thresholdOverride.value = value?.coerceIn(0, 100) }
+    private val lastLocalTx = MutableStateFlow<kotlin.time.TimeMark?>(null)
+    private val feedbackAt = MutableStateFlow<kotlin.time.TimeMark?>(null)
     private val lastLivePlayback = MutableStateFlow<kotlin.time.TimeMark?>(null)
 
     init {
@@ -118,6 +129,7 @@ class PttController(
             scope.launch {
                 changes.collect { settings ->
                     audioSettings.value = settings
+                    recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation)
                     (player as? EnhancingVoicePlayer)?.configure(settings)
                     if (settings.voxEnabled) {
                         if (voxJob?.isActive != true) voxJob = scope.launch { runVox() }
@@ -223,6 +235,7 @@ class PttController(
     fun releaseTalk() {
         val current = _state.value
         if (!current.isTransmitting && !current.isRequestingFloor) return
+        if (current.isTransmitting) lastLocalTx.value = TimeSource.Monotonic.markNow()
         stopTransmit()
         _state.update { it.copy(isTransmitting = false, isRequestingFloor = false) }
         scope.launch { connection.send(TalkRelease) }
@@ -513,8 +526,11 @@ class PttController(
             captureMutex.withLock {
                 if (!isActive || !_state.value.isTransmitting) return@withLock
                 recorder.start()
+                val guard = FeedbackGuard()
                 for (chunk in recorder.frames) {
-                    if (!isActive || !connection.sendAudio(chunk)) break
+                    _micDb.value = (20 * log10(PcmLevel.rms(chunk).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
+                    val audio = if (audioSettings.value.antiFeedback) guard.suppress(chunk, guard.inspect(chunk)) else chunk
+                    if (!isActive || !connection.sendAudio(audio)) break
                 }
             }
         }
@@ -523,6 +539,7 @@ class PttController(
     private fun stopTransmit() {
         audioPumpJob?.cancel()
         audioPumpJob = null
+        _micDb.value = -60f
         voxOwnsFloor.value = false
         voxManualHold.value = false
         // The VOX loop closes its own microphone in finally, before another path can open it.
@@ -532,7 +549,10 @@ class PttController(
     private fun voxAllowed(): Boolean {
         val s = _state.value
         val cfg = audioSettings.value
-        return cfg.voxEnabled && s.canTalk &&
+        val blocked = cfg.antiFeedback && (feedbackAt.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
+        _feedbackBlocked.value = blocked
+        val remoteTail = cfg.antiFeedback && (lastLocalTx.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
+        return cfg.voxEnabled && s.canTalk && !blocked && !remoteTail &&
             (cfg.voxBackground || foregroundProvider.isForeground()) &&
             !historyPlayback.isPlaying && s.historyPlayingId == null &&
             !((player as? EnhancingVoicePlayer)?.recentlyPlaying() ?: false) &&
@@ -556,6 +576,7 @@ class PttController(
 
     private suspend fun captureVox() {
         val detector = VoxActivity()
+        val guard = FeedbackGuard()
         val buffer = VoxPreRoll()
         var requestedAt: kotlin.time.TimeMark? = null
         var sentBip = false
@@ -575,10 +596,21 @@ class PttController(
                 _state.update { if (it.voxListening) it else it.copy(voxListening = true) }
                 val cfg = audioSettings.value
                 val transmitting = _state.value.isTransmitting && voxOwnsFloor.value
-                val speech = detector.observe(frame, cfg.voxSensitivity, transmitting)
+                _micDb.value = (20 * log10(PcmLevel.rms(frame).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
+                val finding = if (cfg.antiFeedback) guard.inspect(frame) else null
+                // Reject narrow-band tones immediately at the gate; a sustained tone triggers a hold.
+                if (finding?.confirmed == true && !voxManualHold.value) {
+                    feedbackAt.value = TimeSource.Monotonic.markNow()
+                    _feedbackBlocked.value = true
+                    break
+                }
+                val rejected = finding != null && (finding.tonal || (cfg.speechGate && !finding.speechLike))
+                val speech = detector.observe(if (rejected && !voxManualHold.value) ByteArray(frame.size) else frame,
+                    thresholdOverride.value ?: cfg.voxSensitivity, transmitting)
+                val safeFrame = if (finding != null) guard.suppress(frame, finding) else frame
 
                 if (requestedAt == null) {
-                    buffer.remember(frame)
+                    buffer.remember(if (rejected) ByteArray(frame.size) else safeFrame)
                     if (speech && requestFloor(automatic = true)) {
                         requestedAt = TimeSource.Monotonic.markNow()
                     }
@@ -587,7 +619,7 @@ class PttController(
 
                 if (!voxOwnsFloor.value || (!transmitting && !_state.value.isRequestingFloor)) break
                 if (!transmitting) {
-                    if (requestedAt.elapsedNow().inWholeMilliseconds >= 1200 || !buffer.queue(frame)) break
+                    if (requestedAt.elapsedNow().inWholeMilliseconds >= 1200 || !buffer.queue(safeFrame)) break
                     continue
                 }
                 if (!sentBip) {
@@ -599,7 +631,7 @@ class PttController(
                         }
                     }
                 }
-                if (!buffer.queue(frame)) break
+                if (!buffer.queue(safeFrame)) break
                 val outgoing = buffer.next() ?: continue
                 if (!voxAllowed() || !voxOwnsFloor.value || !_state.value.isTransmitting) break
                 if (!connection.sendAudio(outgoing)) break
@@ -618,6 +650,7 @@ class PttController(
                 .onFailure { PttLog.w(it) { "Could not stop VOX capture" } }
             while (recorder.frames.tryReceive().isSuccess) Unit
             voxCapturing.value = false
+            _micDb.value = -60f
             _state.update { if (it.voxListening) it.copy(voxListening = false) else it }
         }
     }

@@ -21,6 +21,12 @@ import timber.log.Timber
 class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
 
     private var audioRecord: AudioRecord? = null
+    private var aec: android.media.audiofx.AcousticEchoCanceler? = null
+    @Volatile private var wantAec = true
+    override fun setEchoCancellation(enabled: Boolean) {
+        wantAec = enabled
+        runCatching { aec?.enabled = enabled }
+    }
     private var readJob: Job? = null
 
     /**
@@ -69,6 +75,11 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
 
         Timber.i("AudioRecord ready: %d Hz, buffer %d bytes", AudioConfig.SAMPLE_RATE_HZ, bufferSize)
         audioRecord = record
+        if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
+            runCatching { android.media.audiofx.AcousticEchoCanceler.create(record.audioSessionId) }.getOrNull()?.let {
+                aec = it; runCatching { it.enabled = wantAec }
+            }
+        }
         return record
     }
 
@@ -123,6 +134,7 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
             runCatching { record.release() }
                 .onFailure { Timber.d("AudioRecord.release failed: %s", it.toString()) }
         }
+        runCatching { aec?.release() }; aec = null
         audioRecord = null
     }
 }

@@ -10,8 +10,13 @@ class VoxActivity {
 
     fun reset() { loudFrames = 0; quietMs = 0 }
 
+    companion object {
+        fun thresholdDb(sensitivity: Int): Double = -20.0 - 36.0 * sensitivity.coerceIn(0, 100) / 100.0
+        fun sensitivityForDb(db: Float): Int = kotlin.math.round((-20.0 - db) * 100.0 / 36.0).toInt().coerceIn(0, 100)
+    }
+
     fun observe(pcm: ByteArray, sensitivity: Int, transmitting: Boolean): Boolean {
-        val threshold = 10.0.pow((-20.0 - 36.0 * sensitivity.coerceIn(0, 100) / 100.0) / 20.0)
+        val threshold = 10.0.pow(thresholdDb(sensitivity) / 20.0)
         val loud = PcmLevel.rms(pcm) >= threshold * if (transmitting) 0.65 else 1.0
         if (loud) {
             loudFrames = (loudFrames + 1).coerceAtMost(2)

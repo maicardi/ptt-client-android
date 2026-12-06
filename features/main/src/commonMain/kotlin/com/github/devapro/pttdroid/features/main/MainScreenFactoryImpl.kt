@@ -1,6 +1,8 @@
 package com.github.devapro.pttdroid.features.main
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -59,6 +61,10 @@ class MainScreenFactoryImpl : MainScreenFactory {
 
         val scope = rememberCoroutineScope()
         val controller = koinInject<PttController>()
+        val micDb by controller.micDb.collectAsState()
+        val feedbackBlocked by controller.feedbackBlocked.collectAsState()
+        var tuning by remember { mutableStateOf<Int?>(null) }
+        DisposableEffect(Unit) { onDispose { controller.previewVoxSensitivity(null) } }
         var unlock by remember { mutableStateOf(false) }
         if (FamilyPin.supported && settings.familyPinVerifier.isEmpty()) {
             FamilySetup { name, pin, child ->
@@ -86,6 +92,19 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
             voxEnabled = settings.voxEnabled,
+            feedbackBlocked = feedbackBlocked,
+            voxGate = if (settings.childMode || !FamilyPin.supported) null else ({
+                VoxGate(tuning ?: settings.voxSensitivity, micDb, state.ptt.voxListening || state.ptt.isTransmitting, feedbackBlocked,
+                    onChange = { value -> tuning = value; controller.previewVoxSensitivity(value) },
+                    onFinished = {
+                        val value = tuning
+                        if (value != null) scope.launch {
+                            settingsRepository.setVoxSensitivity(value)
+                            settingsRepository.settings.first { it.voxSensitivity == value || it.childMode }
+                            if (tuning == value) { tuning = null; controller.previewVoxSensitivity(null) }
+                        }
+                    })
+            }),
             onToggleVox = if (!FamilyPin.supported) null else ({
                 scope.launch { settingsRepository.setVoxEnabled(!settings.voxEnabled) }
                 Unit

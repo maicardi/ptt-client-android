@@ -45,6 +45,10 @@ data class SettingsFormState(
     val voxSensitivity: Int = stored.voxSensitivity,
     val voxHangMs: Int = stored.voxHangMs,
     val voxBackground: Boolean = stored.voxBackground,
+    val antiFeedback: Boolean = stored.antiFeedback,
+    val echoCancellation: Boolean = stored.echoCancellation,
+    val speechGate: Boolean = stored.speechGate,
+    val feedbackHoldMs: Int = stored.feedbackHoldMs,
 ) {
     private val parsedAddress: ServerAddress get() = ServerAddress.parse(address)
     private val typedAddress: ServerAddress.Valid? get() = parsedAddress as? ServerAddress.Valid
@@ -92,10 +96,18 @@ data class SettingsFormState(
         voxSensitivity = voxSensitivity,
         voxHangMs = voxHangMs,
         voxBackground = voxBackground,
+        antiFeedback = antiFeedback,
+        echoCancellation = echoCancellation,
+        speechGate = speechGate,
+        feedbackHoldMs = feedbackHoldMs,
     )
 
     /** Applies one field change. The single point [EditSettingsReducer] delegates to. */
     fun apply(edit: SettingsEdit): SettingsFormState = when (edit) {
+        is SettingsEdit.AntiFeedback -> copy(antiFeedback = edit.enabled)
+        is SettingsEdit.EchoCancellation -> copy(echoCancellation = edit.enabled)
+        is SettingsEdit.SpeechGate -> copy(speechGate = edit.enabled)
+        is SettingsEdit.FeedbackHold -> copy(feedbackHoldMs = edit.ms.coerceIn(500, 5000))
         is SettingsEdit.RxAgc -> copy(rxAgcEnabled = edit.enabled)
         is SettingsEdit.RxGain -> copy(rxMaxGainDb = edit.db.coerceIn(6, 30))
         is SettingsEdit.RxNoiseGate -> copy(rxNoiseGate = edit.enabled)

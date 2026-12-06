@@ -60,13 +60,14 @@ object PcmLevel {
 
 /** Live and history share this player. The existing volume control remains downstream. */
 class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePlayerContract by delegate {
-    private data class Config(val enabled: Boolean = true, val maxDb: Int = 24, val gate: Boolean = true)
+    private data class Config(val enabled: Boolean = true, val maxDb: Int = 24, val gate: Boolean = true, val anti: Boolean = true)
     private val config = MutableStateFlow(Config())
     private val processor = ReceiveAudioProcessor()
+    private var feedback = FeedbackGuard()
     private val lastPlayback = MutableStateFlow<TimeMark?>(null)
 
     fun configure(settings: AppSettings) {
-        val updated = Config(settings.rxAgcEnabled, settings.rxMaxGainDb, settings.rxNoiseGate)
+        val updated = Config(settings.rxAgcEnabled, settings.rxMaxGainDb, settings.rxNoiseGate, settings.antiFeedback)
         if (config.value != updated) {
             processor.reset()
             config.value = updated
@@ -79,10 +80,11 @@ class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePla
             (lastPlayback.value?.elapsedNow()?.inWholeMilliseconds?.let { it < 1500 } ?: false)
 
     override fun play(pcm: ByteArray) {
-        if (!recentlyPlaying()) processor.reset()
+        if (!recentlyPlaying()) { processor.reset(); feedback = FeedbackGuard() }
         lastPlayback.value = TimeSource.Monotonic.markNow()
         val c = config.value
-        delegate.play(if (c.enabled) processor.process(pcm, c.maxDb, c.gate) else pcm)
+        val safe = if (c.anti) feedback.suppress(pcm, feedback.inspect(pcm)) else pcm
+        delegate.play(if (c.enabled) processor.process(safe, c.maxDb, c.gate) else safe)
     }
     override fun stop() { delegate.stop(); processor.reset() }
     override fun release() { delegate.release(); processor.reset() }

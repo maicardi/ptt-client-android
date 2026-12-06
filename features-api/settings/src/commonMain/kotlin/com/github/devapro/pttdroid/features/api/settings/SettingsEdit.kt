@@ -24,6 +24,10 @@ sealed interface SettingsEdit {
     data class VoxSensitivity(val value: Int) : SettingsEdit
     data class VoxHang(val ms: Int) : SettingsEdit
     data class VoxBackground(val enabled: Boolean) : SettingsEdit
+    data class AntiFeedback(val enabled: Boolean) : SettingsEdit
+    data class EchoCancellation(val enabled: Boolean) : SettingsEdit
+    data class SpeechGate(val enabled: Boolean) : SettingsEdit
+    data class FeedbackHold(val ms: Int) : SettingsEdit
     data class Mode(val value: ServerMode) : SettingsEdit
     data class Address(val value: String) : SettingsEdit
     data class DisplayName(val value: String) : SettingsEdit

@@ -176,4 +176,15 @@
     <string name="vox_listening">VOX: microphone listening</string>
     <string name="vox_transmitting">VOX: transmitting</string>
     <string name="vox_tx_short">VOX TX</string>
+    <string name="vox_gate_label">VOX threshold: %1$d dBFS</string>
+    <string name="vox_meter_label">Mic: %1$d dBFS</string>
+    <string name="vox_feedback">Automatic transmission paused: tonal feedback</string>
+    <string name="vox_feedback_short">VOX FB</string>
+    <string name="feedback_title">Anti-feedback</string>
+    <string name="feedback_summary">Suppress stable whistles and pause VOX after transmission or detected feedback.</string>
+    <string name="feedback_aec">Acoustic echo cancellation (Android)</string>
+    <string name="feedback_aec_summary">Uses native AEC when supported by the device.</string>
+    <string name="feedback_speech">Spectral speech gate</string>
+    <string name="feedback_speech_summary">Rejects narrow-band tones and signals outside the voice band; not speech recognition.</string>
+    <string name="feedback_hold">VOX protection delay: %1$d ms</string>
 </resources>
