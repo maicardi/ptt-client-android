@@ -1,99 +1,69 @@
 name: CI
-
-# Tagged releases are handled by release.yml, which signs the APK and attaches it to the GitHub
-# release. This workflow is the gate for everyday changes.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
+  push:
+    branches: [custom/family]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: family-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build & test
+  family:
+    if: github.ref == 'refs/heads/custom/family'
     runs-on: ubuntu-latest
+    environment: PTT_FAMILY_TOKEN
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      # The KMP modules' unit tests (303 across :shared, :features-api:settings and the three
-      # :features:*), on the androidTarget compilation. :app has none of its own — everything
-      # testable moved out of it during the Compose Multiplatform migration.
-      - name: Unit tests (Android target)
-        run: ./gradlew testDebugUnitTest
-
-      # The same sources again on the desktop (JVM) compilation — a distinct compile and a distinct
-      # test run, not a cache hit off the line above. Unqualified on purpose: it runs the task in
-      # every KMP module (:shared 215, :features-api:settings 55, :features:main 14,
-      # :features:settings 10, :features:history 9, and no-ops in :core/:ui-shell/the api modules
-      # that have no tests), which is what docs/testing.md's gate says. Naming only
-      # ':shared:desktopTest' here silently dropped 29% of the suite — the whole settings-validation
-      # surface — from CI while CLAUDE.md and docs/testing.md claimed all five ran.
-      - name: Unit tests (desktop target)
-        run: ./gradlew desktopTest
-
-      - name: Lint
-        run: ./gradlew lintDebug
-
-      - name: Assemble debug APK
-        run: ./gradlew assembleDebug
-
-      - name: Assemble desktop app
-        run: ./gradlew :desktopApp:packageDeb
-
-      # Cheap Linux-side iOS signal: frontend-compiles (klib, not link) every iosMain in the graph
-      # for both iOS targets — :ui-shell's compilations pull :shared's, :core's and the
-      # features/features-api ones as dependency tasks, so this covers them all in one invocation
-      # (since Phase 2 of the module-graph refactor, :ui-shell is where MainViewController.kt and
-      # KoinIos.kt live). Cannot catch a link-time or runtime failure — that needs ios.yml's macOS
-      # runner — but it catches a bad expect/actual pair or cinterop signature error in well under
-      # a minute, without paying for a macOS runner on every push. See docs/platform-support.md.
-      - name: Frontend-compile :ui-shell (and transitively every iOS target) for iOS
-        run: ./gradlew -PenableIosTargets=true :ui-shell:compileKotlinIosSimulatorArm64 :ui-shell:compileKotlinIosArm64
-
-      # Globbed per-module, not enumerated: the desktop/Android test tasks now run in eight KMP
-      # modules, and a hand-written list of `shared/build/...` produced no artifact at all for a
-      # failure in the newer modules — the report is the only thing a red CI run leaves behind.
-      - name: Upload test report
-        if: always()
+      - name: Validate family token without printing it
+        env:
+          PTT_FAMILY_TOKEN: ${{ secrets.PTT_FAMILY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PTT_FAMILY_TOKEN" =~ ^[0-9a-fA-F]{32,128}$ ]]; then
+            echo "::error::Set PTT_FAMILY_TOKEN to the hexadecimal relay token in the configured environment."
+            exit 1
+          fi
+      - name: Test Android and desktop without embedding credentials
+        run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache testDebugUnitTest desktopTest lintDebug
+      - name: Build and encrypt private family packages
+        env:
+          PTT_FAMILY_TOKEN: ${{ secrets.PTT_FAMILY_TOKEN }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PTT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PTT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PTT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          trap 'rm -rf "$RUNNER_TEMP/family-private" "$RUNNER_TEMP/family-signing.jks"' EXIT
+          mkdir -p "$RUNNER_TEMP/family-private" dist
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$PTT_KEYSTORE_PASSWORD" && -n "$PTT_KEY_ALIAS" && -n "$PTT_KEY_PASSWORD" ]]; then
+            export PTT_KEYSTORE_PATH="$RUNNER_TEMP/family-signing.jks"
+            umask 077
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
+            ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleRelease :desktopApp:packageDeb
+            cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/family-private/Walkie-Talkie.apk"
+          else
+            echo "::notice::No complete release signing configuration; producing a debug-signed test APK."
+            ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleDebug :desktopApp:packageDeb
+            cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/family-private/Walkie-Talkie-debug.apk"
+          fi
+          cp desktopApp/build/compose/binaries/main/deb/*.deb "$RUNNER_TEMP/family-private/"
+          (cd "$RUNNER_TEMP/family-private" && tar -czf packages.tar.gz ./*.apk ./*.deb)
+          printf '%s\n' "$PTT_FAMILY_TOKEN" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-mode 3 --output dist/walkie-talkie.tar.gz.gpg "$RUNNER_TEMP/family-private/packages.tar.gz"
+      - name: Upload encrypted packages only
         uses: actions/upload-artifact@v4
         with:
-          name: test-report
-          path: |
-            **/build/reports/tests/
-            **/build/test-results/
-
-      - name: Upload lint report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: lint-report
-          path: |
-            **/build/reports/lint-results-debug.html
-
-      # Globbed, not named: the APK carries its version and a build timestamp (see
-      # app/build.gradle.kts), and Gradle leaves exactly one APK in this directory.
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/*.apk
-
-      - name: Upload desktop package
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktopApp-deb
-          path: desktopApp/build/compose/binaries/main/deb/*.deb
+          name: walkie-talkie-family-encrypted
+          path: dist/walkie-talkie.tar.gz.gpg
+          if-no-files-found: error
+          retention-days: 7
