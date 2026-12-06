@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.window.Window
+import com.github.devapro.pttdroid.shared.resources.Res
+import com.github.devapro.pttdroid.shared.resources.family_app_icon
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.window.application
 import cafe.adriel.voyager.navigator.Navigator
 import com.github.devapro.pttdroid.data.settings.AppSettings
@@ -60,7 +63,7 @@ fun main() {
     }
 
     application {
-        Window(onCloseRequest = ::exitApplication, title = "Walkie Talkie") {
+        Window(onCloseRequest = ::exitApplication, title = "Walkie Talkie", icon = painterResource(Res.drawable.family_app_icon)) {
             // Not `koinViewModel()` — desktop has no `ViewModelStoreOwner` for a bare `Window`
             // to bind one to, and since the Voyager step it would not even be the right tool:
             // the feature DI modules register the view models as Koin `single`s, so *any*

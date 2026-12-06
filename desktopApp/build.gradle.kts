@@ -70,6 +70,9 @@ compose.desktop {
             )
             packageName = "WalkieTalkie"
             packageVersion = appVersionName
+            linux {
+                iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/family_app_icon.png"))
+            }
         }
     }
 }
