@@ -59,10 +59,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             voxSensitivity = (prefs[KEY_VOX_SENSITIVITY] ?: 65).coerceIn(0, 100),
             voxHangMs = (prefs[KEY_VOX_HANG] ?: 1000).coerceIn(200, 3000),
             voxBackground = prefs[KEY_VOX_BACKGROUND] ?: false,
-            antiFeedback = prefs[KEY_ANTI_FEEDBACK] ?: true,
+            antiFeedback = prefs[KEY_ANTI_FEEDBACK] ?: false,
             echoCancellation = prefs[KEY_AEC] ?: true,
             speechGate = prefs[KEY_SPEECH_GATE] ?: true,
             feedbackHoldMs = (prefs[KEY_FEEDBACK_HOLD] ?: 2000).coerceIn(500, 5000),
+            multiRxEnabled = prefs[KEY_MULTI_RX_ENABLED] ?: false,
+            pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
             rxChannels = prefs[KEY_RX_CHANNELS].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in AppSettings.CHANNEL_RANGE }.toSet(),
             floatingButtonX = prefs[KEY_FLOATING_X] ?: 0,
             floatingButtonY = prefs[KEY_FLOATING_Y] ?: 300,
@@ -107,6 +109,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_VOX_HANG] = settings.voxHangMs.coerceIn(200, 3000)
         prefs[KEY_VOX_BACKGROUND] = settings.voxBackground
         prefs[KEY_ANTI_FEEDBACK] = settings.antiFeedback
+        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_PTT_TOGGLE] = settings.pttToggle
         prefs[KEY_AEC] = settings.echoCancellation
         prefs[KEY_SPEECH_GATE] = settings.speechGate
         prefs[KEY_FEEDBACK_HOLD] = settings.feedbackHoldMs.coerceIn(500, 5000)
@@ -168,8 +171,21 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         if (value == null) prefs.remove(key) else prefs[key] = value
     }
 
+    /** Enable only after a live server-side verification; never persist the administrative PIN. */
+    suspend fun enableMultiRx(directory: com.github.devapro.pttdroid.network.ChannelDirectoryClient, pin: String) {
+        val current = settings.first()
+        require(!current.childMode && directory.supported(current))
+        require(pin.length == 6 && pin.all { it in '0'..'9' })
+        directory.login(current, pin)
+        edit { prefs -> if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_MULTI_RX_ENABLED] = true }
+    }
+
+    suspend fun disableMultiRx() = edit { prefs ->
+        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_MULTI_RX_ENABLED] = false
+    }
+
     suspend fun setRxChannels(channels: Set<Int>) = edit { prefs ->
-        if (prefs[KEY_CHILD_MODE] != true) {
+        if (prefs[KEY_CHILD_MODE] != true && prefs[KEY_MULTI_RX_ENABLED] == true) {
             prefs[KEY_RX_CHANNELS] = channels.filter { it in AppSettings.CHANNEL_RANGE }.sorted().joinToString(",")
         }
     }
@@ -218,6 +234,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_AEC = booleanPreferencesKey("echo_cancellation")
         val KEY_SPEECH_GATE = booleanPreferencesKey("speech_gate")
         val KEY_FEEDBACK_HOLD = intPreferencesKey("feedback_hold_ms")
+        val KEY_MULTI_RX_ENABLED = booleanPreferencesKey("multi_rx_enabled")
+        val KEY_PTT_TOGGLE = booleanPreferencesKey("ptt_toggle")
         val KEY_RX_CHANNELS = stringPreferencesKey("rx_channels")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")

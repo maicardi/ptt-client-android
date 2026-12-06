@@ -67,6 +67,9 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         val adminSettings = settings?.takeIf { !it.childMode && canHostRelay && !canRouteAudioOutput && directory.supported(it) }
         if (admin && adminSettings != null) ChannelAdminDialog(directory, adminSettings) { admin = false }
         SettingsScreen(
+            multiRxSettings = if (settings?.let { !it.childMode && directory.supported(it) } == true) ({
+                MultiRxAuthorization(repository, directory, settings?.multiRxEnabled == true)
+            }) else null,
             state = state,
             onOpenChannelAdmin = if (adminSettings != null) ({ admin = true }) else null,
             onAction = { action ->

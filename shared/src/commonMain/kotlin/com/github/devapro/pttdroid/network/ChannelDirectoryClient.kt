@@ -115,6 +115,7 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     }
 
     suspend fun login(settings: AppSettings, password: String): ChannelCatalog = apiMutex.withLock {
+        require(password.length == 6 && password.all { it in '0'..'9' }) { "Administrative PIN must have six digits" }
         requireNotNull(call(settings, password)) { "Channel administration API unavailable" }
     }
     suspend fun save(settings: AppSettings, password: String, update: ChannelUpdate): ChannelCatalog = apiMutex.withLock {

@@ -104,6 +104,7 @@ fun SettingsScreen(
     canShowFloatingButton: Boolean = com.github.devapro.pttdroid.domain.canShowFloatingButton,
     canUseHardwareButtons: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
     onOpenChannelAdmin: (() -> Unit)? = null,
+    multiRxSettings: (@Composable () -> Unit)? = null,
 ) {
     // The form exists exactly while the Settings screen is up (see SettingsState.form); the
     // host only renders this branch once OpenSettingsReducer has seeded it, and renders
@@ -143,6 +144,7 @@ fun SettingsScreen(
             canShowFloatingButton = canShowFloatingButton,
             canUseHardwareButtons = canUseHardwareButtons,
             onOpenChannelAdmin = onOpenChannelAdmin,
+            multiRxSettings = multiRxSettings,
             onAction = onAction,
             modifier = modifier,
         )
@@ -158,6 +160,7 @@ private fun SettingsScreenContent(
     canShowFloatingButton: Boolean,
     canUseHardwareButtons: Boolean,
     onOpenChannelAdmin: (() -> Unit)?,
+    multiRxSettings: (@Composable () -> Unit)?,
     onAction: (SettingsAction) -> Unit,
     modifier: Modifier,
 ) {
@@ -263,6 +266,7 @@ private fun SettingsScreenContent(
             if (onOpenChannelAdmin != null) SectionCard(title = stringResource(Res.string.channel_admin)) {
                 Button(onClick = onOpenChannelAdmin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.channel_admin_open)) }
             }
+            multiRxSettings?.invoke()
             FamilyAudioSection(form, onAction)
 
             AppearanceSection(

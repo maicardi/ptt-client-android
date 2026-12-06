@@ -92,7 +92,7 @@ class MultiRxCoordinator(
                 launch { playback(run) }
                 val monitors = mutableMapOf<Int, Monitor>()
                 combine(changes, directory.catalog) { cfg, catalog -> cfg to catalog }.collect { (cfg, catalog) ->
-                    val enabled = !cfg.childMode && cfg.rxChannels.isNotEmpty() && directory.supported(cfg)
+                    val enabled = !cfg.childMode && cfg.multiRxEnabled && cfg.rxChannels.isNotEmpty() && directory.supported(cfg)
                     val wanted = if (enabled && catalog != null) cfg.rxChannels.filter { id ->
                         id != cfg.channel && catalog.channels.any { it.id == id && it.enabled }
                     }.toSet() else emptySet()

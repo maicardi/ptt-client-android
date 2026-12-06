@@ -178,7 +178,7 @@
     <string name="channel_admin">Amministrazione server</string>
     <string name="channel_admin_open">Gestisci canali e PIN</string>
     <string name="channel_admin_hint">Le modifiche valgono per tutti. Un PIN non modificato viene mantenuto; usa Rimuovi per togliere la protezione.</string>
-    <string name="channel_admin_password">Password amministrativa del server</string>
+    <string name="channel_admin_password">PIN amministrativo (6 cifre)</string>
     <string name="channel_name">Nome canale</string>
     <string name="channel_enabled">Attivo</string>
     <string name="channel_pin_set">Impostato</string>
@@ -197,4 +197,11 @@
     <string name="rx_connecting">Connessione</string>
     <string name="rx_save">Salva</string>
     <string name="rx_paused">In pausa: %1$s</string>
+    <string name="multi_rx_title">Multiricezione</string>
+    <string name="multi_rx_enabled">Abilitata su questo dispositivo</string>
+    <string name="multi_rx_disabled">Disabilitata su questo dispositivo</string>
+    <string name="multi_rx_disable">Disabilita multiricezione</string>
+    <string name="multi_rx_enable">Abilita multiricezione</string>
+    <string name="multi_rx_pin_help">Inserisci il PIN amministrativo di sei cifre. Verrà verificato dal server e non salvato.</string>
+    <string name="multi_rx_auth_failed">Autenticazione fallita o server non disponibile. Riprova più tardi.</string>
 </resources>

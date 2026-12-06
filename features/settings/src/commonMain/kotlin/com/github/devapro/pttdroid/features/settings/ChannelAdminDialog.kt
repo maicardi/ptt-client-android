@@ -36,7 +36,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     fun load() {
-        if (busy || password.isBlank()) return
+        if (busy || password.length != 6) return
         val credential = password
         busy=true
         scope.launch {
@@ -56,9 +56,9 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(Res.string.channel_admin), style=MaterialTheme.typography.titleLarge)
                 Text(stringResource(Res.string.channel_admin_hint), style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(password,{password=it}, label={Text(stringResource(Res.string.channel_admin_password))},
+                OutlinedTextField(password,{password=it.filter { c -> c in '0'..'9' }.take(6) }, label={Text(stringResource(Res.string.channel_admin_password))},
                     singleLine=true, enabled=!busy, visualTransformation=PasswordVisualTransformation(),
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password, imeAction=ImeAction.Done),
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword, imeAction=ImeAction.Done),
                     keyboardActions=KeyboardActions(onDone={if (catalog == null) load()}),
                     modifier=Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
                         if (catalog == null && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
@@ -69,7 +69,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                 LaunchedEffect(catalog == null, busy) { if (catalog == null && !busy) focus.requestFocus() }
                 if (status.isNotEmpty()) Text(status, style=MaterialTheme.typography.bodySmall)
                 if (catalog == null) {
-                    Button(enabled=!busy && password.isNotBlank(), onClick=::load) { Text(stringResource(Res.string.channel_admin_login)) }
+                    Button(enabled=!busy && password.length == 6, onClick=::load) { Text(stringResource(Res.string.channel_admin_login)) }
                     TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
                 } else {
                 val numberWidth = 28.dp
@@ -165,7 +165,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
                     TextButton(enabled=!busy,onClick=::load){Text(stringResource(Res.string.channel_reload))}
                     TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
-                    Button(enabled=!busy && catalog!=null && password.isNotBlank() && rows.all{it.pin==null || it.pin.isEmpty() || it.pin.length==4},
+                    Button(enabled=!busy && catalog!=null && password.length == 6 && rows.all{it.pin==null || it.pin.isEmpty() || it.pin.length==4},
                         onClick={
                             if (busy) return@Button
                             val old=catalog ?: return@Button

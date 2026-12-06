@@ -115,17 +115,17 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val rxState by multiRx.state.collectAsState()
         var showRx by remember { mutableStateOf(false) }
         var rxPin by remember { mutableStateOf<ChannelAccessIssue?>(null) }
-        LaunchedEffect(settings.childMode, showPin) {
-            if (settings.childMode || showPin) { showRx = false; rxPin = null }
+        LaunchedEffect(settings.childMode, showPin, settings.multiRxEnabled) {
+            if (settings.childMode || showPin || !settings.multiRxEnabled) { showRx = false; rxPin = null }
         }
-        if (!settings.childMode && showRx) {
+        if (!settings.childMode && settings.multiRxEnabled && showRx) {
             MultiRxDialog(currentCatalog?.channels.orEmpty(), settings.channel, settings.rxChannels, rxState,
                 onDismiss = { showRx = false }, onSave = { selected ->
                     showRx = false
                     scope.launch { settingsRepository.setRxChannels(selected) }
                 }, onPin = { access -> showRx = false; rxPin = access })
         }
-        if (!settings.childMode) rxPin?.let { access ->
+        if (!settings.childMode && settings.multiRxEnabled) rxPin?.let { access ->
             ChannelPinDialog(access, currentCatalog?.channels?.firstOrNull { it.id == access.channel },
                 onDismiss = { rxPin = null }, onSubmit = { pin, remember ->
                     val saved = directory.enter(access.channel, pin, remember)
@@ -170,7 +170,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),
             availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id },
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
-            rxPanel = if (settings.childMode || !directory.supported(settings)) null else ({
+            rxPanel = if (settings.childMode || !settings.multiRxEnabled || !directory.supported(settings)) null else ({
                 MultiRxPanel(settings.channel, settings.rxChannels, currentCatalog?.channels.orEmpty(), rxState,
                     paused = state.ptt.isTransmitting || state.ptt.isRequestingFloor,
                     onConfigure = { showRx = true })

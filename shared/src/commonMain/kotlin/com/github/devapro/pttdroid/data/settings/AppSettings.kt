@@ -61,12 +61,14 @@ data class AppSettings(
     val voxSensitivity: Int = 65,
     val voxHangMs: Int = 1000,
     val voxBackground: Boolean = false,
-    val antiFeedback: Boolean = true,
+    val antiFeedback: Boolean = false,
     val echoCancellation: Boolean = true,
     val speechGate: Boolean = true,
     val feedbackHoldMs: Int = 2000,
     /** Extra channels selected by the adult; the active TX channel is always received. */
     val rxChannels: Set<Int> = emptySet(),
+    val multiRxEnabled: Boolean = false,
+    val pttToggle: Boolean = false,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 
