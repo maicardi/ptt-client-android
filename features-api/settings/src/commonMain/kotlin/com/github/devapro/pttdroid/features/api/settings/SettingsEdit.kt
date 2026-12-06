@@ -17,6 +17,13 @@ import com.github.devapro.pttdroid.data.settings.ThemeMode
  * feature that speaks it.
  */
 sealed interface SettingsEdit {
+    data class RxAgc(val enabled: Boolean) : SettingsEdit
+    data class RxGain(val db: Int) : SettingsEdit
+    data class RxNoiseGate(val enabled: Boolean) : SettingsEdit
+    data class Vox(val enabled: Boolean) : SettingsEdit
+    data class VoxSensitivity(val value: Int) : SettingsEdit
+    data class VoxHang(val ms: Int) : SettingsEdit
+    data class VoxBackground(val enabled: Boolean) : SettingsEdit
     data class Mode(val value: ServerMode) : SettingsEdit
     data class Address(val value: String) : SettingsEdit
     data class DisplayName(val value: String) : SettingsEdit

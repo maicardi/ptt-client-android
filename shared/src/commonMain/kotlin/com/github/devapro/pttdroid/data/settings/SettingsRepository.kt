@@ -52,6 +52,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             ),
             familyPinVerifier = prefs[KEY_FAMILY_PIN].orEmpty(),
             childMode = prefs[KEY_CHILD_MODE] ?: false,
+            rxAgcEnabled = prefs[KEY_RX_AGC] ?: true,
+            rxMaxGainDb = (prefs[KEY_RX_GAIN] ?: 24).coerceIn(6, 30),
+            rxNoiseGate = prefs[KEY_RX_GATE] ?: true,
+            voxEnabled = prefs[KEY_VOX] ?: false,
+            voxSensitivity = (prefs[KEY_VOX_SENSITIVITY] ?: 65).coerceIn(0, 100),
+            voxHangMs = (prefs[KEY_VOX_HANG] ?: 1000).coerceIn(200, 3000),
+            voxBackground = prefs[KEY_VOX_BACKGROUND] ?: false,
             floatingButtonX = prefs[KEY_FLOATING_X] ?: 0,
             floatingButtonY = prefs[KEY_FLOATING_Y] ?: 300,
         )
@@ -87,6 +94,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         // fingerprint happened to be pasted.
         prefs[KEY_CERT_SHA256] = CertificatePin.normalize(settings.certificateSha256)
         prefs[KEY_ACCESS_TOKEN] = settings.accessToken.trim().take(AppSettings.MAX_TOKEN_LENGTH)
+        prefs[KEY_RX_AGC] = settings.rxAgcEnabled
+        prefs[KEY_RX_GAIN] = settings.rxMaxGainDb.coerceIn(6, 30)
+        prefs[KEY_RX_GATE] = settings.rxNoiseGate
+        prefs[KEY_VOX] = settings.voxEnabled
+        prefs[KEY_VOX_SENSITIVITY] = settings.voxSensitivity.coerceIn(0, 100)
+        prefs[KEY_VOX_HANG] = settings.voxHangMs.coerceIn(200, 3000)
+        prefs[KEY_VOX_BACKGROUND] = settings.voxBackground
     }
 
     /** Set up the family profile in a single transaction. */
@@ -124,6 +138,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         if (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { FamilyPin.verify(pin, verifier) }) return false
         edit { prefs -> prefs[KEY_CHILD_MODE] = false }
         return true
+    }
+
+    // VOX on/off is intentionally available to children as well.
+    suspend fun setVoxEnabled(enabled: Boolean) = edit { prefs ->
+        prefs[KEY_VOX] = enabled
     }
 
     suspend fun setChannel(channel: Int) = edit { prefs ->
@@ -166,6 +185,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     private companion object {
+        val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
+        val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")
+        val KEY_RX_GATE = booleanPreferencesKey("rx_noise_gate")
+        val KEY_VOX = booleanPreferencesKey("vox_enabled")
+        val KEY_VOX_SENSITIVITY = intPreferencesKey("vox_sensitivity")
+        val KEY_VOX_HANG = intPreferencesKey("vox_hang_ms")
+        val KEY_VOX_BACKGROUND = booleanPreferencesKey("vox_background")
         val KEY_FAMILY_PIN = stringPreferencesKey("family_pin_verifier")
         val KEY_CHILD_MODE = booleanPreferencesKey("child_mode_enabled")
         val KEY_SERVER_MODE = stringPreferencesKey("server_mode")

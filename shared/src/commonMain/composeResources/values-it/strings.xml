@@ -137,4 +137,22 @@
     <string name="family_pin_wrong">PIN errato</string>
     <string name="family_unlock_action">Sblocca</string>
     <string name="family_cancel">Annulla</string>
+    <string name="rx_audio_title">Ottimizzazione audio in ricezione</string>
+    <string name="rx_agc">Massimizza volume (AGC)</string>
+    <string name="rx_agc_summary">Amplifica le voci deboli, comprime i picchi e limita la distorsione.</string>
+    <string name="rx_gain">Amplificazione massima: +%1$d dB</string>
+    <string name="rx_gate">Riduzione del rumore</string>
+    <string name="rx_gate_summary">Evita di amplificare il rumore di fondo nelle pause.</string>
+    <string name="vox_title">Controllo VOX</string>
+    <string name="vox_enable">Trasmissione vocale automatica</string>
+    <string name="vox_summary">Parlando si apre il canale automaticamente. Il microfono ascolta in locale quando il VOX è attivo; la voce viene trasmessa solo dopo l’autorizzazione del server.</string>
+    <string name="vox_sensitivity">Sensibilità microfono: %1$d%%</string>
+    <string name="vox_hang">Ritardo di rilascio: %1$d ms</string>
+    <string name="vox_background">VOX in background (Android)</string>
+    <string name="vox_background_summary">Consente la trasmissione automatica con app in background o a schermo spento. Anche i rumori ambientali possono essere trasmessi.</string>
+    <string name="vox_on">VOX ON</string>
+    <string name="vox_off">VOX OFF</string>
+    <string name="vox_paused">VOX PAUSA</string>
+    <string name="vox_listening">VOX: microfono in ascolto</string>
+    <string name="vox_transmitting">VOX: in trasmissione</string>
 </resources>

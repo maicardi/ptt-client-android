@@ -157,4 +157,22 @@
     <string name="family_pin_wrong">Incorrect PIN</string>
     <string name="family_unlock_action">Unlock</string>
     <string name="family_cancel">Cancel</string>
+    <string name="rx_audio_title">Incoming audio optimization</string>
+    <string name="rx_agc">Maximize volume (AGC)</string>
+    <string name="rx_agc_summary">Automatically boosts quiet voices, compresses loud peaks and limits clipping.</string>
+    <string name="rx_gain">Maximum gain: +%1$d dB</string>
+    <string name="rx_gate">Noise gate</string>
+    <string name="rx_gate_summary">Avoid boosting background noise in quiet pauses.</string>
+    <string name="vox_title">VOX control</string>
+    <string name="vox_enable">Automatic voice transmission</string>
+    <string name="vox_summary">Speaking opens the channel automatically. The microphone listens locally when armed; speech is sent only after the floor is granted.</string>
+    <string name="vox_sensitivity">Microphone sensitivity: %1$d%%</string>
+    <string name="vox_hang">Release delay: %1$d ms</string>
+    <string name="vox_background">VOX in background (Android)</string>
+    <string name="vox_background_summary">Allow automatic transmission with the app in the background or the screen off. Ambient sounds can be transmitted.</string>
+    <string name="vox_on">VOX ON</string>
+    <string name="vox_off">VOX OFF</string>
+    <string name="vox_paused">VOX PAUSED</string>
+    <string name="vox_listening">VOX: microphone listening</string>
+    <string name="vox_transmitting">VOX: transmitting</string>
 </resources>

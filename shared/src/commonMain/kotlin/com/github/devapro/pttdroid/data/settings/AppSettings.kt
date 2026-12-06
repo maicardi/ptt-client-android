@@ -54,6 +54,13 @@ data class AppSettings(
     val floatingButtonY: Int = 300,
     val familyPinVerifier: String = "",
     val childMode: Boolean = false,
+    val rxAgcEnabled: Boolean = true,
+    val rxMaxGainDb: Int = 24,
+    val rxNoiseGate: Boolean = true,
+    val voxEnabled: Boolean = false,
+    val voxSensitivity: Int = 65,
+    val voxHangMs: Int = 1000,
+    val voxBackground: Boolean = false,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 
