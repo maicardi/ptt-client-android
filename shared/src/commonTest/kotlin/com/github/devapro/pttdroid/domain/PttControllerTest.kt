@@ -168,6 +168,26 @@ class PttControllerTest {
     }
 
     @Test
+    fun `toggle cancels a pending floor request and releases an active floor`() = runTest(UnconfinedTestDispatcher()) {
+        val (controller, connection, _) = harness(this, AppSettings(broadcastStartBipEnabled = false))
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me", 1, 2)))
+            controller.toggleTalk()
+            assertTrue(controller.state.value.isRequestingFloor)
+            controller.toggleTalk()
+            assertFalse(controller.state.value.isRequestingFloor)
+            assertTrue(TalkRelease in connection.sent)
+            controller.toggleTalk()
+            connection.inbound.emit(ConnectionEvent.Control(Floor("me", "Me", isSelf = true)))
+            assertTrue(controller.state.value.isTransmitting)
+            controller.toggleTalk()
+            assertFalse(controller.state.value.isTransmitting)
+        } finally { controller.shutdown() }
+    }
+
+    @Test
     fun `manual PTT sends even sustained tones without acoustic feedback intervention`() = runTest(UnconfinedTestDispatcher()) {
         val settings = AppSettings(antiFeedback = true, broadcastStartBipEnabled = false)
         val (controller, connection, fakes) = harness(this, settings)

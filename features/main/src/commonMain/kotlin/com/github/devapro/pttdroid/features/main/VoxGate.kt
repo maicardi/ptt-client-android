@@ -16,28 +16,13 @@ import com.github.devapro.pttdroid.audio.VoxActivity
 import com.github.devapro.pttdroid.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VoxGate(sensitivity: Int, level: Float, listening: Boolean, blocked: Boolean,
-                     onChange: (Int) -> Unit, onFinished: () -> Unit) {
+                     onChange: (Int) -> Unit, onFinished: () -> Unit, peak: Float = -60f) {
     val db = VoxActivity.thresholdDb(sensitivity).toFloat()
     val shownLevel = if (listening) level else -60f
-    var peak by remember { mutableStateOf(-60f) }
-    var windowMax by remember { mutableStateOf(-60f) }
-    LaunchedEffect(listening) {
-        peak = -60f
-        windowMax = -60f
-        if (listening) while (true) {
-            delay(1500)
-            peak = windowMax
-            windowMax = -60f
-        }
-    }
-    LaunchedEffect(shownLevel, listening) {
-        if (listening) windowMax = maxOf(windowMax, shownLevel)
-    }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val meterColor = when { !listening || blocked -> Color.Gray; shownLevel >= db -> Color(0xff32c984); else -> Color(0xff4b9ce2) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {

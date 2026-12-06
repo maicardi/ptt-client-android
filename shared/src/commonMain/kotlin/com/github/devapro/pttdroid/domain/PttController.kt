@@ -99,6 +99,28 @@ class PttController(
     private val voxManualHold = MutableStateFlow(false)
     private val _micDb = MutableStateFlow(-60f)
     val micDb = _micDb.asStateFlow()
+    private val _micPeakDb = MutableStateFlow(-60f)
+    val micPeakDb = _micPeakDb.asStateFlow()
+    private var peakWindowStarted = TimeSource.Monotonic.markNow()
+    private var peakWindowMax = -60f
+
+    // Called for every captured PCM frame, before any Compose state conflation.
+    private fun updateMicLevel(pcm: ByteArray) {
+        val level = (20 * log10(PcmLevel.rms(pcm).coerceAtLeast(0.001))).toFloat().coerceIn(-60f, 0f)
+        _micDb.value = level
+        if (peakWindowStarted.elapsedNow().inWholeMilliseconds >= 1500) {
+            _micPeakDb.value = peakWindowMax
+            peakWindowStarted = TimeSource.Monotonic.markNow()
+            peakWindowMax = level
+        } else peakWindowMax = maxOf(peakWindowMax, level)
+    }
+
+    private fun resetMicLevel() {
+        _micDb.value = -60f
+        _micPeakDb.value = -60f
+        peakWindowMax = -60f
+        peakWindowStarted = TimeSource.Monotonic.markNow()
+    }
     private val _feedbackBlocked = MutableStateFlow(false)
     val feedbackBlocked = _feedbackBlocked.asStateFlow()
     private val thresholdOverride = MutableStateFlow<Int?>(null)
@@ -155,7 +177,8 @@ class PttController(
             scope.launch {
                 changes.collect { settings ->
                     audioSettings.value = settings
-                    recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation)
+                    recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation &&
+                        !manualFloorInUse() && !voxManualHold.value)
                     (player as? EnhancingVoicePlayer)?.configure(settings)
                     if (settings.voxEnabled) {
                         if (voxJob?.isActive != true) voxJob = scope.launch { runVox() }
@@ -256,6 +279,8 @@ class PttController(
         // A manual hold can take over a VOX transmission; release then ends it normally.
         if (voxOwnsFloor.value && (_state.value.isTransmitting || _state.value.isRequestingFloor)) {
             voxManualHold.value = true
+            recorder.setEchoCancellation(false)
+            _feedbackBlocked.value = false
             return
         }
         requestFloor(automatic = false)
@@ -611,9 +636,11 @@ class PttController(
             if (!isActive) return@launch
             captureMutex.withLock {
                 if (!isActive || !_state.value.isTransmitting) return@withLock
+                recorder.setEchoCancellation(false)
+                resetMicLevel()
                 recorder.start()
                 for (chunk in recorder.frames) {
-                    _micDb.value = (20 * log10(PcmLevel.rms(chunk).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
+                    updateMicLevel(chunk)
                     // Manual PTT is authoritative: no tonal gate, attenuation, muting
                     // or feedback-triggered floor release for the entire transmission.
                     if (!isActive || !connection.sendAudio(chunk)) break
@@ -626,7 +653,7 @@ class PttController(
         audioPumpJob?.cancel()
         audioPumpJob = null
         if (_state.value.isTransmitting) lastLocalTx.value = TimeSource.Monotonic.markNow()
-        _micDb.value = -60f
+        resetMicLevel()
         voxOwnsFloor.value = false
         voxManualHold.value = false
         // The VOX loop closes its own microphone in finally, before another path can open it.
@@ -680,6 +707,8 @@ class PttController(
         try {
             // Discard any tail left by the previous capture session.
             while (recorder.frames.tryReceive().isSuccess) Unit
+            recorder.setEchoCancellation(audioSettings.value.antiFeedback && audioSettings.value.echoCancellation)
+            resetMicLevel()
             recorder.start()
             while (kotlinx.coroutines.currentCoroutineContext().isActive && voxAllowed() && !manualFloorInUse()) {
                 if (requestedAt != null && !voxOwnsFloor.value) break
@@ -692,7 +721,7 @@ class PttController(
                 _state.update { if (it.voxListening) it else it.copy(voxListening = true) }
                 val cfg = audioSettings.value
                 val transmitting = _state.value.isTransmitting && voxOwnsFloor.value
-                _micDb.value = (20 * log10(PcmLevel.rms(frame).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
+                updateMicLevel(frame)
                 val finding = if (cfg.antiFeedback && !voxManualHold.value) guard.inspect(frame) else null
                 // Reject narrow-band tones immediately at the gate; a sustained tone triggers a hold.
                 if (finding?.confirmed == true && !voxManualHold.value) {
@@ -745,7 +774,7 @@ class PttController(
                 .onFailure { PttLog.w(it) { "Could not stop VOX capture" } }
             while (recorder.frames.tryReceive().isSuccess) Unit
             voxCapturing.value = false
-            _micDb.value = -60f
+            resetMicLevel()
             _state.update { if (it.voxListening) it.copy(voxListening = false) else it }
         }
     }

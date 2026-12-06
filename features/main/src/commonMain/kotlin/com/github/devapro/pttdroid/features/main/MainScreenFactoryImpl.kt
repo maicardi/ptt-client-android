@@ -75,6 +75,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         var showPin by remember { mutableStateOf(false) }
         LaunchedEffect(issue) { showPin = issue != null && issue?.code != "channel_disabled" && issue?.code != "channel_pin_rate_limited" }
         val micDb by controller.micDb.collectAsState()
+        val micPeakDb by controller.micPeakDb.collectAsState()
         val feedbackBlocked by controller.feedbackBlocked.collectAsState()
         var tuning by remember { mutableStateOf<Int?>(null) }
         DisposableEffect(Unit) { onDispose { controller.previewVoxSensitivity(null) } }
@@ -184,6 +185,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             }),
             voxGate = if (settings.childMode || !settings.voxEnabled || !FamilyPin.supported) null else ({
                 VoxGate(tuning ?: settings.voxSensitivity, micDb, state.ptt.voxListening || state.ptt.isTransmitting, feedbackBlocked,
+                    peak = micPeakDb,
                     onChange = { value -> tuning = value; controller.previewVoxSensitivity(value) },
                     onFinished = {
                         val value = tuning
