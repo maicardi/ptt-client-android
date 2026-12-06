@@ -61,6 +61,8 @@ class KtorPttConnection : PttConnection {
     override suspend fun connect(endpoint: PttEndpoint) {
         val http = try {
             clientFor(endpoint)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             PttLog.w(e) { "Could not build the TLS client" }
             _events.emit(ConnectionEvent.Disconnected(reason = e.message, cause = e))
@@ -96,21 +98,18 @@ class KtorPttConnection : PttConnection {
                         }
                     }
                 } finally {
-                    clearSession()
+                    clearSession(this)
                 }
             }
             _events.emit(ConnectionEvent.Disconnected(reason = denied ?: "closed"))
             denied?.let { throw ChannelAccessException(it) }
         } catch (e: ChannelAccessException) {
-            clearSession()
             throw e
         } catch (e: CancellationException) {
-            clearSession()
             throw e
         } catch (e: Exception) {
             // The old client logged errors and did nothing — the reconnect call was commented
             // out — so a refused connection never recovered. Surface it instead.
-            clearSession()
             denied?.let {
                 _events.emit(ConnectionEvent.Disconnected(reason = it))
                 throw ChannelAccessException(it)
@@ -128,8 +127,9 @@ class KtorPttConnection : PttConnection {
      * [NonCancellable] the reference would survive its own socket, and the next [sendAudio]
      * would write into a dead one instead of reporting that there is nowhere to write.
      */
-    private suspend fun clearSession() = withContext(NonCancellable) {
-        sessionLock.withLock { session = null }
+    private suspend fun clearSession(expected: DefaultClientWebSocketSession) = withContext(NonCancellable) {
+        // A previous connection's finally may run after a new socket has been installed.
+        sessionLock.withLock { if (session === expected) session = null }
     }
 
     /**

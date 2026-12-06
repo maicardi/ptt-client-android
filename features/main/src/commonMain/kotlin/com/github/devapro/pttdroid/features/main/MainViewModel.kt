@@ -87,7 +87,11 @@ class MainViewModel(
                         action is MainAction.SetPlaybackVolume || action is MainAction.SavePlaybackVolume)) return@launch
             }
             val result = actionProcessor.process(action, _state.value)
-            _state.value = result.state
+            // MainState is a mirror of the controller and the host's permission. A reducer
+            // returns its input snapshot after its side effect; assigning it would undo any
+            // synchronous state emission (notably DesktopPttSessionLauncher.stop()).
+            // Neither field is owned by a reducer. Keep the two authoritative sources intact.
+            _state.update { it.copy(ptt = controller.state.value) }
             result.event?.let { _event.trySend(it) }
             result.action?.let { onAction(it) }
         }

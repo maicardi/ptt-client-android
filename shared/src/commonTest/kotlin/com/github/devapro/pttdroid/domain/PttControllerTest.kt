@@ -746,6 +746,29 @@ class PttControllerTest {
     }
 
     @Test
+    fun `manual stop ignores late events and stays offline until explicit start`() = runTest(UnconfinedTestDispatcher()) {
+        val (controller, connection, fakes) = harness(this)
+        try {
+            controller.start()
+            assertEquals(1, connection.connectCalls)
+            assertEquals(ConnectionStatus.Connecting, controller.state.value.status)
+            controller.stop()
+            assertEquals(ConnectionStatus.Disconnected, controller.state.value.status)
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("late", 1, 2)))
+            advanceTimeBy(KeepalivePolicy().timeoutMs * 2)
+            assertEquals(ConnectionStatus.Disconnected, controller.state.value.status)
+            assertEquals(1, connection.connectCalls)
+            assertEquals(0, fakes.second.prepared)
+            controller.start()
+            assertEquals(2, connection.connectCalls)
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("new", 1, 2)))
+            assertTrue(controller.state.value.isConnected)
+        } finally { controller.shutdown() }
+    }
+
+    @Test
     fun `disconnect resets transmission and floor state`() = runTest(UnconfinedTestDispatcher()) {
         val (controller, connection, _) = harness(this)
         controller.start()

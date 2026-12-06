@@ -43,6 +43,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineStart
 import kotlin.time.TimeSource
 
 /**
@@ -162,6 +165,9 @@ class PttController(
     fun stop() {
         sessionJob?.cancel()
         sessionJob = null
+        // A stopped session must not consume late Welcome/Floor events or arm a watchdog.
+        eventJob?.cancel()
+        eventJob = null
         _channelIssue.value = null
         channelCatalogJob?.cancel()
         channelCatalogJob = null
@@ -171,11 +177,16 @@ class PttController(
         voxJob = null
         stopKeepalive()
         stopTransmit()
-        scope.launch { connection.disconnect() }
+        // Enter the transport close immediately so an old asynchronous stop is less
+        // likely to close the socket opened by a subsequent explicit Connect.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { connection.disconnect() }
+        historyCapture.onSessionClosed()
+        stopHistoryPlayback()
         player.release()
         _state.update {
             it.copy(
                 status = ConnectionStatus.Disconnected,
+                voxListening = false,
                 isTransmitting = false,
                 isRequestingFloor = false,
                 isFloorHeldByOther = false,
@@ -291,8 +302,9 @@ class PttController(
     // --- internals ------------------------------------------------------------------------
 
     private suspend fun runSessionLoop() {
-        while (scope.isActive) {
+        while (currentCoroutineContext().isActive) {
             val settings = settingsProvider()
+            currentCoroutineContext().ensureActive()
             // The stored route and level, re-applied on every connect. The player remembers
             // them across its own prepare()/release(), but it is constructed with the defaults
             // and never sees DataStore itself, so this is where a restored preference reaches
@@ -308,6 +320,7 @@ class PttController(
             // Suspends until the socket closes, then falls through to backoff.
             val retryVersion = channelDirectory?.retry?.value ?: 0L
             val endpoint = channelDirectory?.endpoint(settings) ?: settings.endpoint()
+            currentCoroutineContext().ensureActive()
             try {
                 connection.connect(endpoint)
             } catch (denied: ChannelAccessException) {
@@ -326,7 +339,7 @@ class PttController(
                 continue
             }
 
-            if (!scope.isActive) return
+            currentCoroutineContext().ensureActive()
             val delayMs = reconnectPolicy.nextDelayMs()
             PttLog.i { "Disconnected; retrying in $delayMs ms (attempt ${reconnectPolicy.attempts})" }
             _state.update {
