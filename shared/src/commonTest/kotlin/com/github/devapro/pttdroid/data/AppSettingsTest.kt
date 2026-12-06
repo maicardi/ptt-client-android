@@ -244,7 +244,7 @@ class AppSettingsTest {
     @Test
     fun `the endpoint trims the access token`() {
         assertEquals("s3cret", AppSettings(accessToken = "  s3cret  ").endpoint().accessToken)
-        assertEquals("", AppSettings().endpoint().accessToken)
+        assertEquals(com.github.devapro.pttdroid.shared.generated.RelayDefaults.FAMILY_TOKEN, AppSettings().endpoint().accessToken)
     }
 
     @Test

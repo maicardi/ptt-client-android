@@ -165,6 +165,8 @@ kotlin {
 val pttDefaultsOutputDir = layout.buildDirectory.dir("generated/pttDefaults/kotlin")
 
 val generatePttDefaults by tasks.registering {
+    // Family token is supplied by the build environment, never by source control.
+    val familyToken = providers.environmentVariable("PTT_FAMILY_TOKEN").orElse("")
     val host = defaultRelayHost
     val port = defaultRelayPort
     val tls = defaultRelayTls
@@ -172,6 +174,7 @@ val generatePttDefaults by tasks.registering {
     val versionCode = appVersionCode
     val outputDir = pttDefaultsOutputDir
 
+    inputs.property("familyToken", familyToken)
     inputs.property("defaultRelayHost", host)
     inputs.property("defaultRelayPort", port)
     inputs.property("defaultRelayTls", tls)
@@ -180,6 +183,8 @@ val generatePttDefaults by tasks.registering {
     outputs.dir(outputDir)
 
     doLast {
+        val token = familyToken.get()
+        require(token.isEmpty() || token.matches(Regex("[0-9a-fA-F]{32,128}"))) { "Expected a hexadecimal family token" }
         val packageDir = outputDir.get().asFile
             .resolve("com/github/devapro/pttdroid/shared/generated")
         packageDir.mkdirs()
@@ -193,6 +198,7 @@ val generatePttDefaults by tasks.registering {
             |    const val HOST: String = "$host"
             |    const val PORT: Int = $port
             |    const val TLS: Boolean = $tls
+            |    const val FAMILY_TOKEN: String = "$token"
             |}
             |""".trimMargin()
         )

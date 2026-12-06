@@ -68,7 +68,7 @@ compose.desktop {
                 TargetFormat.Exe,
                 TargetFormat.Dmg,
             )
-            packageName = "PTTdroid"
+            packageName = "WalkieTalkie"
             packageVersion = appVersionName
         }
     }

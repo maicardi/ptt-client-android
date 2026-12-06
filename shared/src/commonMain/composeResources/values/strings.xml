@@ -3,7 +3,7 @@
          AndroidManifest.xml needs the Android resource to keep existing, but MainScreen's title
          bar reads it through the same Compose Multiplatform accessor as every other string on
          screen, so the value is kept here too. -->
-    <string name="app_name">PTTdroid</string>
+    <string name="app_name">Walkie Talkie</string>
 
     <!-- Session status. One vocabulary, shared by the app screen, the widget and the
          notification, so the same session never gets described three different ways. -->

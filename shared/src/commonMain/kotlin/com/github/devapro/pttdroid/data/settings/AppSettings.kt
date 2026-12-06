@@ -52,6 +52,8 @@ data class AppSettings(
     val playbackVolume: Float = DEFAULT_PLAYBACK_VOLUME,
     val floatingButtonX: Int = 0,
     val floatingButtonY: Int = 300,
+    val familyPinVerifier: String = "",
+    val childMode: Boolean = false,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 
@@ -70,7 +72,11 @@ data class AppSettings(
     fun endpoint(): PttEndpoint = PttEndpoint(
         url = webSocketUrl(),
         pinnedSha256 = if (useTls) CertificatePin.normalize(certificateSha256) else "",
-        accessToken = accessToken.trim(),
+        accessToken = accessToken.trim().ifEmpty {
+            // Never send the embedded credential to a custom or unencrypted endpoint.
+            if (!serverMode.isCustom && useTls && serverHost == "ptt.0lim.it" && serverPort == 443)
+                RelayDefaults.FAMILY_TOKEN else ""
+        },
     )
 
     companion object {

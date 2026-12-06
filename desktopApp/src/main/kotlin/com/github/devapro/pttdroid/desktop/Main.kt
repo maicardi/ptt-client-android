@@ -60,7 +60,7 @@ fun main() {
     }
 
     application {
-        Window(onCloseRequest = ::exitApplication, title = "PTTdroid") {
+        Window(onCloseRequest = ::exitApplication, title = "Walkie Talkie") {
             // Not `koinViewModel()` — desktop has no `ViewModelStoreOwner` for a bare `Window`
             // to bind one to, and since the Voyager step it would not even be the right tool:
             // the feature DI modules register the view models as Koin `single`s, so *any*

@@ -6,7 +6,7 @@
 
          translatable="false" because it is the product name, not a phrase: it stays "PTTdroid"
          in every locale. The CMP copy is left out of values-ru/values-sr for the same reason. -->
-    <string name="app_name" translatable="false">PTTdroid</string>
+    <string name="app_name" translatable="false">Walkie Talkie</string>
 
     <!-- Referenced from res/xml/ptt_widget_info.xml (android:description), which is Android XML
          and cannot reach a CMP resource. Not used from Kotlin, so it lives only here. -->

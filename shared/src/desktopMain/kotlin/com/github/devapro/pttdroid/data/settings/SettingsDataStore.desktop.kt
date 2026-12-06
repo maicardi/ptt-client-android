@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import okio.Path.Companion.toPath
 
 /**
- * `$XDG_CONFIG_HOME/ptt-client/settings.preferences_pb`, falling back to
- * `~/.config/ptt-client/...` when the variable is unset — the desktop-native equivalent of the
+ * `$XDG_CONFIG_HOME/walkie-talkie-family/settings.preferences_pb`, falling back to
+ * `~/.config/walkie-talkie-family/...` when the variable is unset — the desktop-native equivalent of the
  * Android build's app-private `filesDir`. Deliberately not `java.io.tmpdir`, which is wiped
  * between logins/reboots on most desktops.
  *
@@ -17,7 +17,7 @@ import okio.Path.Companion.toPath
 internal fun createDesktopSettingsDataStore(): DataStore<Preferences> {
     val configHome = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
         ?: (System.getProperty("user.home") + "/.config")
-    val directory = java.io.File(configHome, "ptt-client")
+    val directory = java.io.File(configHome, "walkie-talkie-family")
     directory.mkdirs()
     val file = java.io.File(directory, "settings.preferences_pb")
     return PreferenceDataStoreFactory.createWithPath(produceFile = { file.absolutePath.toPath() })
