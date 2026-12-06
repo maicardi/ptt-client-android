@@ -109,6 +109,29 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 })
         }
         val currentCatalog = catalog.takeIf { directory.supported(settings) }
+        // Bind only on the radio destination, never inside settings/history or PIN dialogs.
+        LocalRadioKeyboardShortcuts.current?.Bind(
+            enabled = !unlock && !showPin,
+            onStep = { direction ->
+                val live = controller.state.value
+                if (!settings.childMode && !live.isTransmitting && !live.isRequestingFloor) {
+                    val channels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id }?.sorted()
+                        ?: AppSettings.CHANNEL_RANGE.toList()
+                    val target = if (direction > 0) channels.firstOrNull { it > live.channel }
+                        else channels.lastOrNull { it < live.channel }
+                    target?.let { viewModel.onAction(MainAction.SetChannel(it)) }
+                }
+            },
+            onPress = {
+                val live = controller.state.value
+                if (state.micPermissionGranted && live.canTalk &&
+                    !live.isTransmitting && !live.isRequestingFloor) {
+                    controller.requestTalk()
+                    true
+                } else false
+            },
+            onRelease = { controller.releaseTalk() },
+        )
         MainScreen(
             state = state,
             endpoint = "${settings.serverHost}:${settings.serverPort}",

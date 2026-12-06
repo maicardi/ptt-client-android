@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: maicardi/ptt-server
-          ref: 3eb2c03a7af45875d8092e18a8aa197d27647d09
+          ref: 39bfe8b8c364efb22df4bf6f3f04bf2cf6369e39
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
