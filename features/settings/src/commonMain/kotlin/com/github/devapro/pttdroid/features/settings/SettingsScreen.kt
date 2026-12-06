@@ -506,6 +506,10 @@ private fun IdentitySection(
 @Composable
 private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsAction) -> Unit) {
     fun edit(value: SettingsEdit) = onAction(SettingsAction.EditSettings(value))
+    SectionCard(title = stringResource(Res.string.ptt_mode_title)) {
+        ToggleRow(stringResource(Res.string.ptt_mode_toggle), stringResource(Res.string.ptt_mode_summary),
+            form.pttToggle, { edit(SettingsEdit.PttToggle(it)) })
+    }
     SectionCard(title = stringResource(Res.string.rx_audio_title)) {
         ToggleRow(stringResource(Res.string.rx_agc), stringResource(Res.string.rx_agc_summary),
             form.rxAgcEnabled, { edit(SettingsEdit.RxAgc(it)) })

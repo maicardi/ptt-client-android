@@ -3,7 +3,7 @@ package com.github.devapro.pttdroid.audio
 import kotlin.math.*
 
 /** A conservative tonal-feedback detector, not a neural speech recognizer. PCM is 16 kHz. */
-class FeedbackGuard {
+class FeedbackGuard(private val confirmFrames: Int = 3) {
     private var lastBin = -1
     private var count = 0
     private var muteFrames = 0
@@ -70,9 +70,9 @@ class FeedbackGuard {
             }
         }
         val tonal = ratio >= 0.60 || (best >= 32 && ratio >= 0.25 && harmonicEnergy / total >= 0.82)
-        count = if (tonal) { if (abs(best - lastBin) <= 3) (count + 1).coerceAtMost(3) else 1 } else 0
+        count = if (tonal) { if (abs(best - lastBin) <= 3) (count + 1).coerceAtMost(confirmFrames) else 1 } else 0
         lastBin = if (tonal) best else -1
-        return Finding(tonal, count >= 3, best * 16000.0 / 1024, band >= 0.38 && !tonal)
+        return Finding(tonal, count >= confirmFrames, best * 16000.0 / 1024, band >= 0.38 && !tonal)
     }
 
     /**

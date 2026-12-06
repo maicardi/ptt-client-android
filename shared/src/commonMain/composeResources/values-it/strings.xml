@@ -204,4 +204,10 @@
     <string name="multi_rx_enable">Abilita multiricezione</string>
     <string name="multi_rx_pin_help">Inserisci il PIN amministrativo di sei cifre. Verrà verificato dal server e non salvato.</string>
     <string name="multi_rx_auth_failed">Autenticazione fallita o server non disponibile. Riprova più tardi.</string>
+    <string name="ptt_mode_title">Pulsante PTT</string>
+    <string name="ptt_mode_toggle">Modalità Toggle</string>
+    <string name="ptt_mode_summary">Premi per iniziare a trasmettere, premi di nuovo per terminare.</string>
+    <string name="ptt_toggle_stop_caption">STOP</string>
+    <string name="ptt_tap_to_stop">Premi per terminare la trasmissione</string>
+    <string name="ptt_tap_to_talk">Premi per parlare</string>
 </resources>

@@ -297,7 +297,7 @@ class PttController(
     }
 
     fun toggleTalk() {
-        if (_state.value.isTransmitting) releaseTalk() else requestTalk()
+        if (_state.value.isTransmitting || _state.value.isRequestingFloor) releaseTalk() else requestTalk()
     }
 
     /**
@@ -407,7 +407,7 @@ class PttController(
                     markInbound()
                     lastLivePlayback.value = TimeSource.Monotonic.markNow()
                     // Even malformed/out-of-order audio must never be echoed by automatic TX.
-                    if (voxOwnsFloor.value) releaseTalk()
+                    if (voxOwnsFloor.value && !voxManualHold.value) releaseTalk()
                     // Live audio owns the speaker: a history replay standing in the way is
                     // silenced rather than ducked, and the rest of the transmission is heard.
                     stopHistoryPlayback()
@@ -612,19 +612,11 @@ class PttController(
             captureMutex.withLock {
                 if (!isActive || !_state.value.isTransmitting) return@withLock
                 recorder.start()
-                val guard = FeedbackGuard()
                 for (chunk in recorder.frames) {
                     _micDb.value = (20 * log10(PcmLevel.rms(chunk).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
-                    val finding = if (audioSettings.value.antiFeedback) guard.inspect(chunk) else null
-                    if (finding?.confirmed == true) {
-                        markFeedback()
-                        // The microphone is picking up a sustained whistle: release the
-                        // floor, even on manual PTT, so the remote speaker cannot sustain it.
-                        releaseTalk()
-                        break
-                    }
-                    val audio = if (finding != null) guard.suppress(chunk, finding) else chunk
-                    if (!isActive || !connection.sendAudio(audio)) break
+                    // Manual PTT is authoritative: no tonal gate, attenuation, muting
+                    // or feedback-triggered floor release for the entire transmission.
+                    if (!isActive || !connection.sendAudio(chunk)) break
                 }
             }
         }
@@ -650,6 +642,8 @@ class PttController(
     private fun voxAllowed(): Boolean {
         val s = _state.value
         val cfg = audioSettings.value
+        // A manually held VOX floor must not be stopped by any acoustic gate.
+        if (voxOwnsFloor.value && voxManualHold.value) return s.canTalk
         val blocked = cfg.antiFeedback && (feedbackAt.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
         _feedbackBlocked.value = blocked
         val remoteTail = cfg.antiFeedback && (lastLocalTx.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
@@ -678,7 +672,7 @@ class PttController(
 
     private suspend fun captureVox() {
         val detector = VoxActivity()
-        val guard = FeedbackGuard()
+        val guard = FeedbackGuard(confirmFrames = 8)
         val buffer = VoxPreRoll()
         var requestedAt: kotlin.time.TimeMark? = null
         var sentBip = false
@@ -699,9 +693,9 @@ class PttController(
                 val cfg = audioSettings.value
                 val transmitting = _state.value.isTransmitting && voxOwnsFloor.value
                 _micDb.value = (20 * log10(PcmLevel.rms(frame).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
-                val finding = if (cfg.antiFeedback) guard.inspect(frame) else null
+                val finding = if (cfg.antiFeedback && !voxManualHold.value) guard.inspect(frame) else null
                 // Reject narrow-band tones immediately at the gate; a sustained tone triggers a hold.
-                if (finding?.confirmed == true) {
+                if (finding?.confirmed == true && !voxManualHold.value) {
                     markFeedback()
                     break
                 }

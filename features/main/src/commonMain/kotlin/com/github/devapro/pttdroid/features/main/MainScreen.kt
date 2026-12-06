@@ -102,6 +102,7 @@ fun MainScreen(
     channelAccess: (@Composable () -> Unit)? = null,
     channelNames: Map<Int, String> = emptyMap(),
     rxPanel: (@Composable () -> Unit)? = null,
+    pttToggle: Boolean = false,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -192,7 +193,8 @@ fun MainScreen(
                         status = status, enabled = canPress,
                         diameter = minOf(discDiameter(availableWidth * 0.65f, availableHeight * 0.50f), 240.dp),
                         micPermissionGranted = state.micPermissionGranted,
-                        isTransmitting = ptt.isTransmitting, onAction = onAction,
+                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
+                        toggleMode = pttToggle, onAction = onAction,
                     )
                 }
             } else if (availableWidth > availableHeight) {
@@ -235,7 +237,8 @@ fun MainScreen(
                         enabled = canPress,
                         diameter = discDiameter(availableWidth * 0.40f, availableHeight * 0.78f),
                         micPermissionGranted = state.micPermissionGranted,
-                        isTransmitting = ptt.isTransmitting,
+                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
+                        toggleMode = pttToggle,
                         onAction = onAction,
                     )
                 }
@@ -281,7 +284,8 @@ fun MainScreen(
                         enabled = canPress,
                         diameter = discDiameter(availableWidth * 0.86f, availableHeight * if (rxPanel == null) 0.46f else 0.36f),
                         micPermissionGranted = state.micPermissionGranted,
-                        isTransmitting = ptt.isTransmitting,
+                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
+                        toggleMode = pttToggle,
                         onAction = onAction,
                     )
                     Spacer(modifier = Modifier.height(24.dp))
@@ -357,6 +361,7 @@ private fun TalkControl(
     micPermissionGranted: Boolean,
     isTransmitting: Boolean,
     onAction: (MainAction) -> Unit,
+    toggleMode: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         PTTButton(
@@ -368,6 +373,7 @@ private fun TalkControl(
             onToggle = {
                 onAction(if (isTransmitting) MainAction.StopSpeak else MainAction.Speak)
             },
+            toggleMode = toggleMode,
         )
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -382,7 +388,9 @@ private fun TalkControl(
                     status == PttUiStatus.CONNECTING -> Res.string.status_connecting
                     status == PttUiStatus.RECEIVING -> Res.string.ptt_blocked
                     status == PttUiStatus.REQUESTING -> Res.string.ptt_requesting
+                    status == PttUiStatus.TRANSMITTING && toggleMode -> Res.string.ptt_tap_to_stop
                     status == PttUiStatus.TRANSMITTING -> Res.string.ptt_release_to_stop
+                    toggleMode -> Res.string.ptt_tap_to_talk
                     else -> Res.string.ptt_hold_to_talk
                 },
             ),

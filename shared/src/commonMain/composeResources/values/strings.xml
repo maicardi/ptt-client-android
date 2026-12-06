@@ -224,4 +224,10 @@
     <string name="multi_rx_enable">Enable multi-RX</string>
     <string name="multi_rx_pin_help">Enter the six-digit administrative PIN. It will be verified by the server and not stored.</string>
     <string name="multi_rx_auth_failed">Authentication failed or server unavailable. Try again later.</string>
+    <string name="ptt_mode_title">PTT button</string>
+    <string name="ptt_mode_toggle">Toggle mode</string>
+    <string name="ptt_mode_summary">Tap to start transmitting; tap again to stop.</string>
+    <string name="ptt_toggle_stop_caption">STOP</string>
+    <string name="ptt_tap_to_stop">Tap to stop transmitting</string>
+    <string name="ptt_tap_to_talk">Tap to talk</string>
 </resources>

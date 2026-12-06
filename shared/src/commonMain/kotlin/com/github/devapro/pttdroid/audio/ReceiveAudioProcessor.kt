@@ -60,7 +60,7 @@ object PcmLevel {
 
 /** Live and history share this player. The existing volume control remains downstream. */
 class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePlayerContract by delegate {
-    private data class Config(val enabled: Boolean = true, val maxDb: Int = 24, val gate: Boolean = true, val anti: Boolean = true)
+    private data class Config(val enabled: Boolean = true, val maxDb: Int = 24, val gate: Boolean = true, val anti: Boolean = false)
     private val config = MutableStateFlow(Config())
     private val processor = ReceiveAudioProcessor()
     private var feedback = FeedbackGuard()

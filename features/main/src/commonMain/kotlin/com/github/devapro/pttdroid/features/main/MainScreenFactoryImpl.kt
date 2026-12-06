@@ -148,8 +148,10 @@ class MainScreenFactoryImpl : MainScreenFactory {
             },
             onPress = {
                 val live = controller.state.value
-                if (state.micPermissionGranted && live.canTalk &&
-                    !live.isTransmitting && !live.isRequestingFloor) {
+                if (state.micPermissionGranted && settings.pttToggle && (live.canTalk || live.isTransmitting || live.isRequestingFloor)) {
+                    controller.toggleTalk()
+                    false // Space key-up must not release a latched transmission.
+                } else if (state.micPermissionGranted && live.canTalk) {
                     controller.requestTalk()
                     true
                 } else false
@@ -170,6 +172,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),
             availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id },
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
+            pttToggle = settings.pttToggle,
             rxPanel = if (settings.childMode || !settings.multiRxEnabled || !directory.supported(settings)) null else ({
                 MultiRxPanel(settings.channel, settings.rxChannels, currentCatalog?.channels.orEmpty(), rxState,
                     paused = state.ptt.isTransmitting || state.ptt.isRequestingFloor,

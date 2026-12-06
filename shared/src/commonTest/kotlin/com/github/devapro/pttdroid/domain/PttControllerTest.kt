@@ -168,7 +168,7 @@ class PttControllerTest {
     }
 
     @Test
-    fun `manual PTT releases its floor on confirmed acoustic feedback`() = runTest(UnconfinedTestDispatcher()) {
+    fun `manual PTT sends even sustained tones without acoustic feedback intervention`() = runTest(UnconfinedTestDispatcher()) {
         val settings = AppSettings(antiFeedback = true, broadcastStartBipEnabled = false)
         val (controller, connection, fakes) = harness(this, settings)
         try {
@@ -184,9 +184,13 @@ class PttControllerTest {
                 tone[i*2+1] = (value shr 8).toByte()
             }
             repeat(3) { fakes.first.frames.send(tone) }
+            assertFalse(TalkRelease in connection.sent)
+            assertTrue(controller.state.value.isTransmitting)
+            assertFalse(controller.feedbackBlocked.value)
+            assertEquals(3, connection.audioFrames.size)
+            assertTrue(connection.audioFrames.all { it.contentEquals(tone) })
+            controller.releaseTalk()
             assertTrue(TalkRelease in connection.sent)
-            assertFalse(controller.state.value.isTransmitting)
-            assertTrue(controller.feedbackBlocked.value)
         } finally { controller.shutdown() }
     }
 
