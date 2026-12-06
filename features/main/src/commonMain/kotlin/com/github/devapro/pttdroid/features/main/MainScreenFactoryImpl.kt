@@ -115,7 +115,9 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val rxState by multiRx.state.collectAsState()
         var showRx by remember { mutableStateOf(false) }
         var rxPin by remember { mutableStateOf<ChannelAccessIssue?>(null) }
-        LaunchedEffect(settings.childMode) { if (settings.childMode) { showRx = false; rxPin = null } }
+        LaunchedEffect(settings.childMode, showPin) {
+            if (settings.childMode || showPin) { showRx = false; rxPin = null }
+        }
         if (!settings.childMode && showRx) {
             MultiRxDialog(currentCatalog?.channels.orEmpty(), settings.channel, settings.rxChannels, rxState,
                 onDismiss = { showRx = false }, onSave = { selected ->
@@ -170,6 +172,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
             rxPanel = if (settings.childMode || !directory.supported(settings)) null else ({
                 MultiRxPanel(settings.channel, settings.rxChannels, currentCatalog?.channels.orEmpty(), rxState,
+                    paused = state.ptt.isTransmitting || state.ptt.isRequestingFloor,
                     onConfigure = { showRx = true })
             }),
             channelAccess = if (currentIssue == null) null else ({

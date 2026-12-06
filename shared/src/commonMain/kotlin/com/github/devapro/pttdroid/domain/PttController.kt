@@ -174,13 +174,13 @@ class PttController(
 
     private fun stopInternal(preserveRx: Boolean) {
         val oldChannel = _state.value.channel
-        if (preserveRx) scope.launch(start = CoroutineStart.UNDISPATCHED) { multiRx?.finishPrimary(oldChannel) }
-        else multiRx?.stop()
         sessionJob?.cancel()
         sessionJob = null
         // A stopped session must not consume late Welcome/Floor events or arm a watchdog.
         eventJob?.cancel()
         eventJob = null
+        if (preserveRx) scope.launch(start = CoroutineStart.UNDISPATCHED) { multiRx?.finishPrimary(oldChannel) }
+        else multiRx?.stop()
         _channelIssue.value = null
         channelCatalogJob?.cancel()
         channelCatalogJob = null
@@ -274,9 +274,9 @@ class PttController(
             // silently here, leaving `isRequestingFloor` set with no request outstanding — the
             // UI sat waiting and retries were blocked until the next disconnect or a gesture
             // release. Roll the optimistic flag back on failure instead.
-            if (!automatic) {
+            if (!automatic && multiRx?.state?.value?.enabled == true) {
                 stopHistoryPlayback()
-                multiRx?.pauseForTalk()
+                multiRx.pauseForTalk()
             }
             if (!_state.value.isRequestingFloor) return@launch
             if (!connection.send(TalkRequest)) {
@@ -488,7 +488,11 @@ class PttController(
      */
     private fun onKeepaliveTimeout() {
         _state.update { it.copy(lastError = RELAY_SILENT) }
-        restart()
+        if (multiRx?.state?.value?.enabled == true) {
+            stopInternal(true)
+            reconnectPolicy.reset()
+            start()
+        } else restart()
     }
 
     private suspend fun handleControl(message: com.github.devapro.pttdroid.network.protocol.ServerMessage) {
@@ -650,7 +654,7 @@ class PttController(
         _feedbackBlocked.value = blocked
         val remoteTail = cfg.antiFeedback && (lastLocalTx.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
         return cfg.voxEnabled && s.canTalk && !blocked && !remoteTail &&
-            multiRx?.state?.value?.busy != true &&
+            (voxManualHold.value || multiRx?.state?.value?.busy != true) &&
             (cfg.voxBackground || foregroundProvider.isForeground()) &&
             !historyPlayback.isPlaying && s.historyPlayingId == null &&
             !((player as? EnhancingVoicePlayer)?.recentlyPlaying() ?: false) &&

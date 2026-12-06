@@ -44,6 +44,22 @@ class RxQueueTest {
         assertEquals(2, records.first { it.speaker == sa }.frames.size)
     }
 
+    @Test fun pause_leaves_remaining_frames_in_fifo() {
+        val records = mutableListOf<RxArchive>()
+        val q = RxQueue({ 0L }, { records.add(it) })
+        q.begin(a, "a", sa)
+        q.audio(a, sa, pcm(1)); q.audio(a, sa, pcm(2))
+        assertEquals(1.toByte(), q.next()?.pcm?.first())
+        // While playback is paused, only network input continues.
+        q.begin(b, "b", sb); q.audio(b, sb, pcm(3)); q.finish(b)
+        q.audio(a, sa, pcm(4)); q.finish(a)
+        assertEquals(3, q.pendingFrames)
+        assertEquals(2.toByte(), q.next()?.pcm?.first())
+        assertEquals(4.toByte(), q.next()?.pcm?.first())
+        assertEquals(3.toByte(), q.next()?.pcm?.first())
+        assertFalse(q.busy)
+    }
+
     @Test fun disconnect_keeps_partial_history() {
         val records = mutableListOf<RxArchive>()
         val q = RxQueue({ 0L }, { records.add(it) })

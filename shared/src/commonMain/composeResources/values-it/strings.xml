@@ -196,4 +196,5 @@
     <string name="rx_connected">In ascolto</string>
     <string name="rx_connecting">Connessione</string>
     <string name="rx_save">Salva</string>
+    <string name="rx_paused">In pausa: %1$s</string>
 </resources>

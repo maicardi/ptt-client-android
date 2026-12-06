@@ -17,7 +17,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun MultiRxPanel(active: Int, selected: Set<Int>, catalog: List<ChannelInfo>,
-    rx: MultiRxState, onConfigure: () -> Unit) {
+    rx: MultiRxState, paused: Boolean, onConfigure: () -> Unit) {
     val channels = (selected.filter { id -> catalog.any { it.id == id && it.enabled } } + active).distinct().sorted()
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         TextButton(onClick = onConfigure, enabled = catalog.isNotEmpty()) {
@@ -29,10 +29,11 @@ internal fun MultiRxPanel(active: Int, selected: Set<Int>, catalog: List<Channel
             val label = speaker.channel.toString().padStart(2, '0') +
                 (if (speaker.channelName.isBlank()) "" else " – " + speaker.channelName) +
                 (speaker.sender?.let { " · $it" } ?: "")
-            Text(stringResource(Res.string.rx_playing, label), style = MaterialTheme.typography.labelLarge,
+            Text(stringResource(if (paused) Res.string.rx_paused else Res.string.rx_playing, label), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (rx.waiting > 0) Text(stringResource(Res.string.rx_waiting, rx.waiting), style = MaterialTheme.typography.labelMedium)
+        val waiting = rx.waiting + if (paused && speaker != null) 1 else 0
+        if (waiting > 0) Text(stringResource(Res.string.rx_waiting, waiting), style = MaterialTheme.typography.labelMedium)
         if (rx.issues.isNotEmpty()) Text(stringResource(Res.string.rx_attention), color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.labelMedium)
     }
@@ -41,7 +42,7 @@ internal fun MultiRxPanel(active: Int, selected: Set<Int>, catalog: List<Channel
 @Composable
 internal fun MultiRxDialog(catalog: List<ChannelInfo>, active: Int, initial: Set<Int>, rx: MultiRxState,
     onDismiss: () -> Unit, onSave: (Set<Int>) -> Unit, onPin: (ChannelAccessIssue) -> Unit) {
-    var selected by remember(initial) { mutableStateOf(initial) }
+    var selected by remember(initial, active) { mutableStateOf(initial + active) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.rx_configure)) },
@@ -70,7 +71,7 @@ internal fun MultiRxDialog(catalog: List<ChannelInfo>, active: Int, initial: Set
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(selected) }) { Text(stringResource(Res.string.rx_save)) } },
+        confirmButton = { TextButton(onClick = { onSave(if (selected == setOf(active)) emptySet() else selected) }) { Text(stringResource(Res.string.rx_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.family_cancel)) } },
     )
 }

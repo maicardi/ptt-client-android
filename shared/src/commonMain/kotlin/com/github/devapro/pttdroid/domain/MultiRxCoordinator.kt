@@ -8,7 +8,6 @@ import com.github.devapro.pttdroid.history.VoiceRecord
 import com.github.devapro.pttdroid.history.Wav
 import com.github.devapro.pttdroid.network.ChannelAccessException
 import com.github.devapro.pttdroid.network.ChannelAccessIssue
-import com.github.devapro.pttdroid.network.ChannelCatalog
 import com.github.devapro.pttdroid.network.ChannelDirectoryClient
 import com.github.devapro.pttdroid.network.ConnectionEvent
 import com.github.devapro.pttdroid.network.KtorPttConnection
@@ -50,7 +49,6 @@ class MultiRxCoordinator(
     ) {
         val lock = Mutex()
         val queue = RxQueue(clock::nowMs, ::archive)
-        val settings = MutableStateFlow(AppSettings())
         val desired = MutableStateFlow<Set<Int>>(emptySet())
         var job: Job? = null
         fun publish() {
@@ -98,7 +96,6 @@ class MultiRxCoordinator(
                     val wanted = if (enabled && catalog != null) cfg.rxChannels.filter { id ->
                         id != cfg.channel && catalog.channels.any { it.id == id && it.enabled }
                     }.toSet() else emptySet()
-                    run.settings.value = cfg
                     run.desired.value = wanted
                     run.update { it.copy(enabled = enabled, connected = it.connected.intersect(wanted),
                         issues = it.issues.filterKeys { id -> id in wanted }) }
@@ -125,7 +122,7 @@ class MultiRxCoordinator(
     }
 
     fun stop() {
-        val run = running.getAndSet(null) ?: return
+        val run = running.getAndUpdate { null } ?: return
         run.job?.cancel()
         _state.value = MultiRxState()
         // Persist partial messages on explicit disconnect; never touch a new run's state.
@@ -148,7 +145,9 @@ class MultiRxCoordinator(
 
     suspend fun pauseForTalk() {
         val run = running.value ?: return
-        if (state.value.enabled) run.lock.withLock { player.stop() }
+        if (state.value.enabled) run.lock.withLock {
+            if (running.value === run) player.stop()
+        }
     }
 
     private suspend fun playback(run: Run) {
