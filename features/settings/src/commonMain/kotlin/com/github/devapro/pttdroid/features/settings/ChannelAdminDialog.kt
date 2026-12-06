@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,16 +34,21 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    suspend fun load() {
+    val focus = remember { FocusRequester() }
+    fun load() {
+        if (busy || password.isBlank()) return
+        val credential = password
         busy=true
+        scope.launch {
         try {
-            val c = directory.login(settings, password)
+            val c = directory.login(settings, credential)
             catalog=c
             rows=c.channels.sortedBy { it.id }.map { EditRow(it.id,it.name,it.enabled,it.requiresPin) }
             status=""
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { status=e.message ?: "Server unavailable" }
         finally { busy=false }
+        }
     }
     fun change(id:Int, action:(EditRow)->EditRow) { rows=rows.map { if(it.id==id) action(it) else it } }
     Dialog(onDismissRequest={ if(!busy) onDismiss() }, properties=DialogProperties(usePlatformDefaultWidth=false)) {
@@ -47,10 +57,19 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                 Text(stringResource(Res.string.channel_admin), style=MaterialTheme.typography.titleLarge)
                 Text(stringResource(Res.string.channel_admin_hint), style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(password,{password=it}, label={Text(stringResource(Res.string.channel_admin_password))},
-                    singleLine=true, enabled=!busy, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
+                    singleLine=true, enabled=!busy, visualTransformation=PasswordVisualTransformation(),
+                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password, imeAction=ImeAction.Done),
+                    keyboardActions=KeyboardActions(onDone={if (catalog == null) load()}),
+                    modifier=Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
+                        if (catalog == null && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
+                            if (event.type == KeyEventType.KeyDown) load()
+                            true
+                        } else false
+                    })
+                LaunchedEffect(catalog == null, busy) { if (catalog == null && !busy) focus.requestFocus() }
                 if (status.isNotEmpty()) Text(status, style=MaterialTheme.typography.bodySmall)
                 if (catalog == null) {
-                    Button(enabled=!busy && password.isNotBlank(), onClick={scope.launch{load()}}) { Text(stringResource(Res.string.channel_admin_login)) }
+                    Button(enabled=!busy && password.isNotBlank(), onClick=::load) { Text(stringResource(Res.string.channel_admin_login)) }
                     TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
                 } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
@@ -80,7 +99,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                     }
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-                    TextButton(enabled=!busy,onClick={scope.launch{load()}}){Text(stringResource(Res.string.channel_reload))}
+                    TextButton(enabled=!busy,onClick=::load){Text(stringResource(Res.string.channel_reload))}
                     TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
                     Button(enabled=!busy && catalog!=null && password.isNotBlank() && rows.all{it.pin==null || it.pin.isEmpty() || it.pin.length==4},
                         onClick={

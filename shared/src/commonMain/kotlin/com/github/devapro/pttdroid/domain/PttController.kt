@@ -314,7 +314,7 @@ class PttController(
                 val directory = channelDirectory ?: return
                 if (denied.code == "channel_pin_invalid") directory.reject(settings.channel, endpoint.channelPin)
                 _state.update { it.copy(status = ConnectionStatus.Disconnected, isTransmitting = false, isRequestingFloor = false) }
-                _channelIssue.value = ChannelAccessIssue(settings.channel, denied.code)
+                _channelIssue.value = ChannelAccessIssue(settings.channel, denied.code, retryVersion)
                 // No repeated guesses. Disabled channels may be re-enabled by the administrator.
                 if (denied.code == "channel_disabled") {
                     withTimeoutOrNull(30_000) { directory.awaitRetry(retryVersion) }

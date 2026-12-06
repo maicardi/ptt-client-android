@@ -217,7 +217,7 @@ fun MainScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         channelAccess?.invoke()
-                        voxGate?.invoke()
+                        if (voxEnabled) voxGate?.invoke()
                         ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
@@ -260,7 +260,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(18.dp))
 
                     channelAccess?.invoke()
-                    voxGate?.invoke()
+                    if (voxEnabled) voxGate?.invoke()
                     ChannelSelector(
                         channel = ptt.channel,
                         channelName = channelName,

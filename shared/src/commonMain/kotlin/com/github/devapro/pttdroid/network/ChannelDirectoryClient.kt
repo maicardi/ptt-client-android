@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 @Serializable data class ChannelEdit(val id: Int, val name: String, val enabled: Boolean, val pin: String? = null)
 @Serializable data class ChannelUpdate(val revision: Long, val channels: List<ChannelEdit>)
 class ChannelAccessException(val code: String) : Exception(code)
-data class ChannelAccessIssue(val channel: Int, val code: String)
+data class ChannelAccessIssue(val channel: Int, val code: String, val attempt: Long = 0L)
 
 internal expect object ChannelPinVault {
     suspend fun read(channel: Int, repository: SettingsRepository): String?

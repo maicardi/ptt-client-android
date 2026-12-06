@@ -76,6 +76,12 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val feedbackBlocked by controller.feedbackBlocked.collectAsState()
         var tuning by remember { mutableStateOf<Int?>(null) }
         DisposableEffect(Unit) { onDispose { controller.previewVoxSensitivity(null) } }
+        LaunchedEffect(settings.voxEnabled, settings.childMode) {
+            if (!settings.voxEnabled || settings.childMode) {
+                tuning = null
+                controller.previewVoxSensitivity(null)
+            }
+        }
         var unlock by remember { mutableStateOf(false) }
         if (FamilyPin.supported && settings.familyPinVerifier.isEmpty()) {
             FamilySetup { name, pin, child ->
@@ -120,7 +126,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 if (currentIssue.code == "channel_disabled") Text(stringResource(Res.string.channel_disabled))
                 else TextButton(onClick = { showPin = true }) { Text(stringResource(if (currentIssue.code == "channel_pin_rate_limited") Res.string.channel_rate_limited else Res.string.channel_enter_pin)) }
             }),
-            voxGate = if (settings.childMode || !FamilyPin.supported) null else ({
+            voxGate = if (settings.childMode || !settings.voxEnabled || !FamilyPin.supported) null else ({
                 VoxGate(tuning ?: settings.voxSensitivity, micDb, state.ptt.voxListening || state.ptt.isTransmitting, feedbackBlocked,
                     onChange = { value -> tuning = value; controller.previewVoxSensitivity(value) },
                     onFinished = {
