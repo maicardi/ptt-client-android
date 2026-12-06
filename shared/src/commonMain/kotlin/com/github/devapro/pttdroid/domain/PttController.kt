@@ -150,6 +150,7 @@ class PttController(
                         if (voxJob?.isActive != true) voxJob = scope.launch { runVox() }
                     } else {
                         if (voxOwnsFloor.value) releaseTalk()
+                        _feedbackBlocked.value = false
                         voxJob?.cancel()
                         voxJob = null
                     }
@@ -576,6 +577,7 @@ class PttController(
     private fun stopTransmit() {
         audioPumpJob?.cancel()
         audioPumpJob = null
+        if (_state.value.isTransmitting) lastLocalTx.value = TimeSource.Monotonic.markNow()
         _micDb.value = -60f
         voxOwnsFloor.value = false
         voxManualHold.value = false

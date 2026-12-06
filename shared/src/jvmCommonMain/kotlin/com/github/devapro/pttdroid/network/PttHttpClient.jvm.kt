@@ -17,6 +17,7 @@ internal actual fun createPttHttpClient(endpoint: PttEndpoint): HttpClient {
     // behind a tunnel or a real certificate should get.
     val pinned = if (endpoint.isSecure) pinnedTls(endpoint.pinnedSha256) else null
     return HttpClient(OkHttp) {
+        followRedirects = false
         install(WebSockets)
         engine {
             config {
@@ -30,6 +31,8 @@ internal actual fun createPttHttpClient(endpoint: PttEndpoint): HttpClient {
                 // will wait forever" into an ordinary disconnect the reconnect loop can act
                 // on. Matches the relay's own ping period.
                 pingInterval(WS_PING_SECONDS, TimeUnit.SECONDS)
+                followRedirects(false)
+                followSslRedirects(false)
                 if (pinned != null) {
                     sslSocketFactory(pinned.first, pinned.second)
                     hostnameVerifier(PinnedHostnameVerifier)

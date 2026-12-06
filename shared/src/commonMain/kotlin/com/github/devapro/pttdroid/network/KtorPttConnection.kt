@@ -86,8 +86,8 @@ class KtorPttConnection : PttConnection {
                             is Frame.Binary -> if (welcomed) _events.emit(ConnectionEvent.Audio(frame.readBytes())) else Unit
                             is Frame.Text -> {
                                 val message = parseControl(frame.readText()) ?: continue
-                                if (message is ProtocolError && message.code.startsWith("channel_pin_") || message is ProtocolError && message.code == "channel_disabled") {
-                                    denied = (message as ProtocolError).code
+                                if (message is ProtocolError && (message.code.startsWith("channel_pin_") || message.code == "channel_disabled")) {
+                                    denied = message.code
                                 }
                                 if (message is Welcome && !welcomed) { welcomed = true; _events.emit(ConnectionEvent.Connected) }
                                 _events.emit(ConnectionEvent.Control(message))
@@ -111,6 +111,10 @@ class KtorPttConnection : PttConnection {
             // The old client logged errors and did nothing — the reconnect call was commented
             // out — so a refused connection never recovered. Surface it instead.
             clearSession()
+            denied?.let {
+                _events.emit(ConnectionEvent.Disconnected(reason = it))
+                throw ChannelAccessException(it)
+            }
             PttLog.w(e) { "WebSocket connect failed" }
             _events.emit(ConnectionEvent.Disconnected(reason = describe(e), cause = e))
         }

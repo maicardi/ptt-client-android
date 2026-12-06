@@ -66,6 +66,7 @@ import platform.Foundation.serverTrust
 internal actual fun createPttHttpClient(endpoint: PttEndpoint): HttpClient {
     val pin = endpoint.pinnedSha256
     return HttpClient(Darwin) {
+        followRedirects = false
         install(WebSockets)
         engine {
             handleChallenge { _, _, challenge, completionHandler ->

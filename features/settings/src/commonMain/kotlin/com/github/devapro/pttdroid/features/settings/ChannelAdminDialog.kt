@@ -32,7 +32,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
     suspend fun load() {
         busy=true
         try {
-            val c = directory.refresh(settings) ?: error("Channel API unavailable; update server")
+            val c = directory.login(settings, password)
             catalog=c
             rows=c.channels.sortedBy { it.id }.map { EditRow(it.id,it.name,it.enabled,it.requiresPin) }
             status=""
@@ -40,7 +40,6 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
         catch (e: Exception) { status=e.message ?: "Server unavailable" }
         finally { busy=false }
     }
-    LaunchedEffect(Unit) { load() }
     fun change(id:Int, action:(EditRow)->EditRow) { rows=rows.map { if(it.id==id) action(it) else it } }
     Dialog(onDismissRequest={ if(!busy) onDismiss() }, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(modifier=Modifier.widthIn(max=850.dp).fillMaxWidth(.95f).fillMaxHeight(.9f), shape=MaterialTheme.shapes.large) {
@@ -50,6 +49,10 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                 OutlinedTextField(password,{password=it}, label={Text(stringResource(Res.string.channel_admin_password))},
                     singleLine=true, enabled=!busy, visualTransformation=PasswordVisualTransformation(), modifier=Modifier.fillMaxWidth())
                 if (status.isNotEmpty()) Text(status, style=MaterialTheme.typography.bodySmall)
+                if (catalog == null) {
+                    Button(enabled=!busy && password.isNotBlank(), onClick={scope.launch{load()}}) { Text(stringResource(Res.string.channel_admin_login)) }
+                    TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
+                } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
                     Text("N.",Modifier.width(38.dp))
                     Text(stringResource(Res.string.channel_name),Modifier.weight(1f))
@@ -62,7 +65,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                             Text(row.id.toString().padStart(2,'0'),Modifier.width(30.dp))
                             OutlinedTextField(row.name,{v->change(row.id){it.copy(name=v.take(64))}},modifier=Modifier.weight(1f),singleLine=true,enabled=!busy)
                             Column(Modifier.width(145.dp)) {
-                                OutlinedTextField(row.pin.orEmpty(),{v->change(row.id){it.copy(pin=v.filter{c->c in '0'..'9'}.take(4))}},
+                                OutlinedTextField(row.pin.orEmpty(),{v->change(row.id){it.copy(pin=v.filter{c->c in '0'..'9'}.take(4).ifEmpty{null})}},
                                     placeholder={Text(stringResource(if(row.existingPin && row.pin==null) Res.string.channel_pin_set else Res.string.channel_pin_new))},
                                     visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
                                     singleLine=true,enabled=!busy)
@@ -94,6 +97,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                                 finally{busy=false}
                             }
                         }){Text(stringResource(Res.string.channel_save))}
+                }
                 }
             }
         }

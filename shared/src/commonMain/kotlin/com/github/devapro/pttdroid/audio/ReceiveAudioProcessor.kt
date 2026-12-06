@@ -83,8 +83,10 @@ class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePla
         if (!recentlyPlaying()) { processor.reset(); feedback = FeedbackGuard() }
         lastPlayback.value = TimeSource.Monotonic.markNow()
         val c = config.value
-        val safe = if (c.anti) feedback.suppress(pcm, feedback.inspect(pcm)) else pcm
-        delegate.play(if (c.enabled) processor.process(safe, c.maxDb, c.gate) else safe)
+        val finding = if (c.anti) feedback.inspect(pcm) else null
+        val safe = if (finding != null) feedback.suppress(pcm, finding) else pcm
+        // Never allow AGC to amplify a narrow-band whistle again after the notch.
+        delegate.play(if (c.enabled && finding?.tonal != true) processor.process(safe, c.maxDb, c.gate) else safe)
     }
     override fun stop() { delegate.stop(); processor.reset() }
     override fun release() { delegate.release(); processor.reset() }

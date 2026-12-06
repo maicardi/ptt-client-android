@@ -35,6 +35,7 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     private val _catalog = MutableStateFlow<ChannelCatalog?>(null)
     val catalog = _catalog.asStateFlow()
     private val mutex = Mutex()
+    private val apiMutex = Mutex()
     private val pins = mutableMapOf<Int,String>()
     private val loaded = mutableSetOf<Int>()
     private val _retry = MutableStateFlow(0L)
@@ -79,9 +80,10 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
         val http = createPttHttpClient(endpoint)
         try {
             return withTimeout(12_000) {
-                val url = "https://ptt.0lim.it/api/channels"
+                val url = "https://ptt.0lim.it/api/channels" + if (update == null && admin != null) "/admin" else ""
                 val response = if (update == null) http.get(url) {
                     header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
+                    if (admin != null) header("X-PTT-Admin", admin)
                 } else http.put(url) {
                     header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
                     header("X-PTT-Admin", requireNotNull(admin))
@@ -92,7 +94,8 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
                     200 -> json.decodeFromString<ChannelCatalog>(response.bodyAsText()).also { catalog ->
                         require(catalog.channels.size <= 99 && catalog.channels.all { it.id in AppSettings.CHANNEL_RANGE })
                         require(catalog.channels.map { it.id }.distinct().size == catalog.channels.size)
-                        _catalog.update { previous -> if (previous == null || catalog.revision >= previous.revision) catalog else previous }
+                        _catalog.value = catalog
+                        repository.writeChannelCatalog(json.encodeToString(ChannelCatalog.serializer(), catalog))
                     }
                     404 -> if (update == null) null else error("Channel API unavailable")
                     403,401 -> error("Authentication failed")
@@ -103,11 +106,18 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
         } finally { http.close() }
     }
 
-    suspend fun refresh(settings: AppSettings): ChannelCatalog? {
-        if (!supported(settings)) { _catalog.value = null; return null }
-        return call(settings)
+    suspend fun refresh(settings: AppSettings): ChannelCatalog? = apiMutex.withLock {
+        if (!supported(settings)) { _catalog.value = null; return@withLock null }
+        if (_catalog.value == null) {
+            _catalog.value = repository.readChannelCatalog()?.let { runCatching { json.decodeFromString<ChannelCatalog>(it) }.getOrNull() }
+        }
+        call(settings)
     }
 
-    suspend fun save(settings: AppSettings, password: String, update: ChannelUpdate): ChannelCatalog =
+    suspend fun login(settings: AppSettings, password: String): ChannelCatalog = apiMutex.withLock {
+        requireNotNull(call(settings, password)) { "Channel administration API unavailable" }
+    }
+    suspend fun save(settings: AppSettings, password: String, update: ChannelUpdate): ChannelCatalog = apiMutex.withLock {
         requireNotNull(call(settings, password, update))
+    }
 }

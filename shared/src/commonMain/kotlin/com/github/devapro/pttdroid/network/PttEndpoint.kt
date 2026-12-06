@@ -18,6 +18,8 @@ data class PttEndpoint(
     val accessToken: String = "",
     val channelPin: String = "",
 ) {
+    override fun toString(): String = "PttEndpoint(url=$url, pinnedSha256=$pinnedSha256, credentials=<redacted>)"
+
     val isSecure: Boolean get() = url.startsWith("wss://", ignoreCase = true)
 
     /**

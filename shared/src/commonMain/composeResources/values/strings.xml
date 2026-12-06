@@ -206,4 +206,5 @@
     <string name="channel_pin_remove">Remove</string>
     <string name="channel_reload">Reload</string>
     <string name="channel_save">Save on server</string>
+    <string name="channel_admin_login">Sign in</string>
 </resources>
