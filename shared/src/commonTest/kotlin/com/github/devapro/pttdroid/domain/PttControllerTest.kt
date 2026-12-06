@@ -168,6 +168,29 @@ class PttControllerTest {
     }
 
     @Test
+    fun `manual PTT releases its floor on confirmed acoustic feedback`() = runTest(UnconfinedTestDispatcher()) {
+        val settings = AppSettings(antiFeedback = true, broadcastStartBipEnabled = false)
+        val (controller, connection, fakes) = harness(this, settings)
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me", 1, 2)))
+            controller.requestTalk()
+            connection.inbound.emit(ConnectionEvent.Control(Floor("me", "Me", isSelf = true)))
+            val tone = ByteArray(AudioConfig.FRAME_BYTES)
+            for (i in 0 until tone.size / 2) {
+                val value = (12000 * kotlin.math.sin(2 * kotlin.math.PI * 1000 * i / 16000)).toInt()
+                tone[i*2] = value.toByte()
+                tone[i*2+1] = (value shr 8).toByte()
+            }
+            repeat(3) { fakes.first.frames.send(tone) }
+            assertTrue(TalkRelease in connection.sent)
+            assertFalse(controller.state.value.isTransmitting)
+            assertTrue(controller.feedbackBlocked.value)
+        } finally { controller.shutdown() }
+    }
+
+    @Test
     fun `VOX waits for floor grant and turning it off releases the channel`() = runTest(UnconfinedTestDispatcher()) {
         val settings = MutableStateFlow(AppSettings(voxEnabled = true, broadcastStartBipEnabled = false, antiFeedback = false))
         val (controller, connection, fakes) = harness(this, settings.value, settingsChanges = settings)

@@ -305,6 +305,7 @@ class PttController(
         while (currentCoroutineContext().isActive) {
             val settings = settingsProvider()
             currentCoroutineContext().ensureActive()
+            audioSettings.value = settings
             // The stored route and level, re-applied on every connect. The player remembers
             // them across its own prepare()/release(), but it is constructed with the defaults
             // and never sees DataStore itself, so this is where a restored preference reaches
@@ -580,7 +581,15 @@ class PttController(
                 val guard = FeedbackGuard()
                 for (chunk in recorder.frames) {
                     _micDb.value = (20 * log10(PcmLevel.rms(chunk).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
-                    val audio = if (audioSettings.value.antiFeedback) guard.suppress(chunk, guard.inspect(chunk)) else chunk
+                    val finding = if (audioSettings.value.antiFeedback) guard.inspect(chunk) else null
+                    if (finding?.confirmed == true) {
+                        markFeedback()
+                        // The microphone is picking up a sustained whistle: release the
+                        // floor, even on manual PTT, so the remote speaker cannot sustain it.
+                        releaseTalk()
+                        break
+                    }
+                    val audio = if (finding != null) guard.suppress(chunk, finding) else chunk
                     if (!isActive || !connection.sendAudio(audio)) break
                 }
             }
@@ -596,6 +605,12 @@ class PttController(
         voxManualHold.value = false
         // The VOX loop closes its own microphone in finally, before another path can open it.
         if (!voxCapturing.value) recorder.stop()
+    }
+
+    private fun markFeedback() {
+        feedbackAt.value = TimeSource.Monotonic.markNow()
+        _feedbackBlocked.value = true
+        PttLog.w { "Acoustic feedback detected; releasing talk floor" }
     }
 
     private fun voxAllowed(): Boolean {
@@ -651,9 +666,8 @@ class PttController(
                 _micDb.value = (20 * log10(PcmLevel.rms(frame).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f)
                 val finding = if (cfg.antiFeedback) guard.inspect(frame) else null
                 // Reject narrow-band tones immediately at the gate; a sustained tone triggers a hold.
-                if (finding?.confirmed == true && !voxManualHold.value) {
-                    feedbackAt.value = TimeSource.Monotonic.markNow()
-                    _feedbackBlocked.value = true
+                if (finding?.confirmed == true) {
+                    markFeedback()
                     break
                 }
                 val rejected = finding != null && (finding.tonal || (cfg.speechGate && !finding.speechLike))

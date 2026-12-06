@@ -83,10 +83,19 @@ class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePla
         if (!recentlyPlaying()) { processor.reset(); feedback = FeedbackGuard() }
         lastPlayback.value = TimeSource.Monotonic.markNow()
         val c = config.value
+        // The two exact, locally generated protocol bip frames are intentional, not feedback.
+        // Acoustic copies of them are not byte-identical and still go through the guard.
+        if (c.anti && AudioConfig.broadcastStartBipFrames().any { it.contentEquals(pcm) }) {
+            delegate.play(pcm)
+            return
+        }
         val finding = if (c.anti) feedback.inspect(pcm) else null
+        val wasSuppressed = c.anti && feedback.suppressing
         val safe = if (finding != null) feedback.suppress(pcm, finding) else pcm
-        // Never allow AGC to amplify a narrow-band whistle again after the notch.
-        delegate.play(if (c.enabled && finding?.tonal != true) processor.process(safe, c.maxDb, c.gate) else safe)
+        val limited = finding?.tonal == true || wasSuppressed
+        // Reset the gain envelope and never boost attenuated or muted feedback.
+        if (limited) processor.reset()
+        delegate.play(if (c.enabled && !limited) processor.process(safe, c.maxDb, c.gate) else safe)
     }
     override fun stop() { delegate.stop(); processor.reset() }
     override fun release() { delegate.release(); processor.reset() }

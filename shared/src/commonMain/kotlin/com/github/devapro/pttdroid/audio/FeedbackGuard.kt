@@ -6,11 +6,13 @@ import kotlin.math.*
 class FeedbackGuard {
     private var lastBin = -1
     private var count = 0
-    private var notchHz = 0.0
-    private var x1 = 0.0
-    private var x2 = 0.0
-    private var y1 = 0.0
-    private var y2 = 0.0
+    private var muteFrames = 0
+    private val real = DoubleArray(1024)
+    private val imag = DoubleArray(1024)
+    private val power = DoubleArray(512)
+
+    /** True when a previously confirmed whistle is still being suppressed. */
+    val suppressing: Boolean get() = muteFrames > 0
 
     data class Finding(val tonal: Boolean, val confirmed: Boolean, val hz: Double, val speechLike: Boolean)
 
@@ -20,8 +22,8 @@ class FeedbackGuard {
             count = 0; lastBin = -1
             return Finding(false, false, 0.0, false)
         }
-        val real = DoubleArray(1024)
-        val imag = DoubleArray(1024)
+        real.fill(0.0)
+        imag.fill(0.0)
         var mean = 0.0
         for (i in 0 until n) mean += PcmLevel.sample(pcm, i * 2)
         mean /= n
@@ -49,35 +51,41 @@ class FeedbackGuard {
             }
             len *= 2
         }
-        val power = DoubleArray(512) { real[it] * real[it] + imag[it] * imag[it] }
+        for (i in power.indices) power[i] = real[i] * real[i] + imag[i] * imag[i]
         val total = power.sum().coerceAtLeast(1.0)
         var best = 12
-        for (i in 13..440) if (power[i] > power[best]) best = i
-        val ratio = (best-2..best+2).sumOf { power[it] } / total
+        for (i in 13..500) if (power[i] > power[best]) best = i
+        fun peak(bin: Int): Double = (maxOf(1, bin - 2)..minOf(511, bin + 2)).sumOf { power[it] }
+        val ratio = peak(best) / total
         val band = (7..240).sumOf { power[it] } / total
-        val tonal = ratio >= 0.78
-        count = if (tonal) { if (abs(best - lastBin) <= 2) count + 1 else 1 } else 0
+        // A clipped or distorted whistle has harmonics. Count energy around their peaks,
+        // not just the fundamental; exclude low-pitched voiced speech from this extra rule.
+        var harmonicEnergy = peak(best)
+        if (best >= 32) {
+            for (multiple in 2..5) {
+                val bin = best * multiple
+                if (bin >= 510) break
+                val local = (bin - 2..bin + 2).maxByOrNull { power[it] } ?: bin
+                harmonicEnergy += peak(local)
+            }
+        }
+        val tonal = ratio >= 0.60 || (best >= 32 && ratio >= 0.25 && harmonicEnergy / total >= 0.82)
+        count = if (tonal) { if (abs(best - lastBin) <= 3) (count + 1).coerceAtMost(3) else 1 } else 0
         lastBin = if (tonal) best else -1
         return Finding(tonal, count >= 3, best * 16000.0 / 1024, band >= 0.38 && !tonal)
     }
 
-    /** Notch only after a stable narrow-band peak; preserves the rest of the spectrum. */
+    /**
+     * Break the acoustic loop, rather than relying on a narrow notch that misses drifting
+     * frequencies or harmonics. Suspect frames are attenuated by 18 dB immediately; a stable
+     * tone is muted for at least 200 ms, even if the peak moves or briefly disappears.
+     */
     fun suppress(pcm: ByteArray, finding: Finding): ByteArray {
-        if (!finding.tonal) { notchHz = 0.0; x1=0.0; x2=0.0; y1=0.0; y2=0.0; return pcm }
-        if (!finding.confirmed) return pcm
-        if (abs(notchHz - finding.hz) > 40.0) { notchHz=finding.hz; x1=0.0; x2=0.0; y1=0.0; y2=0.0 }
-        val w = 2 * PI * notchHz / 16000
-        val alpha = sin(w) / (2 * 18.0)
-        val b0 = 1 / (1 + alpha); val b1 = -2 * cos(w) * b0
-        val a2 = (1 - alpha) * b0
-        val out = pcm.copyOf()
-        for (i in 0 until pcm.size - 1 step 2) {
-            val x = PcmLevel.sample(pcm, i).toDouble()
-            val y = b0*x + b1*x1 + b0*x2 - b1*y1 - a2*y2
-            x2=x1; x1=x; y2=y1; y1=y
-            val v=y.roundToInt().coerceIn(-32768,32767)
-            out[i]=v.toByte(); out[i+1]=(v shr 8).toByte()
+        if (finding.confirmed) muteFrames = 5
+        if (muteFrames > 0) {
+            muteFrames--
+            return ByteArray(pcm.size)
         }
-        return out
+        return if (finding.tonal) PcmGain.scale(pcm, 0.125f) else pcm
     }
 }
