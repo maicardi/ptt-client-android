@@ -15,8 +15,6 @@ class LanguageModeTest {
     @Test
     fun `every explicit choice carries its BCP-47 tag`() {
         assertEquals("en", LanguageMode.ENGLISH.tag)
-        assertEquals("ru", LanguageMode.RUSSIAN.tag)
-        assertEquals("sr", LanguageMode.SERBIAN.tag)
         assertEquals("it", LanguageMode.ITALIAN.tag)
     }
 
@@ -34,6 +32,8 @@ class LanguageModeTest {
         assertEquals(LanguageMode.SYSTEM, LanguageMode.fromStorage(null))
         assertEquals(LanguageMode.SYSTEM, LanguageMode.fromStorage(""))
         assertEquals(LanguageMode.SYSTEM, LanguageMode.fromStorage("FRENCH"))
+        assertEquals(LanguageMode.SYSTEM, LanguageMode.fromStorage("RUSSIAN"))
+        assertEquals(LanguageMode.SYSTEM, LanguageMode.fromStorage("SERBIAN"))
         assertEquals(LanguageMode.SYSTEM, LanguageMode.fromStorage("en"))
     }
 }

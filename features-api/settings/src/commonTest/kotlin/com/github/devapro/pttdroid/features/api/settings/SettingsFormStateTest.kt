@@ -83,7 +83,7 @@ class SettingsFormStateTest {
             floatingButtonEnabled = true,
             hostServerEnabled = true,
             themeMode = ThemeMode.DARK,
-            languageMode = LanguageMode.RUSSIAN,
+            languageMode = LanguageMode.ITALIAN,
             useTls = true,
             accessToken = "s3cret",
         )
@@ -96,7 +96,7 @@ class SettingsFormStateTest {
         assertTrue(form.floatingButtonEnabled)
         assertTrue(form.hostServerEnabled)
         assertEquals(ThemeMode.DARK, form.themeMode)
-        assertEquals(LanguageMode.RUSSIAN, form.languageMode)
+        assertEquals(LanguageMode.ITALIAN, form.languageMode)
         assertTrue(form.useTls)
         assertEquals("s3cret", form.accessToken)
         assertEquals(settings, form.stored)
@@ -160,9 +160,9 @@ class SettingsFormStateTest {
     @Test
     fun `edit Language changes the language mode`() {
         val form = SettingsFormState.from(AppSettings())
-            .apply(SettingsEdit.Language(LanguageMode.SERBIAN))
+            .apply(SettingsEdit.Language(LanguageMode.ITALIAN))
 
-        assertEquals(LanguageMode.SERBIAN, form.languageMode)
+        assertEquals(LanguageMode.ITALIAN, form.languageMode)
     }
 
     @Test

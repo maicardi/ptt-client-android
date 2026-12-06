@@ -614,8 +614,6 @@ private val THEME_MODES = listOf(
 private val LANGUAGE_MODES = listOf(
     LanguageMode.SYSTEM to Res.string.settings_language_system,
     LanguageMode.ENGLISH to Res.string.settings_language_en,
-    LanguageMode.RUSSIAN to Res.string.settings_language_ru,
-    LanguageMode.SERBIAN to Res.string.settings_language_sr,
     LanguageMode.ITALIAN to Res.string.settings_language_it,
 )
 
@@ -623,8 +621,8 @@ private val LANGUAGE_MODES = listOf(
  * A short, closed set of choices — every option visible, one tap to change, nothing hidden behind
  * a label the way a dropdown hides it. Two or three options is exactly what this control is for.
  *
- * Each label stays on one line and shrinks to fit instead of wrapping. The language row has five
- * segments on a phone-width card, and a long label ("Русский") next to the selected segment's
+ * Each label stays on one line and shrinks to fit instead of wrapping. The language row has three
+ * segments on a phone-width card, and a long label ("Italiano") next to the selected segment's
  * check mark used to break mid-word onto a second line and make its segment taller than the rest.
  * The label never grows past the button's own text size, and never shrinks below
  * [SEGMENT_LABEL_MIN_SIZE].

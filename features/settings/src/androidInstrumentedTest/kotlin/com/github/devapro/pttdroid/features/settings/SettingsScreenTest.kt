@@ -248,16 +248,6 @@ class SettingsScreenTest {
     fun the_language_can_be_forced_independently_of_the_system() {
         show()
 
-        rule.onNodeWithText(string(Res.string.settings_language_ru)).performScrollTo().performClick()
-        rule.onNodeWithText(string(Res.string.settings_save)).performClick()
-
-        rule.runOnIdle { assertEquals(LanguageMode.RUSSIAN, saved.first().languageMode) }
-    }
-
-    @Test
-    fun italian_can_be_selected_and_saved() {
-        show()
-
         rule.onNodeWithText(string(Res.string.settings_language_it)).performScrollTo().performClick()
         rule.onNodeWithText(string(Res.string.settings_save)).performClick()
 
@@ -266,12 +256,12 @@ class SettingsScreenTest {
 
     @Test
     fun the_stored_language_is_the_one_shown_as_selected() {
-        show(AppSettings(languageMode = LanguageMode.SERBIAN))
+        show(AppSettings(languageMode = LanguageMode.ITALIAN))
 
-        rule.onNodeWithText(string(Res.string.settings_language_sr)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(string(Res.string.settings_language_it)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(string(Res.string.settings_save)).performClick()
 
-        rule.runOnIdle { assertEquals(LanguageMode.SERBIAN, saved.first().languageMode) }
+        rule.runOnIdle { assertEquals(LanguageMode.ITALIAN, saved.first().languageMode) }
     }
 
     @Test
@@ -280,13 +270,13 @@ class SettingsScreenTest {
         // that can persist anything, so `saved` must still be empty when this passes.
         show()
 
-        rule.onNodeWithText(string(Res.string.settings_language_ru)).performScrollTo().performClick()
+        rule.onNodeWithText(string(Res.string.settings_language_it)).performScrollTo().performClick()
         rule.runOnIdle { }
 
         // Resolved *after* the click: getString reads the live process locale, which the screen
-        // has just moved to Russian — this is the Russian section title, whatever it says.
-        val russianTitle = string(Res.string.settings_security).uppercase()
-        rule.onNodeWithText(russianTitle).performScrollTo().assertIsDisplayed()
+        // has just moved to Italian — this is the Italian section title, whatever it says.
+        val italianTitle = string(Res.string.settings_security).uppercase()
+        rule.onNodeWithText(italianTitle).performScrollTo().assertIsDisplayed()
         rule.runOnIdle { assertEquals(0, saved.size) }
     }
 
@@ -297,10 +287,10 @@ class SettingsScreenTest {
         show()
 
         val entryTitle = string(Res.string.settings_security).uppercase()
-        rule.onNodeWithText(string(Res.string.settings_language_ru)).performScrollTo().performClick()
+        rule.onNodeWithText(string(Res.string.settings_language_it)).performScrollTo().performClick()
         rule.runOnIdle { }
-        val russianTitle = string(Res.string.settings_security).uppercase()
-        rule.onNodeWithText(russianTitle).performScrollTo().assertIsDisplayed()
+        val italianTitle = string(Res.string.settings_security).uppercase()
+        rule.onNodeWithText(italianTitle).performScrollTo().assertIsDisplayed()
 
         rule.onNodeWithText(string(Res.string.settings_language_system)).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(entryTitle, string(Res.string.settings_security).uppercase()) }
