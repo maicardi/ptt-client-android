@@ -103,6 +103,7 @@ private fun Module.domainDi() {
             scope = get(SESSION_SCOPE),
         )
     }
+    single { com.github.devapro.pttdroid.domain.MultiRxCoordinator(get(), get<EnhancingVoicePlayer>(), get(), get(), get(SESSION_SCOPE)) }
     single {
         val settingsRepository = get<SettingsRepository>()
         PttController(
@@ -117,6 +118,7 @@ private fun Module.domainDi() {
             settingsChanges = settingsRepository.settings,
             foregroundProvider = get(),
             channelDirectory = get(),
+            multiRx = get(),
         )
     }
 }

@@ -63,6 +63,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             echoCancellation = prefs[KEY_AEC] ?: true,
             speechGate = prefs[KEY_SPEECH_GATE] ?: true,
             feedbackHoldMs = (prefs[KEY_FEEDBACK_HOLD] ?: 2000).coerceIn(500, 5000),
+            rxChannels = prefs[KEY_RX_CHANNELS].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in AppSettings.CHANNEL_RANGE }.toSet(),
             floatingButtonX = prefs[KEY_FLOATING_X] ?: 0,
             floatingButtonY = prefs[KEY_FLOATING_Y] ?: 300,
         )
@@ -167,6 +168,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         if (value == null) prefs.remove(key) else prefs[key] = value
     }
 
+    suspend fun setRxChannels(channels: Set<Int>) = edit { prefs ->
+        if (prefs[KEY_CHILD_MODE] != true) {
+            prefs[KEY_RX_CHANNELS] = channels.filter { it in AppSettings.CHANNEL_RANGE }.sorted().joinToString(",")
+        }
+    }
+
     suspend fun setChannel(channel: Int) = edit { prefs ->
         prefs[KEY_CHANNEL] = AppSettings.clampChannel(channel)
     }
@@ -211,6 +218,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_AEC = booleanPreferencesKey("echo_cancellation")
         val KEY_SPEECH_GATE = booleanPreferencesKey("speech_gate")
         val KEY_FEEDBACK_HOLD = intPreferencesKey("feedback_hold_ms")
+        val KEY_RX_CHANNELS = stringPreferencesKey("rx_channels")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")
         val KEY_RX_GATE = booleanPreferencesKey("rx_noise_gate")

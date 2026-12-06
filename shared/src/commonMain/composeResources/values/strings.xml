@@ -208,4 +208,12 @@
     <string name="channel_save">Save on server</string>
     <string name="channel_admin_login">Sign in</string>
     <string name="channel_pin_removal_pending">To be removed</string>
+    <string name="rx_channels">RX: %1$s</string>
+    <string name="rx_playing">RX %1$s</string>
+    <string name="rx_waiting">%1$d queued</string>
+    <string name="rx_attention">Channel access required</string>
+    <string name="rx_configure">Receive channels</string>
+    <string name="rx_connected">Listening</string>
+    <string name="rx_connecting">Connecting</string>
+    <string name="rx_save">Save</string>
 </resources>

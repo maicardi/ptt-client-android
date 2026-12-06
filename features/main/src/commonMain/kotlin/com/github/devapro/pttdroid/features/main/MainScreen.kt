@@ -101,6 +101,7 @@ fun MainScreen(
     availableChannels: List<Int>? = null,
     channelAccess: (@Composable () -> Unit)? = null,
     channelNames: Map<Int, String> = emptyMap(),
+    rxPanel: (@Composable () -> Unit)? = null,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -227,6 +228,7 @@ fun MainScreen(
                             enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
                         )
+                        rxPanel?.invoke()
                     }
                     TalkControl(
                         status = status,
@@ -272,11 +274,12 @@ fun MainScreen(
                         enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
                         onChannelChange = { onAction(MainAction.SetChannel(it)) },
                     )
-                    Spacer(modifier = Modifier.height(22.dp))
+                    rxPanel?.invoke()
+                    Spacer(modifier = Modifier.height(if (rxPanel == null) 22.dp else 8.dp))
                     TalkControl(
                         status = status,
                         enabled = canPress,
-                        diameter = discDiameter(availableWidth * 0.86f, availableHeight * 0.46f),
+                        diameter = discDiameter(availableWidth * 0.86f, availableHeight * if (rxPanel == null) 0.46f else 0.36f),
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting,
                         onAction = onAction,

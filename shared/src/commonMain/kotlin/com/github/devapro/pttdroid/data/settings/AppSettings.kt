@@ -65,6 +65,8 @@ data class AppSettings(
     val echoCancellation: Boolean = true,
     val speechGate: Boolean = true,
     val feedbackHoldMs: Int = 2000,
+    /** Extra channels selected by the adult; the active TX channel is always received. */
+    val rxChannels: Set<Int> = emptySet(),
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 

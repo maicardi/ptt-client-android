@@ -18,6 +18,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.github.devapro.pttdroid.data.settings.FamilyPin
 import com.github.devapro.pttdroid.data.settings.AudioOutput
 import com.github.devapro.pttdroid.domain.PttController
+import com.github.devapro.pttdroid.domain.MultiRxCoordinator
+import com.github.devapro.pttdroid.network.ChannelAccessIssue
 import com.github.devapro.pttdroid.features.api.main.MainAction
 import kotlinx.coroutines.launch
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -109,9 +111,29 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 })
         }
         val currentCatalog = catalog.takeIf { directory.supported(settings) }
+        val multiRx = koinInject<MultiRxCoordinator>()
+        val rxState by multiRx.state.collectAsState()
+        var showRx by remember { mutableStateOf(false) }
+        var rxPin by remember { mutableStateOf<ChannelAccessIssue?>(null) }
+        LaunchedEffect(settings.childMode) { if (settings.childMode) { showRx = false; rxPin = null } }
+        if (!settings.childMode && showRx) {
+            MultiRxDialog(currentCatalog?.channels.orEmpty(), settings.channel, settings.rxChannels, rxState,
+                onDismiss = { showRx = false }, onSave = { selected ->
+                    showRx = false
+                    scope.launch { settingsRepository.setRxChannels(selected) }
+                }, onPin = { access -> showRx = false; rxPin = access })
+        }
+        if (!settings.childMode) rxPin?.let { access ->
+            ChannelPinDialog(access, currentCatalog?.channels?.firstOrNull { it.id == access.channel },
+                onDismiss = { rxPin = null }, onSubmit = { pin, remember ->
+                    val saved = directory.enter(access.channel, pin, remember)
+                    rxPin = null
+                    saved
+                })
+        }
         // Bind only on the radio destination, never inside settings/history or PIN dialogs.
         LocalRadioKeyboardShortcuts.current?.Bind(
-            enabled = !unlock && !showPin,
+            enabled = !unlock && !showPin && !showRx && rxPin == null,
             onStep = { direction ->
                 val live = controller.state.value
                 if (!settings.childMode && !live.isTransmitting && !live.isRequestingFloor) {
@@ -146,6 +168,10 @@ class MainScreenFactoryImpl : MainScreenFactory {
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),
             availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id },
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
+            rxPanel = if (settings.childMode || !directory.supported(settings)) null else ({
+                MultiRxPanel(settings.channel, settings.rxChannels, currentCatalog?.channels.orEmpty(), rxState,
+                    onConfigure = { showRx = true })
+            }),
             channelAccess = if (currentIssue == null) null else ({
                 if (currentIssue.code == "channel_disabled") Text(stringResource(Res.string.channel_disabled))
                 else TextButton(onClick = { showPin = true }) { Text(stringResource(if (currentIssue.code == "channel_pin_rate_limited") Res.string.channel_rate_limited else Res.string.channel_enter_pin)) }

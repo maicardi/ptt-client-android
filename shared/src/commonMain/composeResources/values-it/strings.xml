@@ -188,4 +188,12 @@
     <string name="channel_save">Salva sul server</string>
     <string name="channel_admin_login">Accedi come amministratore</string>
     <string name="channel_pin_removal_pending">Da rimuovere</string>
+    <string name="rx_channels">Canali RX: %1$s</string>
+    <string name="rx_playing">RX %1$s</string>
+    <string name="rx_waiting">%1$d in coda</string>
+    <string name="rx_attention">Accesso al canale da verificare</string>
+    <string name="rx_configure">Canali in ascolto</string>
+    <string name="rx_connected">In ascolto</string>
+    <string name="rx_connecting">Connessione</string>
+    <string name="rx_save">Salva</string>
 </resources>
