@@ -187,4 +187,5 @@
     <string name="channel_reload">Ricarica</string>
     <string name="channel_save">Salva sul server</string>
     <string name="channel_admin_login">Accedi come amministratore</string>
+    <string name="channel_pin_removal_pending">Da rimuovere</string>
 </resources>

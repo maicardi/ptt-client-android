@@ -53,7 +53,7 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
     fun change(id:Int, action:(EditRow)->EditRow) { rows=rows.map { if(it.id==id) action(it) else it } }
     Dialog(onDismissRequest={ if(!busy) onDismiss() }, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(modifier=Modifier.widthIn(max=850.dp).fillMaxWidth(.95f).fillMaxHeight(.9f), shape=MaterialTheme.shapes.large) {
-            Column(Modifier.padding(20.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(Res.string.channel_admin), style=MaterialTheme.typography.titleLarge)
                 Text(stringResource(Res.string.channel_admin_hint), style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(password,{password=it}, label={Text(stringResource(Res.string.channel_admin_password))},
@@ -72,30 +72,94 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                     Button(enabled=!busy && password.isNotBlank(), onClick=::load) { Text(stringResource(Res.string.channel_admin_login)) }
                     TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
                 } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-                    Text("N.",Modifier.width(38.dp))
-                    Text(stringResource(Res.string.channel_name),Modifier.weight(1f))
-                    Text("PIN",Modifier.width(150.dp))
-                    Text(stringResource(Res.string.channel_enabled),Modifier.width(65.dp))
+                val numberWidth = 28.dp
+                val pinWidth = 140.dp
+                val activeWidth = 50.dp
+                val columnGap = 6.dp
+                val actionPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(columnGap),
+                ) {
+                    Text("N.", Modifier.width(numberWidth), style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(Res.string.channel_name), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    Text("PIN", Modifier.width(pinWidth), style = MaterialTheme.typography.labelMedium)
+                    Box(Modifier.width(activeWidth), contentAlignment = Alignment.Center) {
+                        Text(stringResource(Res.string.channel_enabled), style = MaterialTheme.typography.labelMedium)
+                    }
                 }
-                LazyColumn(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    items(rows,key={it.id}) { row ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                            Text(row.id.toString().padStart(2,'0'),Modifier.width(30.dp))
-                            OutlinedTextField(row.name,{v->change(row.id){it.copy(name=v.take(64))}},modifier=Modifier.weight(1f),singleLine=true,enabled=!busy)
-                            Column(Modifier.width(145.dp)) {
-                                OutlinedTextField(row.pin.orEmpty(),{v->change(row.id){it.copy(pin=v.filter{c->c in '0'..'9'}.take(4).ifEmpty{null})}},
-                                    placeholder={Text(stringResource(if(row.existingPin && row.pin==null) Res.string.channel_pin_set else Res.string.channel_pin_new))},
-                                    visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword),
-                                    singleLine=true,enabled=!busy)
-                                Row {
-                                    TextButton(enabled=!busy,onClick={change(row.id){it.copy(pin="")}}) { Text(stringResource(Res.string.channel_pin_remove)) }
-                                    if(row.pin!=null) TextButton(enabled=!busy,onClick={change(row.id){it.copy(pin=null)}}) { Text("↶") }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(rows, key = { it.id }) { row ->
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            // All four cells share the same row; secondary PIN actions cannot
+                            // shift the name, PIN or checkbox vertically out of alignment.
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(columnGap),
+                            ) {
+                                Text(row.id.toString().padStart(2, '0'), Modifier.width(numberWidth))
+                                OutlinedTextField(
+                                    row.name,
+                                    { v -> change(row.id) { it.copy(name = v.take(64)) } },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                )
+                                OutlinedTextField(
+                                    row.pin.orEmpty(),
+                                    { v -> change(row.id) { it.copy(pin = v.filter { c -> c in '0'..'9' }.take(4).ifEmpty { null }) } },
+                                    modifier = Modifier.width(pinWidth),
+                                    placeholder = {
+                                        Text(stringResource(when {
+                                            row.pin == "" -> Res.string.channel_pin_removal_pending
+                                            row.existingPin && row.pin == null -> Res.string.channel_pin_set
+                                            else -> Res.string.channel_pin_new
+                                        }), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    },
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                    singleLine = true,
+                                    enabled = !busy,
+                                )
+                                Box(Modifier.width(activeWidth), contentAlignment = Alignment.Center) {
+                                    Checkbox(row.enabled, { v -> change(row.id) { it.copy(enabled = v) } }, enabled = !busy)
                                 }
                             }
-                            Checkbox(row.enabled,{v->change(row.id){it.copy(enabled=v)}},enabled=!busy)
+                            if (row.existingPin || row.pin != null) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(columnGap),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Spacer(Modifier.width(numberWidth))
+                                    Spacer(Modifier.weight(1f))
+                                    Row(Modifier.width(pinWidth), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        if (row.existingPin && row.pin != "") {
+                                            TextButton(
+                                                enabled = !busy,
+                                                onClick = { change(row.id) { it.copy(pin = "") } },
+                                                modifier = Modifier.height(32.dp),
+                                                contentPadding = actionPadding,
+                                            ) { Text(stringResource(Res.string.channel_pin_remove), style = MaterialTheme.typography.labelSmall) }
+                                        }
+                                        if (row.pin != null) {
+                                            TextButton(
+                                                enabled = !busy,
+                                                onClick = { change(row.id) { it.copy(pin = null) } },
+                                                modifier = Modifier.height(32.dp),
+                                                contentPadding = actionPadding,
+                                            ) { Text(stringResource(Res.string.family_cancel), style = MaterialTheme.typography.labelSmall) }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(activeWidth))
+                                }
+                            }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
                     }
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
@@ -103,14 +167,19 @@ private data class EditRow(val id:Int, val name:String, val enabled:Boolean, val
                     TextButton(enabled=!busy,onClick=onDismiss){Text(stringResource(Res.string.family_cancel))}
                     Button(enabled=!busy && catalog!=null && password.isNotBlank() && rows.all{it.pin==null || it.pin.isEmpty() || it.pin.length==4},
                         onClick={
+                            if (busy) return@Button
                             val old=catalog ?: return@Button
                             val edits=rows.filter{r->val prior=old.channels.firstOrNull{it.id==r.id};r.pin!=null || prior?.name!=r.name || prior?.enabled!=r.enabled}
                                 .map{ChannelEdit(it.id,it.name,it.enabled,it.pin)}
+                            val credential = password
+                            busy = true
+                            status = ""
                             scope.launch{
-                                busy=true
                                 try {
-                                    val saved=directory.save(settings,password,ChannelUpdate(old.revision,edits))
-                                    catalog=saved; rows=saved.channels.map{EditRow(it.id,it.name,it.enabled,it.requiresPin)}; status="OK"
+                                    directory.save(settings,credential,ChannelUpdate(old.revision,edits))
+                                    // The directory publishes the returned catalog itself.
+                                    // Close only after the server confirms the save.
+                                    onDismiss()
                                 } catch(e:CancellationException){throw e}
                                 catch(e:Exception){status=e.message?:"Save failed"}
                                 finally{busy=false}
