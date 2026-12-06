@@ -62,8 +62,10 @@ class MainScreenFactoryImpl : MainScreenFactory {
         var unlock by remember { mutableStateOf(false) }
         if (FamilyPin.supported && settings.familyPinVerifier.isEmpty()) {
             FamilySetup { name, pin, child ->
-                settingsRepository.completeFamilySetup(name, pin, child)
-                viewModel.onAction(MainAction.InitConnection)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    settingsRepository.completeFamilySetup(name, pin, child)
+                    viewModel.onAction(MainAction.InitConnection)
+                }
             }
             return
         }

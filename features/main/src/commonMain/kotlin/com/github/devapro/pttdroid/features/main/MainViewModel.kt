@@ -77,7 +77,9 @@ class MainViewModel(
 
     override fun onAction(action: MainAction) {
         viewModelScope.launch {
-            if (FamilyPin.supported) {
+            if (FamilyPin.supported && (action == MainAction.InitConnection || action == MainAction.Disconnect ||
+                    action is MainAction.SetChannel || action is MainAction.SetAudioOutput ||
+                    action is MainAction.SetPlaybackVolume || action is MainAction.SavePlaybackVolume)) {
                 val settings = settingsRepository.settings.first()
                 if (settings.familyPinVerifier.isEmpty() && action == MainAction.InitConnection) return@launch
                 if (settings.childMode && (action == MainAction.Disconnect ||

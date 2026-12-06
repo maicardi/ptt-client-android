@@ -104,6 +104,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_AUDIO_OUTPUT] = AudioOutput.SPEAKER.name
             prefs[KEY_PLAYBACK_VOLUME] = 1f
             prefs[KEY_HOST_SERVER] = false
+            prefs[KEY_FLOATING] = false
+            prefs[KEY_HARDWARE_BUTTONS] = false
             prefs[KEY_CERT_SHA256] = ""
             prefs[KEY_ACCESS_TOKEN] = ""
         }
