@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
 import kotlin.time.TimeSource
 
 /**
@@ -606,8 +607,15 @@ class PttController(
                 if (!voxManualHold.value && detector.quietMs >= cfg.voxHangMs + buffer.delayMs) break
             }
             if (requestedAt != null && voxOwnsFloor.value) releaseTalk()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (requestedAt != null && voxOwnsFloor.value) releaseTalk()
+            PttLog.w(e) { "VOX capture failed; microphone will be retried" }
+            delay(1000)
         } finally {
-            recorder.stop()
+            runCatching { recorder.stop() }
+                .onFailure { PttLog.w(it) { "Could not stop VOX capture" } }
             while (recorder.frames.tryReceive().isSuccess) Unit
             voxCapturing.value = false
             _state.update { if (it.voxListening) it.copy(voxListening = false) else it }

@@ -75,7 +75,8 @@ class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePla
 
     /** Conservative guard for the native playback queue after the last submitted frame. */
     fun recentlyPlaying(): Boolean =
-        lastPlayback.value?.elapsedNow()?.inWholeMilliseconds?.let { it < 1500 } ?: false
+        delegate.hasPendingPlayback() ||
+            (lastPlayback.value?.elapsedNow()?.inWholeMilliseconds?.let { it < 1500 } ?: false)
 
     override fun play(pcm: ByteArray) {
         if (!recentlyPlaying()) processor.reset()

@@ -36,7 +36,7 @@ loud ambient sounds may trigger transmission. The microphone is sampled locally
 only when VOX is armed and the channel is available. The first 400 ms are kept in
 RAM; the server must grant the floor before any audio is transmitted. Frames
 are sent at capture pace. Incoming or history playback inhibits VOX, with a
-1.5-second playback tail guard. Manual PTT works as before; a press during an
+native queue/in-flight checks and at least a 1.5-second playback tail guard after the last write. Manual PTT works as before; a press during an
 automatic transmission can take it over. Background VOX on Android is opt-in and
 depends on OS microphone permission and foreground service availability.
 Desktop's existing foreground provider treats the running application as active.
