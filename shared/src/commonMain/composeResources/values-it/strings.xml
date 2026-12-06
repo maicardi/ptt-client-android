@@ -155,4 +155,5 @@
     <string name="vox_paused">VOX PAUSA</string>
     <string name="vox_listening">VOX: microfono in ascolto</string>
     <string name="vox_transmitting">VOX: in trasmissione</string>
+    <string name="vox_tx_short">VOX TX</string>
 </resources>

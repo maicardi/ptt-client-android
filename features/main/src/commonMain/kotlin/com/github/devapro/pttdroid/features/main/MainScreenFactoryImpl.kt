@@ -85,6 +85,11 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onOpenSettings = { if (!settings.childMode) navigator.push(SettingsScreen) },
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
+            voxEnabled = settings.voxEnabled,
+            onToggleVox = if (!FamilyPin.supported) null else ({
+                scope.launch { settingsRepository.setVoxEnabled(!settings.voxEnabled) }
+                Unit
+            }),
             onToggleChildMode = if (!FamilyPin.supported) null else ({
                 if (settings.childMode) unlock = true else scope.launch {
                     settingsRepository.enableChildMode()

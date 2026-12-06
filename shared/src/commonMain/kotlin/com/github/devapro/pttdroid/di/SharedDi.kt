@@ -112,6 +112,8 @@ private fun Module.domainDi() {
             scope = get(SESSION_SCOPE),
             historyCapture = get(),
             historyPlayback = get(),
+            settingsChanges = settingsRepository.settings,
+            foregroundProvider = get(),
         )
     }
 }

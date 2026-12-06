@@ -175,4 +175,5 @@
     <string name="vox_paused">VOX PAUSED</string>
     <string name="vox_listening">VOX: microphone listening</string>
     <string name="vox_transmitting">VOX: transmitting</string>
+    <string name="vox_tx_short">VOX TX</string>
 </resources>

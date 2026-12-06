@@ -22,6 +22,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -91,6 +93,8 @@ fun MainScreen(
     canRouteAudioOutput: Boolean = com.github.devapro.pttdroid.domain.canRouteAudioOutput,
     childMode: Boolean = false,
     onToggleChildMode: (() -> Unit)? = null,
+    voxEnabled: Boolean = false,
+    onToggleVox: (() -> Unit)? = null,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -102,11 +106,22 @@ fun MainScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(Res.string.app_name)) },
+                title = { Text(stringResource(Res.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 actions = {
+                    if (onToggleVox != null) {
+                        TextButton(onClick = onToggleVox, enabled = state.micPermissionGranted || voxEnabled) {
+                            Text(stringResource(when {
+                                !voxEnabled -> Res.string.vox_off
+                                ptt.voxListening && ptt.isTransmitting -> Res.string.vox_tx_short
+                                ptt.voxListening -> Res.string.vox_on
+                                else -> Res.string.vox_paused
+                            }), color = if (voxEnabled && ptt.voxListening) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     if (onToggleChildMode != null) {
                         IconButton(onClick = onToggleChildMode) {
                             Icon(

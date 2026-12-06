@@ -21,3 +21,23 @@ tar -xzf walkie-talkie.tar.gz
 The test APK is debug-signed until the four ANDROID_KEYSTORE secrets are configured.
 A debug signing key on a hosted runner is not stable across runs. Uninstall a debug build
 before installing an APK signed with a different key; this removes its settings.
+
+
+## Audio optimization and VOX
+
+The receiver uses shared PCM16LE AGC (enabled by default, maximum gain +24 dB),
+compression, a peak limiter and an optional noise gate. Playback volume remains
+downstream. History recordings keep the original PCM; replay is processed too.
+
+VOX is off by default. Both adult and child can toggle it from the main screen.
+Only adults can tune sensitivity, release delay, receiver gain/noise gate and
+Android background use. The detector is amplitude based (not speech recognition);
+loud ambient sounds may trigger transmission. The microphone is sampled locally
+only when VOX is armed and the channel is available. The first 400 ms are kept in
+RAM; the server must grant the floor before any audio is transmitted. Frames
+are sent at capture pace. Incoming or history playback inhibits VOX, with a
+1.5-second playback tail guard. Manual PTT works as before; a press during an
+automatic transmission can take it over. Background VOX on Android is opt-in and
+depends on OS microphone permission and foreground service availability.
+Desktop's existing foreground provider treats the running application as active.
+

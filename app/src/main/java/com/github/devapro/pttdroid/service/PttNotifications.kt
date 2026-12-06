@@ -78,7 +78,9 @@ object PttNotifications {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_ptt_notification)
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(if (state.voxListening) text + " · " + getString(
+                if (state.isTransmitting) Res.string.vox_transmitting else Res.string.vox_listening,
+            ) else text)
             .setContentIntent(openApp)
             .setOngoing(true)
             .setSilent(true)
