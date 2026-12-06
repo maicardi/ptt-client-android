@@ -16,6 +16,7 @@ import com.github.devapro.pttdroid.audio.VoxActivity
 import com.github.devapro.pttdroid.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -23,6 +24,20 @@ internal fun VoxGate(sensitivity: Int, level: Float, listening: Boolean, blocked
                      onChange: (Int) -> Unit, onFinished: () -> Unit) {
     val db = VoxActivity.thresholdDb(sensitivity).toFloat()
     val shownLevel = if (listening) level else -60f
+    var peak by remember { mutableStateOf(-60f) }
+    var windowMax by remember { mutableStateOf(-60f) }
+    LaunchedEffect(listening) {
+        peak = -60f
+        windowMax = -60f
+        if (listening) while (true) {
+            delay(1500)
+            peak = windowMax
+            windowMax = -60f
+        }
+    }
+    LaunchedEffect(shownLevel, listening) {
+        if (listening) windowMax = maxOf(windowMax, shownLevel)
+    }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val meterColor = when { !listening || blocked -> Color.Gray; shownLevel >= db -> Color(0xff32c984); else -> Color(0xff4b9ce2) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
@@ -42,13 +57,21 @@ internal fun VoxGate(sensitivity: Int, level: Float, listening: Boolean, blocked
                 }
             },
             track = {
-                Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(18.dp)) {
                     val fraction = ((shownLevel + 56f) / 36f).coerceIn(0f,1f)
-                    drawRoundRect(trackColor, cornerRadius = CornerRadius(4.dp.toPx()))
-                    drawRoundRect(meterColor, size = Size(size.width * fraction, size.height), cornerRadius = CornerRadius(4.dp.toPx()))
+                    val barHeight = 8.dp.toPx()
+                    val top = (size.height - barHeight) / 2f
+                    drawRoundRect(trackColor, topLeft = Offset(0f, top), size = Size(size.width, barHeight), cornerRadius = CornerRadius(4.dp.toPx()))
+                    drawRoundRect(meterColor, topLeft = Offset(0f, top), size = Size(size.width * fraction, barHeight), cornerRadius = CornerRadius(4.dp.toPx()))
+                    if (listening && peak >= -56f) {
+                        val x = size.width * ((peak + 56f) / 36f).coerceIn(0f,1f)
+                        drawLine(Color(0xffe69b19), Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
+                    }
                 }
             },
         )
-        if (blocked) Text(stringResource(Res.string.vox_feedback), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+        Box(Modifier.height(18.dp)) {
+            if (blocked) Text(stringResource(Res.string.vox_feedback), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
     }
 }

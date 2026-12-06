@@ -19,23 +19,31 @@ import org.jetbrains.compose.resources.stringResource
 internal fun MultiRxPanel(active: Int, selected: Set<Int>, catalog: List<ChannelInfo>,
     rx: MultiRxState, paused: Boolean, onConfigure: () -> Unit) {
     val channels = (selected.filter { id -> catalog.any { it.id == id && it.enabled } } + active).distinct().sorted()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        TextButton(onClick = onConfigure, enabled = catalog.isNotEmpty()) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().height(92.dp)) {
+        TextButton(onClick = onConfigure, enabled = catalog.isNotEmpty(), modifier = Modifier.height(44.dp)) {
             Text(stringResource(Res.string.rx_channels, channels.joinToString(", ") { it.toString().padStart(2, '0') }),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val speaker = rx.current
-        if (speaker != null) {
-            val label = speaker.channel.toString().padStart(2, '0') +
-                (if (speaker.channelName.isBlank()) "" else " – " + speaker.channelName) +
-                (speaker.sender?.let { " · $it" } ?: "")
-            Text(stringResource(if (paused) Res.string.rx_paused else Res.string.rx_playing, label), style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val label = speaker?.let {
+            it.channel.toString().padStart(2, '0') +
+                (if (it.channelName.isBlank()) "" else " – " + it.channelName) +
+                (it.sender?.let { sender -> " · $sender" } ?: "")
+        }
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+            Text(if (label == null) "" else stringResource(if (paused) Res.string.rx_paused else Res.string.rx_playing, label),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         val waiting = rx.waiting + if (paused && speaker != null) 1 else 0
-        if (waiting > 0) Text(stringResource(Res.string.rx_waiting, waiting), style = MaterialTheme.typography.labelMedium)
-        if (rx.issues.isNotEmpty()) Text(stringResource(Res.string.rx_attention), color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+            val detail = listOfNotNull(
+                if (waiting > 0) stringResource(Res.string.rx_waiting, waiting) else null,
+                if (rx.issues.isNotEmpty()) stringResource(Res.string.rx_attention) else null
+            ).joinToString(" · ")
+            Text(detail, color = if (rx.issues.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

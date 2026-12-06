@@ -397,6 +397,9 @@ private fun TalkControl(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
 
         // The dead-button case that actually has a fix: offer the fix.
