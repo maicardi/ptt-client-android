@@ -157,6 +157,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_VOX] = enabled
     }
 
+    // Only opaque ciphertext or a keyring marker may be stored here, never a clear PIN.
+    suspend fun readChannelPinBlob(channel: Int): String? = dataStore.data.first()[stringPreferencesKey("channel_pin_blob_$channel")]
+    suspend fun writeChannelPinBlob(channel: Int, value: String?) = edit { prefs ->
+        val key = stringPreferencesKey("channel_pin_blob_$channel")
+        if (value == null) prefs.remove(key) else prefs[key] = value
+    }
+
     suspend fun setChannel(channel: Int) = edit { prefs ->
         prefs[KEY_CHANNEL] = AppSettings.clampChannel(channel)
     }

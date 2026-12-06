@@ -12,6 +12,7 @@ import com.github.devapro.pttdroid.history.HistoryBadge
 import com.github.devapro.pttdroid.history.HistoryPlayback
 import com.github.devapro.pttdroid.history.HistoryStore
 import com.github.devapro.pttdroid.network.KtorPttConnection
+import com.github.devapro.pttdroid.network.ChannelDirectoryClient
 import com.github.devapro.pttdroid.network.PttConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -85,6 +86,7 @@ private fun Module.dataDi() {
 
 private fun Module.domainDi() {
     single { KtorPttConnection() } bind PttConnection::class
+    single { ChannelDirectoryClient(get()) }
     single { EnhancingVoicePlayer(get<VoicePlayerContract>()) }
     single {
         BackgroundRecordCapture(
@@ -114,6 +116,7 @@ private fun Module.domainDi() {
             historyPlayback = get(),
             settingsChanges = settingsRepository.settings,
             foregroundProvider = get(),
+            channelDirectory = get(),
         )
     }
 }

@@ -16,6 +16,7 @@ data class PttEndpoint(
     val pinnedSha256: String = "",
     /** Sent as [TOKEN_HEADER]. Empty when the relay does not require one. */
     val accessToken: String = "",
+    val channelPin: String = "",
 ) {
     val isSecure: Boolean get() = url.startsWith("wss://", ignoreCase = true)
 

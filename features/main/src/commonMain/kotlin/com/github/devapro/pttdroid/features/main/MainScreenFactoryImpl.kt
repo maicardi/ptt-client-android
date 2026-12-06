@@ -2,6 +2,12 @@ package com.github.devapro.pttdroid.features.main
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.github.devapro.pttdroid.network.ChannelDirectoryClient
+import com.github.devapro.pttdroid.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +67,11 @@ class MainScreenFactoryImpl : MainScreenFactory {
 
         val scope = rememberCoroutineScope()
         val controller = koinInject<PttController>()
+        val directory = koinInject<ChannelDirectoryClient>()
+        val catalog by directory.catalog.collectAsState()
+        val issue by controller.channelIssue.collectAsState()
+        var showPin by remember { mutableStateOf(false) }
+        LaunchedEffect(issue) { showPin = issue != null && issue?.code != "channel_disabled" && issue?.code != "channel_pin_rate_limited" }
         val micDb by controller.micDb.collectAsState()
         val feedbackBlocked by controller.feedbackBlocked.collectAsState()
         var tuning by remember { mutableStateOf<Int?>(null) }
@@ -82,6 +93,16 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 ok
             })
         }
+        val currentIssue = issue
+        if (showPin && currentIssue != null) {
+            ChannelPinDialog(currentIssue, catalog?.channels?.firstOrNull { it.id == currentIssue.channel },
+                onDismiss = { showPin = false }, onSubmit = { pin, remember ->
+                    val saved = directory.enter(currentIssue.channel, pin, remember)
+                    showPin = false
+                    saved
+                })
+        }
+        val currentCatalog = catalog.takeIf { directory.supported(settings) }
         MainScreen(
             state = state,
             endpoint = "${settings.serverHost}:${settings.serverPort}",
@@ -93,6 +114,12 @@ class MainScreenFactoryImpl : MainScreenFactory {
             childMode = settings.childMode,
             voxEnabled = settings.voxEnabled,
             feedbackBlocked = feedbackBlocked,
+            channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),
+            availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id },
+            channelAccess = if (currentIssue == null) null else ({
+                if (currentIssue.code == "channel_disabled") Text(stringResource(Res.string.channel_disabled))
+                else TextButton(onClick = { showPin = true }) { Text(stringResource(if (currentIssue.code == "channel_pin_rate_limited") Res.string.channel_rate_limited else Res.string.channel_enter_pin)) }
+            }),
             voxGate = if (settings.childMode || !FamilyPin.supported) null else ({
                 VoxGate(tuning ?: settings.voxSensitivity, micDb, state.ptt.voxListening || state.ptt.isTransmitting, feedbackBlocked,
                     onChange = { value -> tuning = value; controller.previewVoxSensitivity(value) },

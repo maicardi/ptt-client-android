@@ -16,6 +16,9 @@ import com.github.devapro.pttdroid.history.BackgroundRecordCapture
 import com.github.devapro.pttdroid.history.HistoryPlayback
 import com.github.devapro.pttdroid.history.VoiceRecord
 import com.github.devapro.pttdroid.network.ConnectionEvent
+import com.github.devapro.pttdroid.network.ChannelDirectoryClient
+import com.github.devapro.pttdroid.network.ChannelAccessException
+import com.github.devapro.pttdroid.network.ChannelAccessIssue
 import com.github.devapro.pttdroid.network.PttConnection
 import com.github.devapro.pttdroid.network.protocol.ErrorCodes
 import com.github.devapro.pttdroid.network.protocol.Floor
@@ -69,6 +72,7 @@ class PttController(
     private val historyPlayback: HistoryPlayback,
     private val settingsChanges: Flow<AppSettings>? = null,
     private val foregroundProvider: ForegroundProvider = ForegroundProvider { true },
+    private val channelDirectory: ChannelDirectoryClient? = null,
 ) {
     private val _state = MutableStateFlow(PttState())
     val state: StateFlow<PttState> = _state.asStateFlow()
@@ -79,6 +83,9 @@ class PttController(
     private var keepaliveJob: Job? = null
     private var playingIdJob: Job? = null
     private var audioSettingsJob: Job? = null
+    private var channelCatalogJob: Job? = null
+    private val _channelIssue = MutableStateFlow<ChannelAccessIssue?>(null)
+    val channelIssue = _channelIssue.asStateFlow()
     private var voxJob: Job? = null
     private val audioSettings = MutableStateFlow(AppSettings())
     // Both paths share a single microphone. A manual press can preempt idle VOX capture.
@@ -125,6 +132,14 @@ class PttController(
         if (sessionJob?.isActive == true) return
         eventJob = eventJob ?: scope.launch { observeEvents() }
         sessionJob = scope.launch { runSessionLoop() }
+        channelCatalogJob = channelDirectory?.let { directory -> scope.launch {
+            while (isActive) {
+                try { directory.refresh(settingsProvider()) }
+                catch (e: CancellationException) { if (!isActive) throw e }
+                catch (_: Exception) { /* keep last valid catalog, server still enforces admission */ }
+                delay(30_000)
+            }
+        } }
         audioSettingsJob = settingsChanges?.let { changes ->
             scope.launch {
                 changes.collect { settings ->
@@ -146,6 +161,9 @@ class PttController(
     fun stop() {
         sessionJob?.cancel()
         sessionJob = null
+        _channelIssue.value = null
+        channelCatalogJob?.cancel()
+        channelCatalogJob = null
         audioSettingsJob?.cancel()
         audioSettingsJob = null
         voxJob?.cancel()
@@ -287,7 +305,25 @@ class PttController(
             PttLog.i { "Connecting to ${settings.displayUrl()} channel ${settings.channel}" }
 
             // Suspends until the socket closes, then falls through to backoff.
-            connection.connect(settings.endpoint())
+            val retryVersion = channelDirectory?.retry?.value ?: 0L
+            val endpoint = channelDirectory?.endpoint(settings) ?: settings.endpoint()
+            try {
+                connection.connect(endpoint)
+            } catch (denied: ChannelAccessException) {
+                val directory = channelDirectory ?: return
+                if (denied.code == "channel_pin_invalid") directory.reject(settings.channel, endpoint.channelPin)
+                _state.update { it.copy(status = ConnectionStatus.Disconnected, isTransmitting = false, isRequestingFloor = false) }
+                _channelIssue.value = ChannelAccessIssue(settings.channel, denied.code)
+                // No repeated guesses. Disabled channels may be re-enabled by the administrator.
+                if (denied.code == "channel_disabled") {
+                    withTimeoutOrNull(30_000) { directory.awaitRetry(retryVersion) }
+                } else if (denied.code == "channel_pin_rate_limited") {
+                    delay(60_000)
+                    if (directory.retry.value == retryVersion) directory.awaitRetry(retryVersion)
+                } else directory.awaitRetry(retryVersion)
+                _channelIssue.value = null
+                continue
+            }
 
             if (!scope.isActive) return
             val delayMs = reconnectPolicy.nextDelayMs()
@@ -415,6 +451,7 @@ class PttController(
     private fun handleControl(message: com.github.devapro.pttdroid.network.protocol.ServerMessage) {
         when (message) {
             is Welcome -> {
+                _channelIssue.value = null
                 clientId = message.clientId
                 val playbackReady = player.prepare()
                 if (!playbackReady) {

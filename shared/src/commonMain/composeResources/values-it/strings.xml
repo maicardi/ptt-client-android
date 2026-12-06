@@ -167,4 +167,23 @@
     <string name="feedback_speech">Filtro spettrale del parlato</string>
     <string name="feedback_speech_summary">Esclude toni e segnali fuori dalla banda vocale; non è riconoscimento del parlato.</string>
     <string name="feedback_hold">Tempo di protezione VOX: %1$d ms</string>
+    <string name="channel_disabled">Canale disabilitato dall’amministratore</string>
+    <string name="channel_enter_pin">Inserisci il PIN del canale</string>
+    <string name="channel_pin_invalid">PIN del canale errato</string>
+    <string name="channel_rate_limited">Troppi tentativi. Attendi 60 secondi.</string>
+    <string name="channel_remember_pin">Ricorda PIN in modo protetto</string>
+    <string name="channel_vault_note">Android Keystore o portachiavi Linux. Se non disponibile, il PIN resta solo fino alla chiusura dell’app.</string>
+    <string name="channel_save_failed">Impossibile salvare il PIN</string>
+    <string name="channel_join">Accedi</string>
+    <string name="channel_admin">Amministrazione server</string>
+    <string name="channel_admin_open">Gestisci canali e PIN</string>
+    <string name="channel_admin_hint">Le modifiche valgono per tutti. Un PIN non modificato viene mantenuto; usa Rimuovi per togliere la protezione.</string>
+    <string name="channel_admin_password">Password amministrativa del server</string>
+    <string name="channel_name">Nome canale</string>
+    <string name="channel_enabled">Attivo</string>
+    <string name="channel_pin_set">Impostato</string>
+    <string name="channel_pin_new">Nuovo PIN</string>
+    <string name="channel_pin_remove">Rimuovi</string>
+    <string name="channel_reload">Ricarica</string>
+    <string name="channel_save">Salva sul server</string>
 </resources>

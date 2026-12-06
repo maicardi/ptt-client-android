@@ -2,6 +2,9 @@ package com.github.devapro.pttdroid.network
 
 import com.github.devapro.pttdroid.PttLog
 import com.github.devapro.pttdroid.network.protocol.ClientMessage
+import com.github.devapro.pttdroid.network.protocol.ProtocolError
+import com.github.devapro.pttdroid.network.protocol.Welcome
+import com.github.devapro.pttdroid.network.protocol.ServerMessage
 import com.github.devapro.pttdroid.network.protocol.decodeServerMessage
 import com.github.devapro.pttdroid.network.protocol.encode
 import io.ktor.client.HttpClient
@@ -64,6 +67,7 @@ class KtorPttConnection : PttConnection {
             return
         }
 
+        var denied: String? = null
         try {
             http.webSocket(
                 urlString = endpoint.url,
@@ -71,15 +75,23 @@ class KtorPttConnection : PttConnection {
                     if (endpoint.accessToken.isNotEmpty()) {
                         header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
                     }
+                    if (endpoint.isSecure && endpoint.channelPin.isNotEmpty()) header("X-PTT-Channel-Pin", endpoint.channelPin)
                 },
             ) {
                 sessionLock.withLock { session = this }
-                _events.emit(ConnectionEvent.Connected)
+                var welcomed = false
                 try {
                     for (frame in incoming) {
                         when (frame) {
-                            is Frame.Binary -> _events.emit(ConnectionEvent.Audio(frame.readBytes()))
-                            is Frame.Text -> emitControl(frame.readText())
+                            is Frame.Binary -> if (welcomed) _events.emit(ConnectionEvent.Audio(frame.readBytes())) else Unit
+                            is Frame.Text -> {
+                                val message = parseControl(frame.readText()) ?: continue
+                                if (message is ProtocolError && message.code.startsWith("channel_pin_") || message is ProtocolError && message.code == "channel_disabled") {
+                                    denied = (message as ProtocolError).code
+                                }
+                                if (message is Welcome && !welcomed) { welcomed = true; _events.emit(ConnectionEvent.Connected) }
+                                _events.emit(ConnectionEvent.Control(message))
+                            }
                             else -> Unit
                         }
                     }
@@ -87,7 +99,11 @@ class KtorPttConnection : PttConnection {
                     clearSession()
                 }
             }
-            _events.emit(ConnectionEvent.Disconnected(reason = "closed"))
+            _events.emit(ConnectionEvent.Disconnected(reason = denied ?: "closed"))
+            denied?.let { throw ChannelAccessException(it) }
+        } catch (e: ChannelAccessException) {
+            clearSession()
+            throw e
         } catch (e: CancellationException) {
             clearSession()
             throw e
@@ -140,14 +156,14 @@ class KtorPttConnection : PttConnection {
         created
     }
 
-    private suspend fun emitControl(text: String) {
+    private fun parseControl(text: String): ServerMessage? {
         val message = try {
             decodeServerMessage(text)
         } catch (e: SerializationException) {
             PttLog.w(e) { "Unparseable control message: ${text.take(200)}" }
-            return
+            return null
         }
-        _events.emit(ConnectionEvent.Control(message))
+        return message
     }
 
     override suspend fun disconnect() {

@@ -45,8 +45,12 @@ fun ChannelSelector(
     enabled: Boolean,
     onChannelChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    channelName: String = "",
+    availableChannels: List<Int>? = null,
 ) {
-    val range = AppSettings.CHANNEL_RANGE
+    val range = availableChannels?.sorted() ?: AppSettings.CHANNEL_RANGE.toList()
+    val previous = range.lastOrNull { it < channel }
+    val next = range.firstOrNull { it > channel }
 
     Column(
         modifier = modifier,
@@ -71,21 +75,23 @@ fun ChannelSelector(
                 StepButton(
                     icon = Res.drawable.ic_minus,
                     description = Res.string.cd_channel_down,
-                    enabled = enabled && channel > range.first,
-                    onClick = { onChannelChange(channel - 1) },
+                    enabled = enabled && previous != null,
+                    onClick = { previous?.let(onChannelChange) },
                 )
                 Text(
-                    text = channel.toString().padStart(2, '0'),
+                    text = channel.toString().padStart(2, '0') + if (channelName.isBlank()) "" else " – " + channelName,
                     modifier = Modifier.widthIn(min = 64.dp),
                     textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.displayMedium,
+                    style = if (channelName.isBlank()) MaterialTheme.typography.displayMedium else MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 StepButton(
                     icon = Res.drawable.ic_plus,
                     description = Res.string.cd_channel_up,
-                    enabled = enabled && channel < range.last,
-                    onClick = { onChannelChange(channel + 1) },
+                    enabled = enabled && next != null,
+                    onClick = { next?.let(onChannelChange) },
                 )
             }
         }

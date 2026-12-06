@@ -5,6 +5,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.github.devapro.pttdroid.data.settings.SettingsRepository
+import com.github.devapro.pttdroid.network.ChannelDirectoryClient
+import com.github.devapro.pttdroid.domain.canHostRelay
+import com.github.devapro.pttdroid.domain.canRouteAudioOutput
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.github.devapro.pttdroid.features.api.settings.SettingsAction
@@ -54,8 +60,15 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         LaunchedEffect(viewModel) { viewModel.onAction(SettingsAction.Open) }
         rememberPttUiEvents(viewModel.event, effects)
 
+        val repository = koinInject<SettingsRepository>()
+        val settings by repository.settings.collectAsState(initial = null)
+        val directory = koinInject<ChannelDirectoryClient>()
+        var admin by remember { mutableStateOf(false) }
+        val adminSettings = settings?.takeIf { !it.childMode && canHostRelay && !canRouteAudioOutput && directory.supported(it) }
+        if (admin && adminSettings != null) ChannelAdminDialog(directory, adminSettings) { admin = false }
         SettingsScreen(
             state = state,
+            onOpenChannelAdmin = if (adminSettings != null) ({ admin = true }) else null,
             onAction = { action ->
                 viewModel.onAction(action)
                 if (action is SettingsAction.Close) exit.onClose()

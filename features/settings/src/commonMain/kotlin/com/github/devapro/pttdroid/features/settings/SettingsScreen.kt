@@ -103,6 +103,7 @@ fun SettingsScreen(
     canHostRelay: Boolean = com.github.devapro.pttdroid.domain.canHostRelay,
     canShowFloatingButton: Boolean = com.github.devapro.pttdroid.domain.canShowFloatingButton,
     canUseHardwareButtons: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
+    onOpenChannelAdmin: (() -> Unit)? = null,
 ) {
     // The form exists exactly while the Settings screen is up (see SettingsState.form); the
     // host only renders this branch once OpenSettingsReducer has seeded it, and renders
@@ -141,6 +142,7 @@ fun SettingsScreen(
             canHostRelay = canHostRelay,
             canShowFloatingButton = canShowFloatingButton,
             canUseHardwareButtons = canUseHardwareButtons,
+            onOpenChannelAdmin = onOpenChannelAdmin,
             onAction = onAction,
             modifier = modifier,
         )
@@ -155,6 +157,7 @@ private fun SettingsScreenContent(
     canHostRelay: Boolean,
     canShowFloatingButton: Boolean,
     canUseHardwareButtons: Boolean,
+    onOpenChannelAdmin: (() -> Unit)?,
     onAction: (SettingsAction) -> Unit,
     modifier: Modifier,
 ) {
@@ -257,6 +260,9 @@ private fun SettingsScreenContent(
                 onAction = onAction,
             )
 
+            if (onOpenChannelAdmin != null) SectionCard(title = stringResource(Res.string.channel_admin)) {
+                Button(onClick = onOpenChannelAdmin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.channel_admin_open)) }
+            }
             FamilyAudioSection(form, onAction)
 
             AppearanceSection(

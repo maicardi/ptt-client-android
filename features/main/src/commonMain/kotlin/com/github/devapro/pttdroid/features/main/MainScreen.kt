@@ -97,6 +97,9 @@ fun MainScreen(
     onToggleVox: (() -> Unit)? = null,
     voxGate: (@Composable () -> Unit)? = null,
     feedbackBlocked: Boolean = false,
+    channelName: String = "",
+    availableChannels: List<Int>? = null,
+    channelAccess: (@Composable () -> Unit)? = null,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -179,7 +182,8 @@ fun MainScreen(
                 ) {
                     Header(status, ptt, endpoint, onAction, childMode = true)
                     Spacer(Modifier.height(12.dp))
-                    Text(stringResource(Res.string.main_channel_number, ptt.channel),
+                    channelAccess?.invoke()
+                    Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
                         style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(18.dp))
                     TalkControl(
@@ -212,10 +216,13 @@ fun MainScreen(
                             modifier = Modifier.widthIn(max = READOUT_MAX_WIDTH),
                         )
                         Spacer(modifier = Modifier.height(16.dp))
+                        channelAccess?.invoke()
                         voxGate?.invoke()
                         ChannelSelector(
                             channel = ptt.channel,
-                            enabled = !ptt.isTransmitting,
+                            channelName = channelName,
+                            availableChannels = availableChannels,
+                            enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
                         )
                     }
@@ -252,11 +259,14 @@ fun MainScreen(
                     )
                     Spacer(modifier = Modifier.height(18.dp))
 
+                    channelAccess?.invoke()
                     voxGate?.invoke()
                     ChannelSelector(
                         channel = ptt.channel,
+                        channelName = channelName,
+                        availableChannels = availableChannels,
                         // Switching channels mid-transmission would strand the floor.
-                        enabled = !ptt.isTransmitting,
+                        enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
                         onChannelChange = { onAction(MainAction.SetChannel(it)) },
                     )
                     Spacer(modifier = Modifier.height(22.dp))
