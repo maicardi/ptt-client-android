@@ -100,6 +100,7 @@ fun MainScreen(
     channelName: String = "",
     availableChannels: List<Int>? = null,
     channelAccess: (@Composable () -> Unit)? = null,
+    channelNames: Map<Int, String> = emptyMap(),
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -221,6 +222,7 @@ fun MainScreen(
                         ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
+                            channelNames = channelNames,
                             availableChannels = availableChannels,
                             enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
@@ -264,6 +266,7 @@ fun MainScreen(
                     ChannelSelector(
                         channel = ptt.channel,
                         channelName = channelName,
+                        channelNames = channelNames,
                         availableChannels = availableChannels,
                         // Switching channels mid-transmission would strand the floor.
                         enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,

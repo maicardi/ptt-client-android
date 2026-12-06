@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -14,9 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,9 +36,9 @@ import org.jetbrains.compose.resources.stringResource
  * Channel −/+ as a single pill.
  *
  * It used to be a full-width `SpaceEvenly` row, which threw − and + against opposite edges of
- * the phone: two targets a thumb cannot reach without regripping, on a screen whose whole
- * premise is one-handed use. Grouped tightly instead, and the number is width-locked so
- * stepping 9 → 10 does not shove the buttons sideways.
+ * the phone: two targets a thumb cannot reach without regripping. Keep them grouped,
+ * and size the whole pill from the widest enabled channel label, not the current selection.
+ * The weighted text cell respects narrow-window constraints without moving either button.
  *
  * Bounds are enforced here as well as in the reducer so the ends visibly disable rather than
  * silently doing nothing.
@@ -47,10 +51,37 @@ fun ChannelSelector(
     modifier: Modifier = Modifier,
     channelName: String = "",
     availableChannels: List<Int>? = null,
+    channelNames: Map<Int, String> = emptyMap(),
 ) {
     val range = availableChannels?.sorted() ?: AppSettings.CHANNEL_RANGE.toList()
     val previous = range.lastOrNull { it < channel }
     val next = range.firstOrNull { it > channel }
+    val namedStyle = MaterialTheme.typography.titleLarge
+    val numberStyle = MaterialTheme.typography.displayMedium
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Measure both named and unnamed channels with the actual typography/font scale.
+    // Include the current label as a fallback for previews and a channel just disabled
+    // by the administrator. The catalog is stable when selecting a different active channel.
+    val labels = remember(range, channelNames, channel, channelName) {
+        (range + channel).distinct().map { id ->
+            val name = if (id == channel) channelName else channelNames[id].orEmpty()
+            channelLabel(id, name) to name.isNotBlank()
+        }
+    }
+    val textWidth = remember(labels, namedStyle, numberStyle, measurer, density) {
+        val widest = labels.maxOfOrNull { (label, named) ->
+            measurer.measure(
+                AnnotatedString(label),
+                style = if (named) namedStyle else numberStyle,
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+        } ?: 0
+        maxOf(64.dp, with(density) { widest.toDp() } + 2.dp)
+    }
+    // Two 52 dp buttons, two 4 dp gaps, and 8 dp padding at each edge.
+    val selectorWidth = textWidth + 128.dp
 
     Column(
         modifier = modifier,
@@ -63,7 +94,7 @@ fun ChannelSelector(
         )
 
         Surface(
-            modifier = Modifier.padding(top = 6.dp).alpha(if (enabled) 1f else 0.45f),
+            modifier = Modifier.padding(top = 6.dp).width(selectorWidth).alpha(if (enabled) 1f else 0.45f),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -79,10 +110,10 @@ fun ChannelSelector(
                     onClick = { previous?.let(onChannelChange) },
                 )
                 Text(
-                    text = channel.toString().padStart(2, '0') + if (channelName.isBlank()) "" else " – " + channelName,
-                    modifier = Modifier.widthIn(min = 64.dp),
+                    text = channelLabel(channel, channelName),
+                    modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
-                    style = if (channelName.isBlank()) MaterialTheme.typography.displayMedium else MaterialTheme.typography.titleLarge,
+                    style = if (channelName.isBlank()) numberStyle else namedStyle,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -97,6 +128,9 @@ fun ChannelSelector(
         }
     }
 }
+
+private fun channelLabel(id: Int, name: String): String =
+    id.toString().padStart(2, '0') + if (name.isBlank()) "" else " – " + name
 
 @Composable
 private fun StepButton(
@@ -127,6 +161,21 @@ private fun StepButton(
 private fun ChannelSelectorPreview() {
     PTTdroidTheme {
         ChannelSelector(channel = 3, enabled = true, onChannelChange = {})
+    }
+}
+
+@Preview(widthDp = 440)
+@Composable
+private fun ChannelSelectorNamedPreview() {
+    PTTdroidTheme {
+        ChannelSelector(
+            channel = 3,
+            channelName = "Luca",
+            availableChannels = listOf(1, 3, 4),
+            channelNames = mapOf(1 to "Famiglia", 3 to "Luca", 4 to "Comunicazioni"),
+            enabled = true,
+            onChannelChange = {},
+        )
     }
 }
 

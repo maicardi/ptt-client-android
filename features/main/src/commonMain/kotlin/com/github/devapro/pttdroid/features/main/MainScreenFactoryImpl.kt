@@ -145,6 +145,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             feedbackBlocked = feedbackBlocked,
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),
             availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id },
+            channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
             channelAccess = if (currentIssue == null) null else ({
                 if (currentIssue.code == "channel_disabled") Text(stringResource(Res.string.channel_disabled))
                 else TextButton(onClick = { showPin = true }) { Text(stringResource(if (currentIssue.code == "channel_pin_rate_limited") Res.string.channel_rate_limited else Res.string.channel_enter_pin)) }
