@@ -93,7 +93,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun completeFamilySetup(name: String, pin: String, child: Boolean) {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty() && cleanName.length <= AppSettings.MAX_NAME_LENGTH)
-        val verifier = FamilyPin.create(pin)
+        val verifier = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { FamilyPin.create(pin) }
         edit { prefs ->
             prefs[KEY_NAME] = cleanName
             prefs[KEY_FAMILY_PIN] = verifier
@@ -119,7 +119,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun unlockChildMode(pin: String): Boolean {
         val verifier = settings.first().familyPinVerifier
-        if (!FamilyPin.verify(pin, verifier)) return false
+        if (!kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { FamilyPin.verify(pin, verifier) }) return false
         edit { prefs -> prefs[KEY_CHILD_MODE] = false }
         return true
     }

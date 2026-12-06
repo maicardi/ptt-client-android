@@ -124,4 +124,17 @@
     <string name="cd_play_record">Riproduci messaggio</string>
     <string name="cd_stop_record">Interrompi la riproduzione</string>
     <string name="cd_delete_record">Elimina messaggio</string>
+    <string name="family_setup_title">Configurazione iniziale</string>
+    <string name="family_setup_hint">Scegli il tuo nome e un PIN di quattro cifre per la modalità adulto.</string>
+    <string name="family_pin">PIN (4 cifre)</string>
+    <string name="family_pin_confirm">Conferma PIN</string>
+    <string name="family_pin_mismatch">I PIN non coincidono</string>
+    <string name="family_start_child">Avvia in modalità bambino</string>
+    <string name="family_setup_done">Completa configurazione</string>
+    <string name="family_save_error">Impossibile salvare le impostazioni</string>
+    <string name="family_lock">Attiva modalità bambino</string>
+    <string name="family_unlock">Sblocca modalità adulto</string>
+    <string name="family_pin_wrong">PIN errato</string>
+    <string name="family_unlock_action">Sblocca</string>
+    <string name="family_cancel">Annulla</string>
 </resources>
