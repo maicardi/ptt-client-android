@@ -149,9 +149,11 @@ fun SettingsScreen(
     // Locale is process-wide on desktop: previewing an unsaved locale would alter the live radio.
     val displayLanguage = if (separateWindow) form.stored.languageMode else form.languageMode
     val entryLanguage = remember { displayLanguage }
-    remember(displayLanguage) { applyLanguagePreference(displayLanguage) }
-    DisposableEffect(Unit) {
-        onDispose { applyLanguagePreference(entryLanguage) }
+    if (!separateWindow) {
+        remember(displayLanguage) { applyLanguagePreference(displayLanguage) }
+        DisposableEffect(Unit) {
+            onDispose { applyLanguagePreference(entryLanguage) }
+        }
     }
 
     key(displayLanguage) {
