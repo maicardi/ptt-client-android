@@ -230,4 +230,16 @@
     <string name="ptt_toggle_stop_caption">STOP</string>
     <string name="ptt_tap_to_stop">Tap to stop transmitting</string>
     <string name="ptt_tap_to_talk">Tap to talk</string>
+    <string name="desktop_general">General</string>
+    <string name="desktop_audio">Audio</string>
+    <string name="desktop_channels">Channels</string>
+    <string name="desktop_radio">Radio</string>
+    <string name="desktop_shortcuts">Shortcuts</string>
+    <string name="desktop_about">About</string>
+    <string name="desktop_hotkey_title">Global PTT shortcut</string>
+    <string name="desktop_hotkey_description">Talk even when the radio window is not focused. X11 only; changes are saved immediately.</string>
+    <string name="desktop_hotkey_unavailable">Global shortcuts are unavailable in this session (Wayland or no X11).</string>
+    <string name="desktop_hotkey_record_prompt">Press a modifier + key or F1–F12; Esc cancels</string>
+    <string name="desktop_hotkey_record">Record shortcut</string>
+    <string name="desktop_hotkey_clear">Clear</string>
 </resources>

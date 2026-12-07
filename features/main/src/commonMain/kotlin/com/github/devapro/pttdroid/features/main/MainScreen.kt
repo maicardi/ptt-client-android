@@ -1,5 +1,6 @@
 package com.github.devapro.pttdroid.features.main
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.painterResource
@@ -103,20 +105,26 @@ fun MainScreen(
     channelNames: Map<Int, String> = emptyMap(),
     rxPanel: (@Composable () -> Unit)? = null,
     pttToggle: Boolean = false,
+    childDisplayName: String = "",
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
     val canPress = status.isControlLive && state.micPermissionGranted
 
+    Box(modifier = modifier.fillMaxSize()) {
+    if (childMode) ChildRadioBody(Modifier.fillMaxSize())
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = if (childMode) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = if (childMode) Color.Transparent else MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = if (childMode) Color.Transparent else MaterialTheme.colorScheme.background,
+                    titleContentColor = if (childMode) Color(0xFF20252A) else MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = if (childMode) Color(0xFF20252A) else MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
                 actions = {
                     if (onToggleVox != null) {
@@ -183,18 +191,20 @@ fun MainScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    ChildRadioName(childDisplayName)
+                    Spacer(Modifier.height(12.dp))
                     Header(status, ptt, endpoint, onAction, childMode = true)
                     Spacer(Modifier.height(12.dp))
                     channelAccess?.invoke()
                     Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
-                        style = MaterialTheme.typography.titleMedium)
+                        style = MaterialTheme.typography.titleMedium, color = Color(0xFF20252A))
                     Spacer(Modifier.height(18.dp))
                     TalkControl(
                         status = status, enabled = canPress,
                         diameter = minOf(discDiameter(availableWidth * 0.65f, availableHeight * 0.50f), 240.dp),
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
-                        toggleMode = pttToggle, onAction = onAction,
+                        toggleMode = pttToggle, onAction = onAction, childMode = true,
                     )
                 }
             } else if (availableWidth > availableHeight) {
@@ -295,6 +305,8 @@ fun MainScreen(
     }
 }
 
+}
+
 /** The readout: what the channel is doing, and anything that has gone wrong. */
 @Composable
 private fun Header(
@@ -362,6 +374,7 @@ private fun TalkControl(
     isTransmitting: Boolean,
     onAction: (MainAction) -> Unit,
     toggleMode: Boolean = false,
+    childMode: Boolean = false,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         PTTButton(
@@ -395,7 +408,7 @@ private fun TalkControl(
                 },
             ),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (childMode) Color(0xFF343A40) else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             minLines = 2,
             maxLines = 2,

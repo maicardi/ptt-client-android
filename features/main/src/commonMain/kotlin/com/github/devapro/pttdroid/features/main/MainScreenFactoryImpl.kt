@@ -168,6 +168,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onOpenSettings = { if (!settings.childMode) navigator.push(SettingsScreen) },
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
+            childDisplayName = settings.displayName,
             voxEnabled = settings.voxEnabled,
             feedbackBlocked = feedbackBlocked,
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),

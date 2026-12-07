@@ -210,4 +210,16 @@
     <string name="ptt_toggle_stop_caption">STOP</string>
     <string name="ptt_tap_to_stop">Premi per terminare la trasmissione</string>
     <string name="ptt_tap_to_talk">Premi per parlare</string>
+    <string name="desktop_general">Generale</string>
+    <string name="desktop_audio">Audio</string>
+    <string name="desktop_channels">Canali</string>
+    <string name="desktop_radio">Radio</string>
+    <string name="desktop_shortcuts">Scorciatoie</string>
+    <string name="desktop_about">Informazioni</string>
+    <string name="desktop_hotkey_title">Scorciatoia PTT globale</string>
+    <string name="desktop_hotkey_description">Trasmetti anche quando la radio non ha il focus. Solo X11; modifiche salvate subito.</string>
+    <string name="desktop_hotkey_unavailable">Scorciatoie globali non disponibili in questa sessione (Wayland o X11 assente).</string>
+    <string name="desktop_hotkey_record_prompt">Premi modificatore + tasto oppure F1–F12; Esc annulla</string>
+    <string name="desktop_hotkey_record">Registra combinazione</string>
+    <string name="desktop_hotkey_clear">Cancella</string>
 </resources>

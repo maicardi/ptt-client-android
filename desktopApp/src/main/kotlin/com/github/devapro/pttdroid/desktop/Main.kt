@@ -2,6 +2,7 @@ package com.github.devapro.pttdroid.desktop
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,6 +28,7 @@ import com.github.devapro.pttdroid.features.main.LocalRadioKeyboardShortcuts
 import com.github.devapro.pttdroid.features.main.MainViewModel
 import com.github.devapro.pttdroid.features.main.registerMainScreenDi
 import com.github.devapro.pttdroid.features.settings.registerSettingsScreenDi
+import com.github.devapro.pttdroid.features.settings.LocalDesktopShortcutSettings
 import com.github.devapro.pttdroid.ui.LocalPttUiEffects
 import com.github.devapro.pttdroid.ui.theme.PTTdroidTheme
 import com.github.devapro.pttdroid.uishell.rememberPttHostUiEffects
@@ -78,9 +80,15 @@ fun main() {
             // the view models front the session, and `key(language)` must not rebuild them.
             val mainViewModel = koinInject<MainViewModel>()
             val settingsRepository = koinInject<SettingsRepository>()
-            val radioKeyboard = remember(window) { DesktopRadioKeyboardShortcuts(window) }
 
             val settings by settingsRepository.settings.collectAsState(initial = AppSettings())
+            val globalPtt = remember(window) { GlobalPttShortcut(window) }
+            val radioKeyboard = remember(window, globalPtt) { DesktopRadioKeyboardShortcuts(window, globalPtt) }
+            DisposableEffect(globalPtt) { onDispose { globalPtt.close() } }
+            DisposableEffect(window, settings.childMode) {
+                val constraint = if (settings.childMode) ChildWindowRatio(window) else null
+                onDispose { constraint?.close() }
+            }
             val snackbarHostState = remember { SnackbarHostState() }
             val effects = rememberPttHostUiEffects(snackbarHostState)
 
@@ -107,6 +115,7 @@ fun main() {
                     CompositionLocalProvider(
                         LocalPttUiEffects provides effects,
                         LocalRadioKeyboardShortcuts provides radioKeyboard,
+                        LocalDesktopShortcutSettings provides { globalPtt.Settings() },
                     ) {
                         Navigator(MainScreen)
                     }

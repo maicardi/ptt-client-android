@@ -16,7 +16,7 @@ import java.awt.event.WindowEvent
  * react to Space. No global hotkeys or OS keyboard grabs. AWT delivers physical key events
  * independently of Compose focus and supports both keyboard layouts and the numeric keypad.
  */
-internal class DesktopRadioKeyboardShortcuts(private val window: Window) : RadioKeyboardShortcuts {
+internal class DesktopRadioKeyboardShortcuts(private val window: Window, private val global: GlobalPttShortcut) : RadioKeyboardShortcuts {
     @Composable
     override fun Bind(
         enabled: Boolean,
@@ -31,6 +31,7 @@ internal class DesktopRadioKeyboardShortcuts(private val window: Window) : Radio
             if (!enabled) {
                 onDispose { }
             } else {
+                global.bind({ press.value() }, { release.value() })
                 val manager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
                 // Key codes track a held physical key even when Shift is released first.
                 val held = mutableSetOf<Int>()
@@ -68,7 +69,7 @@ internal class DesktopRadioKeyboardShortcuts(private val window: Window) : Radio
                                     else -> 0
                                 }
                                 when {
-                                    event.keyCode == KeyEvent.VK_SPACE -> {
+                                    event.keyCode == KeyEvent.VK_SPACE && !global.matches(event) -> {
                                         held.add(event.keyCode)
                                         ownsPtt = press.value()
                                         true
@@ -103,6 +104,7 @@ internal class DesktopRadioKeyboardShortcuts(private val window: Window) : Radio
                 manager.addKeyEventDispatcher(dispatcher)
                 window.addWindowFocusListener(focusListener)
                 onDispose {
+                    global.unbind()
                     manager.removeKeyEventDispatcher(dispatcher)
                     window.removeWindowFocusListener(focusListener)
                     reset()

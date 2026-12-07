@@ -28,6 +28,7 @@ java {
 }
 
 dependencies {
+    implementation("net.java.dev.jna:jna:5.17.0")
     implementation(project(":shared"))
     // The root host — Main.kt renders :ui-shell's Voyager Navigator host (and its
     // rememberPttHostUiEffects), starting Koin with the three feature screen modules' bindings,

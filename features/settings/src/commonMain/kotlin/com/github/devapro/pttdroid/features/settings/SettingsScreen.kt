@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +45,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.painterResource
@@ -90,6 +95,8 @@ import org.jetbrains.compose.resources.stringResource
  * unrelated settings write while this screen was open silently wipe in-progress edits;
  * [SettingsFormState] is the single source of truth now, seeded once when Settings is opened.
  */
+val LocalDesktopShortcutSettings = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -165,6 +172,9 @@ private fun SettingsScreenContent(
     modifier: Modifier,
 ) {
     val endpointUrl = form.toSettings().displayUrl()
+    val shortcuts = LocalDesktopShortcutSettings.current
+    val desktop = shortcuts != null
+    var section by remember { mutableStateOf(0) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -218,7 +228,16 @@ private fun SettingsScreenContent(
             }
         },
     ) { insets ->
-        Box(modifier = Modifier.fillMaxSize().padding(insets)) {
+        Row(modifier = Modifier.fillMaxSize().padding(insets)) {
+        if (desktop) {
+            Column(Modifier.width(150.dp).fillMaxHeight().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about).forEachIndexed { index, label ->
+                    if (index == section) Button(onClick={ section=index }, modifier=Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+                    else TextButton(onClick={ section=index }, modifier=Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+                }
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         Column(
             modifier = Modifier
                 // A form is read line by line. Left to fill a tablet it becomes text fields a
@@ -230,6 +249,7 @@ private fun SettingsScreenContent(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!desktop || section == 0) {
             ServerSection(
                 serverMode = form.serverMode,
                 address = form.address,
@@ -258,16 +278,21 @@ private fun SettingsScreenContent(
                 onAction = onAction,
             )
 
-            BroadcastSection(
+            }
+            if (!desktop || section == 3) BroadcastSection(
                 broadcastStartBipEnabled = form.broadcastStartBipEnabled,
                 onAction = onAction,
             )
 
+            if (!desktop || section == 2) {
             if (onOpenChannelAdmin != null) SectionCard(title = stringResource(Res.string.channel_admin)) {
                 Button(onClick = onOpenChannelAdmin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.channel_admin_open)) }
             }
             multiRxSettings?.invoke()
-            FamilyAudioSection(form, onAction)
+            }
+            if (!desktop || section == 1 || section == 3) FamilyAudioSection(form, onAction, showPtt = !desktop || section == 3, showAudio = !desktop || section == 1)
+
+            if (!desktop || section == 0) {
 
             AppearanceSection(
                 themeMode = form.themeMode,
@@ -279,7 +304,8 @@ private fun SettingsScreenContent(
                 onAction = onAction,
             )
 
-            if (canShowFloatingButton || canHostRelay || canUseHardwareButtons) {
+            }
+            if ((!desktop || section == 3) && (canShowFloatingButton || canHostRelay || canUseHardwareButtons)) {
                 HandsFreeSection(
                     floatingButtonEnabled = form.floatingButtonEnabled,
                     canDrawOverlay = canDrawOverlay,
@@ -291,6 +317,13 @@ private fun SettingsScreenContent(
                     onAction = onAction,
                 )
             }
+            if (desktop && section == 4) shortcuts?.invoke()
+            if (desktop && section == 5) SectionCard(stringResource(Res.string.desktop_about)) {
+                Text("Walkie Talkie")
+                Text(com.github.devapro.pttdroid.shared.generated.AppVersion.NAME)
+                Text("PCM / Opus · v1 / v2")
+            }
+        }
         }
         }
     }
@@ -504,12 +537,13 @@ private fun IdentitySection(
 }
 
 @Composable
-private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsAction) -> Unit) {
+private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsAction) -> Unit, showPtt: Boolean = true, showAudio: Boolean = true) {
     fun edit(value: SettingsEdit) = onAction(SettingsAction.EditSettings(value))
-    SectionCard(title = stringResource(Res.string.ptt_mode_title)) {
+    if (showPtt) SectionCard(title = stringResource(Res.string.ptt_mode_title)) {
         ToggleRow(stringResource(Res.string.ptt_mode_toggle), stringResource(Res.string.ptt_mode_summary),
             form.pttToggle, { edit(SettingsEdit.PttToggle(it)) })
     }
+    if (!showAudio) return
     SectionCard(title = stringResource(Res.string.rx_audio_title)) {
         ToggleRow(stringResource(Res.string.rx_agc), stringResource(Res.string.rx_agc_summary),
             form.rxAgcEnabled, { edit(SettingsEdit.RxAgc(it)) })
