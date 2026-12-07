@@ -18,7 +18,7 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable data class TenantInfo(val id: String, val name: String, val maxDevices: Int = 50, val memberInvites: Boolean = false, val suspended: Boolean = false)
 @Serializable enum class TenantRole { MEMBER, ADMIN }
 @Serializable data class TenantAccess(val tenant: TenantInfo, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false)
-@Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean)
+@Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false)
 @Serializable data class TenantInviteInfo(val id: String, val expiresAt: Long)
 @Serializable data class TenantInvite(val id: String, val code: String, val expiresAt: Long) {
     override fun toString() = "TenantInvite(id=$id, code=<redacted>, expiresAt=$expiresAt)"

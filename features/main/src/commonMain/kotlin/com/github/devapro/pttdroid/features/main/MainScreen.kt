@@ -107,6 +107,8 @@ fun MainScreen(
     pttToggle: Boolean = false,
     childDisplayName: String = "",
     occupiedChannels: Map<Int, List<String>> = emptyMap(),
+    tenantSelector: (@Composable () -> Unit)? = null,
+    childTenantName: String = "",
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -193,6 +195,7 @@ fun MainScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     ChildRadioName(childDisplayName)
+                    if (childTenantName.isNotBlank()) Text(childTenantName)
                     Spacer(Modifier.height(12.dp))
                     Header(status, ptt, endpoint, onAction, childMode = true)
                     Spacer(Modifier.height(12.dp))
@@ -233,6 +236,7 @@ fun MainScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                         channelAccess?.invoke()
                         if (voxEnabled) voxGate?.invoke()
+                        tenantSelector?.invoke()
                         ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
@@ -280,6 +284,7 @@ fun MainScreen(
 
                     channelAccess?.invoke()
                     if (voxEnabled) voxGate?.invoke()
+                    tenantSelector?.invoke()
                     ChannelSelector(
                         channel = ptt.channel,
                         channelName = channelName,

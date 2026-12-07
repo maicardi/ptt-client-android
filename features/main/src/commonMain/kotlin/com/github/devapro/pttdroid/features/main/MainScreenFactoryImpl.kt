@@ -6,6 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.github.devapro.pttdroid.network.ChannelDirectoryClient
+import com.github.devapro.pttdroid.network.TenantChannel
+import com.github.devapro.pttdroid.network.TenantProfile
 import com.github.devapro.pttdroid.shared.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.flow.first
@@ -72,11 +74,17 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val scope = rememberCoroutineScope()
         val controller = koinInject<PttController>()
         val directory = koinInject<ChannelDirectoryClient>()
-        val catalog by directory.catalog.collectAsState()
-        var presence by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
-        LaunchedEffect(settings.childMode, settings.serverHost, settings.serverPort, settings.useTls, state.ptt.isConnected) {
+        val legacyCatalog by directory.catalog.collectAsState()
+        val tenantCatalogs by directory.tenantCatalogs.collectAsState()
+        val memberships by directory.tenantMemberships.collectAsState()
+        val profile by settingsRepository.tenantProfile.collectAsState(initial = TenantProfile())
+        val catalog = if (settings.tenantId == null) legacyCatalog else tenantCatalogs[settings.tenantId]
+        val activeTenant = memberships.firstOrNull { it.tenant.id == settings.tenantId }?.tenant
+        val tenantRxAvailable = settings.tenantId != null && memberships.any { it.mayMultiRx }
+        var presence by remember(settings.tenantId) { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+        LaunchedEffect(settings.tenantId, state.ptt.tenantId, settings.childMode, settings.serverHost, settings.serverPort, settings.useTls, state.ptt.isConnected) {
             presence = emptyMap()
-            if (!settings.childMode && state.ptt.isConnected && directory.supported(settings)) {
+            if (!settings.childMode && state.ptt.isConnected && state.ptt.tenantId == settings.tenantId && directory.supported(settings)) {
                 while (true) {
                     try { presence = directory.presence(settings) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -116,11 +124,11 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 ok
             })
         }
-        val currentIssue = issue
+        val currentIssue = issue?.takeIf { it.tenantId == settings.tenantId }
         if (showPin && currentIssue != null) {
             ChannelPinDialog(currentIssue, catalog?.channels?.firstOrNull { it.id == currentIssue.channel },
                 onDismiss = { showPin = false }, onSubmit = { pin, remember ->
-                    val saved = directory.enter(currentIssue.channel, pin, remember)
+                    val saved = directory.enter(currentIssue.channel, pin, remember, currentIssue.tenantId)
                     showPin = false
                     saved
                 })
@@ -130,20 +138,24 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val rxState by multiRx.state.collectAsState()
         var showRx by remember { mutableStateOf(false) }
         var rxPin by remember { mutableStateOf<ChannelAccessIssue?>(null) }
-        LaunchedEffect(settings.childMode, showPin, settings.multiRxEnabled) {
-            if (settings.childMode || showPin || !settings.multiRxEnabled) { showRx = false; rxPin = null }
+        LaunchedEffect(settings.childMode, showPin, settings.multiRxEnabled, settings.tenantId) {
+            if (settings.childMode || showPin || (settings.tenantId == null && !settings.multiRxEnabled)) { showRx = false; rxPin = null }
         }
-        if (!settings.childMode && settings.multiRxEnabled && showRx) {
+        if (!settings.childMode && settings.tenantId != null && showRx) {
+            TenantMultiRxDialog(memberships, tenantCatalogs, TenantChannel(settings.tenantId!!, settings.channel), settings.tenantRx, rxState,
+                onDismiss = { showRx = false }, onSave = { selected -> showRx = false; scope.launch { settingsRepository.setTenantRx(selected) } },
+                onPin = { access -> showRx = false; rxPin = access })
+        } else if (!settings.childMode && settings.multiRxEnabled && showRx) {
             MultiRxDialog(currentCatalog?.channels.orEmpty(), settings.channel, settings.rxChannels, rxState,
                 onDismiss = { showRx = false }, onSave = { selected ->
                     showRx = false
                     scope.launch { settingsRepository.setRxChannels(selected) }
                 }, onPin = { access -> showRx = false; rxPin = access })
         }
-        if (!settings.childMode && settings.multiRxEnabled) rxPin?.let { access ->
-            ChannelPinDialog(access, currentCatalog?.channels?.firstOrNull { it.id == access.channel },
+        if (!settings.childMode && (settings.multiRxEnabled || settings.tenantId != null)) rxPin?.let { access ->
+            ChannelPinDialog(access, (if (access.tenantId == null) currentCatalog else tenantCatalogs[access.tenantId])?.channels?.firstOrNull { it.id == access.channel },
                 onDismiss = { rxPin = null }, onSubmit = { pin, remember ->
-                    val saved = directory.enter(access.channel, pin, remember)
+                    val saved = directory.enter(access.channel, pin, remember, access.tenantId)
                     rxPin = null
                     saved
                 })
@@ -155,7 +167,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 val live = controller.state.value
                 if (!settings.childMode && !live.isTransmitting && !live.isRequestingFloor) {
                     val channels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id }?.sorted()
-                        ?: AppSettings.CHANNEL_RANGE.toList()
+                        ?: (if (settings.tenantId != null) 1..20 else AppSettings.CHANNEL_RANGE).toList()
                     val target = if (direction > 0) channels.firstOrNull { it > live.channel }
                         else channels.lastOrNull { it < live.channel }
                     target?.let { viewModel.onAction(MainAction.SetChannel(it)) }
@@ -183,14 +195,27 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
             childDisplayName = settings.displayName,
-            occupiedChannels = if (state.ptt.isConnected) presence + rxState.listeners.filterValues { it.isNotEmpty() } + (state.ptt.channel to state.ptt.listeners.ifEmpty { presence[state.ptt.channel].orEmpty() }) else emptyMap(),
+            tenantSelector = if (!settings.childMode && settings.tenantId != null && memberships.size > 1) ({
+                TenantSelector(memberships, settings.tenantId!!, !state.ptt.isTransmitting && !state.ptt.isRequestingFloor) { id ->
+                    scope.launch {
+                        val remembered = profile.forTenant(id)
+                        val channels = tenantCatalogs[id]?.channels?.filter { it.enabled }.orEmpty()
+                        val channel = channels.firstOrNull { it.id == remembered.channel } ?: channels.firstOrNull()
+                        if (channel != null && settingsRepository.selectTenantChannel(TenantChannel(id, channel.id))) controller.switchTenant()
+                    }
+                }
+            }) else null,
+            childTenantName = activeTenant?.name.orEmpty(),
+            occupiedChannels = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId) presence + (if (settings.tenantId == null) rxState.listeners else rxState.tenantListeners.filterKeys { it.tenantId == settings.tenantId }.mapKeys { it.key.channel }).filterValues { it.isNotEmpty() } + (state.ptt.channel to state.ptt.listeners.ifEmpty { presence[state.ptt.channel].orEmpty() }) else emptyMap(),
             voxEnabled = settings.voxEnabled,
             feedbackBlocked = feedbackBlocked,
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),
-            availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id },
+            availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id } ?: if (settings.tenantId != null) (1..20).toList() else null,
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
             pttToggle = settings.pttToggle,
-            rxPanel = if (settings.childMode || !settings.multiRxEnabled || !directory.supported(settings)) null else ({
+            rxPanel = if (settings.childMode || !directory.supported(settings)) null else if (settings.tenantId != null) {
+                if (tenantRxAvailable || settings.tenantRx.isNotEmpty()) ({ TenantMultiRxPanel(settings.tenantRx, rxState) { showRx = true } }) else null
+            } else if (!settings.multiRxEnabled) null else ({
                 MultiRxPanel(settings.channel, settings.rxChannels, currentCatalog?.channels.orEmpty(), rxState,
                     paused = state.ptt.isTransmitting || state.ptt.isRequestingFloor,
                     onConfigure = { showRx = true })

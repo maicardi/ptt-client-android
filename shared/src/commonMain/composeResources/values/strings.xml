@@ -267,7 +267,7 @@
     <string name="screen_dim_percent">Dim brightness: %1$d%%</string>
     <string name="screen_timeout_note">Android controls physical screen-off after the app releases its keep-awake flag. Child mode uses five minutes and 15% brightness.</string>
     <string name="tenant_groups">Groups and access</string>
-    <string name="tenant_preview_note">Development preview: these actions do not yet change the radio's active tenant. Server changes apply immediately.</string>
+    <string name="tenant_preview_note">Experimental mode: explicitly select a tenant and channel to activate the radio. Administrative changes take effect immediately.</string>
     <string name="tenant_activation">Add access</string>
     <string name="tenant_code">Activation code</string>
     <string name="tenant_device_name">Radio name</string>
@@ -308,4 +308,7 @@
     <string name="tenant_conflict">Conflict or configured limit reached.</string>
     <string name="tenant_failed">Operation failed. No credentials were displayed.</string>
     <string name="tenant_storage_failed">Secure credential storage is unavailable or failed.</string>
+    <string name="tenant_choose_channel">Choose channel</string>
+    <string name="tenant_use_radio">Use tenant and channel</string>
+    <string name="tenant_rx">Multi-RX</string>
 </resources>

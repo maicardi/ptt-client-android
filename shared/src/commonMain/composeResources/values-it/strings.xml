@@ -247,7 +247,7 @@
     <string name="screen_dim_percent">Luminosità attenuata: %1$d%%</string>
     <string name="screen_timeout_note">Android gestisce lo spegnimento fisico dopo il rilascio del blocco dello schermo. La modalità bambino usa cinque minuti e luminosità al 15%.</string>
     <string name="tenant_groups">Gruppi e accessi</string>
-    <string name="tenant_preview_note">Anteprima di sviluppo: queste azioni non cambiano ancora il tenant attivo della radio. Le modifiche sul server sono immediate.</string>
+    <string name="tenant_preview_note">Modalità sperimentale: seleziona esplicitamente tenant e canale per attivare la radio. Le modifiche amministrative sono immediate.</string>
     <string name="tenant_activation">Aggiungi accesso</string>
     <string name="tenant_code">Codice di attivazione</string>
     <string name="tenant_device_name">Nome radio</string>
@@ -288,4 +288,7 @@
     <string name="tenant_conflict">Conflitto o limite configurato raggiunto.</string>
     <string name="tenant_failed">Operazione non riuscita.</string>
     <string name="tenant_storage_failed">Archivio sicuro delle credenziali non disponibile o errore di salvataggio.</string>
+    <string name="tenant_choose_channel">Scegli canale</string>
+    <string name="tenant_use_radio">Usa tenant e canale</string>
+    <string name="tenant_rx">Multi-RX</string>
 </resources>

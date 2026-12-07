@@ -28,7 +28,7 @@ import org.koin.compose.koinInject
 private class PreviewLease(val token: String, val session: TenantAdminSession, val superAdmin: Boolean)
 
 @Composable
-internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: String, desktop: Boolean) {
+internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: String, desktop: Boolean, onUseTenant: suspend (TenantChannel) -> Boolean) {
     val api = remember { TenantApi() }
     val vault = remember(repository) { TenantCredentials(repository) }
     val scope = rememberCoroutineScope()
@@ -219,6 +219,17 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     onClick = { perform { api.rename(active.token, active.session, current.id, renamed) } }) { Text(stringResource(Res.string.tenant_rename)) }
             }
             catalog?.let { data ->
+                if (active == null && credential != null && access != null) {
+                    var chosen by remember(current.id) { mutableStateOf<Int?>(null) }
+                    var expanded by remember(current.id) { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { expanded = true }, enabled = !busy) { Text(data.channels.firstOrNull { it.id == chosen }?.label() ?: stringResource(Res.string.tenant_choose_channel)) }
+                        DropdownMenu(expanded, { expanded = false }) {
+                            data.channels.filter { it.enabled }.forEach { channel -> DropdownMenuItem(text = { Text(channel.label()) }, onClick = { chosen = channel.id; expanded = false }) }
+                        }
+                    }
+                    Button(enabled = !busy && data.channels.any { it.id == chosen && it.enabled }, onClick = { val id = chosen ?: return@Button; perform { if (!onUseTenant(TenantChannel(current.id, id))) error = Res.string.tenant_failed } }) { Text(stringResource(Res.string.tenant_use_radio)) }
+                }
                 Text(stringResource(Res.string.desktop_channels), style = MaterialTheme.typography.titleMedium)
                 if (active != null && canAdmin) TenantChannelEditor(current.id, data, busy) { update ->
                     perform { api.updateChannels(active.token, active.session, current.id, update) ?: throw TenantApiException(409) }
@@ -278,6 +289,10 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                             }
                         }
                         if (active.superAdmin || device.role == TenantRole.MEMBER) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(device.mayMultiRx, { allowed -> perform { api.setMultiRx(active.token, active.session, current.id, device.id, allowed) } }, enabled = !busy)
+                                Text(stringResource(Res.string.tenant_rx))
+                            }
                             TextButton(enabled = !busy, onClick = { perform { api.disconnectDevice(active.token, active.session, current.id, device.id) } }) { Text(stringResource(Res.string.tenant_disconnect)) }
                             if (active.superAdmin || current.id != "family") TextButton(enabled = !busy, onClick = {
                                 confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
