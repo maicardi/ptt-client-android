@@ -7,6 +7,10 @@ import com.github.devapro.pttdroid.features.settings.reducer.OpenSettingsReducer
 import com.github.devapro.pttdroid.features.settings.reducer.ReconnectReducer
 import com.github.devapro.pttdroid.features.settings.reducer.RequestOverlayPermissionReducer
 import com.github.devapro.pttdroid.features.settings.reducer.SaveSettingsReducer
+import com.github.devapro.pttdroid.data.settings.SettingsRepository
+import com.github.devapro.pttdroid.di.SESSION_SCOPE
+import com.github.devapro.pttdroid.network.TenantApi
+import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -29,6 +33,10 @@ fun Module.registerSettingsScreenDi() {
     factoryOf(::RequestOverlayPermissionReducer)
     factoryOf(::ReconnectReducer)
     singleOf(::SettingsViewModel)
+    single {
+        val api = TenantApi()
+        TenantAdminSessions(get<SettingsRepository>().settings.map { it.childMode }, get(SESSION_SCOPE), api::elevate, api::endElevation)
+    }
 
     factory {
         SettingsActionProcessor(

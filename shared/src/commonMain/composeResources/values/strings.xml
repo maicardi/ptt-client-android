@@ -311,4 +311,7 @@
     <string name="tenant_choose_channel">Choose channel</string>
     <string name="tenant_use_radio">Use tenant and channel</string>
     <string name="tenant_rx">Multi-RX</string>
+    <string name="tenant_super_saved">Super administrator credential stored securely. Enter only the PIN.</string>
+    <string name="tenant_super_forget">Forget saved super administrator credential</string>
+    <string name="tenant_super_save_failed">Authenticated, but secure credential storage failed. You will need to enter the credential again.</string>
 </resources>

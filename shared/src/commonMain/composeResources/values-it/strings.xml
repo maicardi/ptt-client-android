@@ -291,4 +291,7 @@
     <string name="tenant_choose_channel">Scegli canale</string>
     <string name="tenant_use_radio">Usa tenant e canale</string>
     <string name="tenant_rx">Multi-RX</string>
+    <string name="tenant_super_saved">Credenziale Super Admin salvata nel portachiavi. Inserisci solo il PIN.</string>
+    <string name="tenant_super_forget">Dimentica credenziale Super Admin salvata</string>
+    <string name="tenant_super_save_failed">Autenticazione riuscita, ma salvataggio sicuro della credenziale non riuscito. Dovrai reinserirla.</string>
 </resources>

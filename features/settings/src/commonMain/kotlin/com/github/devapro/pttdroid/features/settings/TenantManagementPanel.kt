@@ -18,14 +18,10 @@ import com.github.devapro.pttdroid.network.*
 import com.github.devapro.pttdroid.shared.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-
-/** Preview UI: the radio is deliberately not switched until the controller migration is complete. */
-private class PreviewLease(val token: String, val session: TenantAdminSession, val superAdmin: Boolean)
 
 @Composable
 internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: String, desktop: Boolean, onUseTenant: suspend (TenantChannel) -> Boolean) {
@@ -35,7 +31,8 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     val appScope = koinInject<CoroutineScope>(qualifier = SESSION_SCOPE)
     var credential by remember { mutableStateOf<TenantCredential?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    var lease by remember { mutableStateOf<PreviewLease?>(null) }
+    val sessions = koinInject<TenantAdminSessions>()
+    val lease by sessions.lease.collectAsState()
     var accesses by remember { mutableStateOf<List<TenantAccess>>(emptyList()) }
     var tenants by remember { mutableStateOf<List<TenantInfo>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -53,6 +50,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     var adminPin by remember { mutableStateOf("") }
     var superToken by remember { mutableStateOf("") }
     var superLogin by remember { mutableStateOf(false) }
+    var savedSuperToken by remember { mutableStateOf<String?>(null) }
     var newTenantName by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -75,28 +73,26 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     }
 
     LaunchedEffect(Unit) {
-        try { credential = vault.read() }
+        try {
+            credential = vault.read()
+            if (desktop) {
+                savedSuperToken = vault.readSuperAdminToken()
+                superLogin = savedSuperToken != null
+            }
+        }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = Res.string.tenant_storage_failed }
         finally { loaded = true }
     }
-    DisposableEffect(lease) {
-        val active = lease
+    DisposableEffect(desktop) {
         onDispose {
-            // Clear locally immediately; best-effort revoke remotely from the process scope.
-            if (active != null) appScope.launch {
-                try { api.endElevation(active.token, active.session) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* server session expires automatically */ }
-            }
+            // Desktop retains its short-lived lease across settings navigation and saves.
+            // Mobile keeps the previous close-to-lock behavior.
+            if (!desktop) appScope.launch { sessions.logout() }
         }
     }
     LaunchedEffect(lease) {
-        if (lease != null) {
-            delay(14 * 60_000L)
-            lease = null
-            issued = null
-        }
+        if (lease == null) { issued = null; confirm = null }
     }
     LaunchedEffect(credential, lease, revision) {
         accesses = emptyList()
@@ -169,22 +165,38 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     Text(stringResource(Res.string.tenant_super_admin))
                 }
                 if (superLogin && desktop) {
-                    OutlinedTextField(superToken, { superToken = it.take(128) }, label = { Text(stringResource(Res.string.tenant_super_token)) },
-                        visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (savedSuperToken == null) {
+                        OutlinedTextField(superToken, { superToken = it.trim().take(128) }, label = { Text(stringResource(Res.string.tenant_super_token)) },
+                            visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        Text(stringResource(Res.string.tenant_super_saved), style = MaterialTheme.typography.bodySmall)
+                        TextButton(enabled = !busy, onClick = { perform {
+                            vault.forgetSuperAdminToken()
+                            savedSuperToken = null
+                            adminPin = ""; superToken = ""
+                        } }) { Text(stringResource(Res.string.tenant_super_forget)) }
+                    }
                 }
                 TenantPinField(adminPin, { adminPin = it }, Res.string.tenant_admin_pin)
-                Button(enabled = !busy && adminPin.length == 6 && (if (superLogin && desktop) superToken.length >= 64 else credential != null), onClick = {
+                Button(enabled = loaded && !busy && adminPin.length == 6 && (if (superLogin && desktop) (savedSuperToken ?: superToken).matches(Regex("[0-9a-fA-F]{64,128}")) else credential != null), onClick = {
                     val isSuper = desktop && superLogin
-                    val token = if (isSuper) superToken else credential?.token.orEmpty()
+                    val token = if (isSuper) savedSuperToken ?: superToken else credential?.token.orEmpty()
                     val pin = adminPin
                     adminPin = ""; superToken = ""
-                    perform { lease = PreviewLease(token, api.elevate(token, pin), isSuper) }
+                    perform {
+                        sessions.login(token, pin, isSuper)
+                        // Persist only after the server has authenticated the bootstrap token and PIN.
+                        if (isSuper && savedSuperToken == null) {
+                            if (vault.storeSuperAdminToken(token)) savedSuperToken = token
+                            else error = Res.string.tenant_super_save_failed
+                        }
+                    }
                 }) { Text(stringResource(Res.string.tenant_admin_login)) }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (active.superAdmin) Res.string.tenant_super_admin else Res.string.tenant_admin_session), Modifier.weight(1f))
-                OutlinedButton(onClick = { lease = null; issued = null; confirm = null }, enabled = !busy) { Text(stringResource(Res.string.tenant_logout)) }
+                OutlinedButton(onClick = { perform { sessions.logout(); issued = null; confirm = null } }, enabled = !busy) { Text(stringResource(Res.string.tenant_logout)) }
             }
         }
         HorizontalDivider()

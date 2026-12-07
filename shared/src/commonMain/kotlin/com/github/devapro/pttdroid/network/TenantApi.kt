@@ -55,6 +55,17 @@ class TenantCredentials(private val repository: SettingsRepository) {
     suspend fun store(value: TenantCredential): Boolean =
         TenantCredentialVault.store(repository, json.encodeToString(TenantCredential.serializer(), value))
     suspend fun clear() = TenantCredentialVault.remove(repository)
+    // Dedicated keychain entry, never a device radio credential or an elevated session.
+    suspend fun readSuperAdminToken(): String? = TenantCredentialVault.read(repository, "super-admin-v1")
+        ?.takeIf { it.matches(Regex("[0-9a-fA-F]{64,128}")) }
+    suspend fun storeSuperAdminToken(token: String): Boolean {
+        require(token.matches(Regex("[0-9a-fA-F]{64,128}")))
+        return TenantCredentialVault.store(repository, token, "super-admin-v1") && readSuperAdminToken() == token
+    }
+    suspend fun forgetSuperAdminToken() {
+        TenantCredentialVault.remove(repository, "super-admin-v1")
+        check(readSuperAdminToken() == null) { "Unable to remove the super administrator credential" }
+    }
     suspend fun canStore(): Boolean {
         if (!TenantCredentialVault.store(repository, "probe", "probe")) return false
         return try { TenantCredentialVault.read(repository, "probe") == "probe" }
