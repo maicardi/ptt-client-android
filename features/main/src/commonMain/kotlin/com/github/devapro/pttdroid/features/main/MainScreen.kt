@@ -106,6 +106,7 @@ fun MainScreen(
     rxPanel: (@Composable () -> Unit)? = null,
     pttToggle: Boolean = false,
     childDisplayName: String = "",
+    occupiedChannels: Map<Int, List<String>> = emptyMap(),
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -236,6 +237,7 @@ fun MainScreen(
                             channel = ptt.channel,
                             channelName = channelName,
                             channelNames = channelNames,
+                            occupiedChannels = occupiedChannels,
                             availableChannels = availableChannels,
                             enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
@@ -282,6 +284,7 @@ fun MainScreen(
                         channel = ptt.channel,
                         channelName = channelName,
                         channelNames = channelNames,
+                        occupiedChannels = occupiedChannels,
                         availableChannels = availableChannels,
                         // Switching channels mid-transmission would strand the floor.
                         enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
@@ -334,6 +337,7 @@ private fun Header(
         onConnect = { onAction(MainAction.InitConnection) },
         onDisconnect = { onAction(MainAction.Disconnect) },
         showConnectionControl = !childMode,
+        listeners = if (ptt.isConnected) ptt.listeners else emptyList(),
         codecLabel = if (!childMode && ptt.isConnected) (ptt.activeEncoding ?: ptt.nextEncoding)?.let { if (it == "opus") "OPUS" else if (it == "pcm16le") "PCM" else null } else null,
     )
     }

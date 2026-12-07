@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
@@ -61,6 +65,7 @@ fun StatusCard(
     modifier: Modifier = Modifier,
     showConnectionControl: Boolean = true,
     codecLabel: String? = null,
+    listeners: List<String> = emptyList(),
 ) {
     val title = when {
         status == PttUiStatus.RECEIVING && !holderName.isNullOrBlank() ->
@@ -75,7 +80,7 @@ fun StatusCard(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth().height(80.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 80.dp),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
     ) {
@@ -104,6 +109,16 @@ fun StatusCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (listeners.isNotEmpty()) {
+                    val accent = MaterialTheme.colorScheme.primary
+                    Text(buildAnnotatedString {
+                        listeners.forEachIndexed { index, name ->
+                            if (index > 0) append(", ")
+                            if (holderName?.equals(name, ignoreCase = true) == true) withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold)) { append(name) }
+                            else append(name)
+                        }
+                    }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
 
             if (showConnectionControl && status == PttUiStatus.OFFLINE) {

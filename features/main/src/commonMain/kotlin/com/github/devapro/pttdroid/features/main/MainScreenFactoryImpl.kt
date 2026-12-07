@@ -71,6 +71,18 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val controller = koinInject<PttController>()
         val directory = koinInject<ChannelDirectoryClient>()
         val catalog by directory.catalog.collectAsState()
+        var presence by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+        LaunchedEffect(settings.childMode, settings.serverHost, settings.serverPort, settings.useTls, state.ptt.isConnected) {
+            presence = emptyMap()
+            if (!settings.childMode && state.ptt.isConnected && directory.supported(settings)) {
+                while (true) {
+                    try { presence = directory.presence(settings) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { presence = emptyMap() }
+                    kotlinx.coroutines.delay(3000)
+                }
+            }
+        }
         val issue by controller.channelIssue.collectAsState()
         var showPin by remember { mutableStateOf(false) }
         LaunchedEffect(issue) { showPin = issue != null && issue?.code != "channel_disabled" && issue?.code != "channel_pin_rate_limited" }
@@ -169,6 +181,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
             childDisplayName = settings.displayName,
+            occupiedChannels = if (state.ptt.isConnected) presence + (state.ptt.channel to state.ptt.listeners) else emptyMap(),
             voxEnabled = settings.voxEnabled,
             feedbackBlocked = feedbackBlocked,
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),

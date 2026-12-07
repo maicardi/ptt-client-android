@@ -1,6 +1,15 @@
 package com.github.devapro.pttdroid.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -52,7 +61,9 @@ fun ChannelSelector(
     channelName: String = "",
     availableChannels: List<Int>? = null,
     channelNames: Map<Int, String> = emptyMap(),
+    occupiedChannels: Map<Int, List<String>> = emptyMap(),
 ) {
+    var expanded by remember { mutableStateOf(false) }
     val range = availableChannels?.sorted() ?: AppSettings.CHANNEL_RANGE.toList()
     val previous = range.lastOrNull { it < channel }
     val next = range.firstOrNull { it > channel }
@@ -109,15 +120,29 @@ fun ChannelSelector(
                     enabled = enabled && previous != null,
                     onClick = { previous?.let(onChannelChange) },
                 )
+                Box(Modifier.weight(1f)) {
                 Text(
                     text = channelLabel(channel, channelName),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.clickable(enabled = enabled) { expanded = true }.padding(vertical = 4.dp).align(Alignment.Center),
                     textAlign = TextAlign.Center,
                     style = if (channelName.isBlank()) numberStyle else namedStyle,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }, offset = DpOffset(0.dp, (-8).dp), modifier = Modifier.heightIn(max = 360.dp)) {
+                    val choices = occupiedChannels.filterKeys { it in range || it == channel }.entries.sortedBy { it.key }
+                    if (choices.isEmpty()) DropdownMenuItem(text = { Text(stringResource(Res.string.presence_empty)) }, onClick = {}, enabled = false)
+                    choices.forEach { (id, names) ->
+                        DropdownMenuItem(text = {
+                            Column {
+                                Text((if (id == channel) "✓ " else "") + channelLabel(id, channelNames[id].orEmpty()), color = if (id == channel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                Text(if (names.isEmpty()) stringResource(Res.string.presence_hidden) else names.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }, onClick = { expanded = false; if (id != channel) onChannelChange(id) })
+                    }
+                }
+                }
                 StepButton(
                     icon = Res.drawable.ic_plus,
                     description = Res.string.cd_channel_up,

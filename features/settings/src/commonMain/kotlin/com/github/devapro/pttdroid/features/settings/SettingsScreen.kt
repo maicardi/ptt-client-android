@@ -559,6 +559,9 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
             form.pttToggle, { edit(SettingsEdit.PttToggle(it)) })
     }
     if (!showAudio) return
+    SectionCard(title = stringResource(Res.string.ignore_same_name)) {
+        ToggleRow(stringResource(Res.string.ignore_same_name), stringResource(Res.string.ignore_same_name_summary), form.ignoreSameName, { edit(SettingsEdit.IgnoreSameName(it)) })
+    }
     SectionCard(title = stringResource(Res.string.rx_audio_title)) {
         ToggleRow(stringResource(Res.string.rx_agc), stringResource(Res.string.rx_agc_summary),
             form.rxAgcEnabled, { edit(SettingsEdit.RxAgc(it)) })

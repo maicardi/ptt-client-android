@@ -17,6 +17,8 @@ import kotlinx.serialization.json.Json
 @Serializable data class ChannelInfo(val id: Int, val name: String = "", val enabled: Boolean = true, @SerialName("protected") val requiresPin: Boolean = false) {
     fun label(): String = id.toString().padStart(2, '0') + if (name.isBlank()) "" else " – " + name
 }
+@Serializable data class ChannelPresence(val id: Int, val listeners: List<String> = emptyList())
+@Serializable data class PresenceCatalog(val channels: List<ChannelPresence>)
 @Serializable data class ChannelCatalog(val revision: Long, val channels: List<ChannelInfo>)
 @Serializable data class ChannelEdit(val id: Int, val name: String, val enabled: Boolean, val pin: String? = null)
 @Serializable data class ChannelUpdate(val revision: Long, val channels: List<ChannelEdit>)
@@ -102,6 +104,18 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
                     409 -> error("Configuration changed; reload before saving")
                     else -> error("Server error: ${response.status.value}")
                 }
+            }
+        } finally { http.close() }
+    }
+
+    suspend fun presence(settings: AppSettings): Map<Int, List<String>> {
+        if (!supported(settings)) return emptyMap()
+        val endpoint = settings.endpoint()
+        val http = createPttHttpClient(endpoint)
+        try {
+            return withTimeout(12_000) {
+                val response = http.get("https://ptt.0lim.it/api/channels/presence") { header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken) }
+                if (response.status.value != 200) emptyMap() else json.decodeFromString<PresenceCatalog>(response.bodyAsText()).channels.filter { it.id in AppSettings.CHANNEL_RANGE }.associate { it.id to it.listeners }
             }
         } finally { http.close() }
     }
