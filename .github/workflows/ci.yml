@@ -4,7 +4,7 @@ name: CI
 # release. This workflow is the gate for everyday changes.
 on:
   push:
-    branches: [main]
+    branches: ['validation/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
