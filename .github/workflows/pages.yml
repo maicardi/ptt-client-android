@@ -9,11 +9,6 @@
 name: Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -29,6 +24,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ false }} # Retired upstream site deployment.
     name: Build and deploy the site
     runs-on: ubuntu-latest
     environment:

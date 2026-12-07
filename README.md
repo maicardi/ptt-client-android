@@ -1,4 +1,6 @@
-# PTTdroid
+# Walkie Talkie
+
+This independent fork of [PTTdroid by devapro](https://github.com/devapro/ptt-client-android) now uses `main` as its canonical development branch. Android and Linux Family builds are distributed only through the encrypted CI workflow. See [Family edition](docs/family.md) and the [server fork](https://github.com/maicardi/ptt-server). The remaining upstream documentation is retained for reference and may describe features or distribution paths not supported by this fork.
 
 A push-to-talk radio for a channel you host yourself — Android, desktop and iOS, built on one
 Compose Multiplatform codebase. Hold the button, talk, everyone else on your channel hears you —

@@ -6,37 +6,6 @@
 name: iOS
 
 on:
-  push:
-    branches: [main]
-    # Every path an iOS build actually depends on: each KMP module that declares iOS targets
-    # (:shared, :core — which owns PttWidget's shared widgets incl. the known-issues #20 floor
-    # gesture since step 5 of the module-graph refactor — :ui-shell, :features:*, :features-api:*),
-    # the Xcode project, the Gradle wiring (the two root scripts set the plugin versions and the
-    # module list) and this file itself. Keep in sync with .github/workflows/ci.yml's needs.
-    paths:
-      - 'shared/**'
-      - 'core/**'
-      - 'ui-shell/**'
-      - 'features/**'
-      - 'features-api/**'
-      - 'iosApp/**'
-      - 'gradle/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - '.github/workflows/ios.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'shared/**'
-      - 'core/**'
-      - 'ui-shell/**'
-      - 'features/**'
-      - 'features-api/**'
-      - 'iosApp/**'
-      - 'gradle/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - '.github/workflows/ios.yml'
   workflow_dispatch:
 
 concurrency:
@@ -45,6 +14,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ false }} # Outside the supported Family build matrix.
     name: Build shared framework & iOS app
     runs-on: macos-latest
     steps:

@@ -21,13 +21,6 @@
 name: Desktop packages
 
 on:
-  push:
-    tags: ['v*']
-  pull_request:
-    branches: [main]
-    paths:
-      - 'desktopApp/**'
-      - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
 concurrency:
@@ -36,6 +29,7 @@ concurrency:
 
 jobs:
   package:
+    if: ${{ false }} # Retired upstream public packaging; use encrypted CI.
     name: ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
     # One OS failing must not cancel the others — a .deb is still worth having if WiX breaks.

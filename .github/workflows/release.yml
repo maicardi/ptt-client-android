@@ -23,8 +23,6 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -32,6 +30,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ false }} # Retired upstream public releases; use encrypted CI.
     name: Signed APK
     runs-on: ubuntu-latest
     outputs:

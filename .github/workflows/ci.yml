@@ -2,7 +2,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [custom/family]
+    branches: [main]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   family:
-    if: github.ref == 'refs/heads/custom/family'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: PTT_FAMILY_TOKEN
     steps:
@@ -69,7 +69,7 @@ jobs:
           retention-days: 7
 
   server-validation:
-    if: github.ref == 'refs/heads/custom/family'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # The server fork may not yet have Actions enabled. This job uses no family credentials.
     steps:
