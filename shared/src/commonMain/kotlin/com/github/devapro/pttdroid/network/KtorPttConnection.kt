@@ -89,6 +89,7 @@ class KtorPttConnection : PttConnection {
                 urlString = endpoint.url,
                 request = {
                     if (codec != null) header("X-PTT-Protocol", "2")
+                    if (endpoint.ignoreSameName) header("X-PTT-Ignore-Same-Name", "1")
                     if (endpoint.accessToken.isNotEmpty()) {
                         header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
                     }
@@ -102,10 +103,12 @@ class KtorPttConnection : PttConnection {
                     txFloor = null
                 }
                 var welcomed = false
+                var mutedFloor = false
                 try {
                     for (frame in incoming) {
                         when (frame) {
                             is Frame.Binary -> if (welcomed) {
+                                if (mutedFloor) continue
                                 val bytes = frame.readBytes()
                                 val pcm = if (!negotiatedV2) bytes else try {
                                     downlink?.decode(bytes)
@@ -131,6 +134,7 @@ class KtorPttConnection : PttConnection {
                                     welcomed = true
                                     _events.emit(ConnectionEvent.Connected)
                                 }
+                                if (message is Floor) mutedFloor = endpoint.ignoreSameName && !message.isSelf && message.holderId != null && message.holderName?.trim()?.equals(endpoint.displayName, ignoreCase = true) == true
                                 if (message is Floor && negotiatedV2) {
                                     sessionLock.withLock {
                                         if (session === this@webSocket) {

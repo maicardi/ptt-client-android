@@ -69,6 +69,7 @@ data class AppSettings(
     val rxChannels: Set<Int> = emptySet(),
     val multiRxEnabled: Boolean = false,
     val pttToggle: Boolean = false,
+    val ignoreSameName: Boolean = false,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 
@@ -86,6 +87,8 @@ data class AppSettings(
     /** Everything the transport needs to open this connection, and nothing it does not. */
     fun endpoint(): PttEndpoint = PttEndpoint(
         url = webSocketUrl(),
+        ignoreSameName = ignoreSameName,
+        displayName = displayName.trim().take(MAX_NAME_LENGTH).ifEmpty { DEFAULT_NAME },
         pinnedSha256 = if (useTls) CertificatePin.normalize(certificateSha256) else "",
         accessToken = accessToken.trim().ifEmpty {
             // Never send the embedded credential to a custom or unencrypted endpoint.

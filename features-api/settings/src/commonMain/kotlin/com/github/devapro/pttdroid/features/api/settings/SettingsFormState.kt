@@ -47,6 +47,7 @@ data class SettingsFormState(
     val voxBackground: Boolean = stored.voxBackground,
     val antiFeedback: Boolean = stored.antiFeedback,
     val pttToggle: Boolean = stored.pttToggle,
+    val ignoreSameName: Boolean = stored.ignoreSameName,
     val echoCancellation: Boolean = stored.echoCancellation,
     val speechGate: Boolean = stored.speechGate,
     val feedbackHoldMs: Int = stored.feedbackHoldMs,
@@ -99,6 +100,7 @@ data class SettingsFormState(
         voxBackground = voxBackground,
         antiFeedback = antiFeedback,
         pttToggle = pttToggle,
+        ignoreSameName = ignoreSameName,
         echoCancellation = echoCancellation,
         speechGate = speechGate,
         feedbackHoldMs = feedbackHoldMs,
@@ -106,6 +108,7 @@ data class SettingsFormState(
 
     /** Applies one field change. The single point [EditSettingsReducer] delegates to. */
     fun apply(edit: SettingsEdit): SettingsFormState = when (edit) {
+        is SettingsEdit.IgnoreSameName -> copy(ignoreSameName = edit.enabled)
         is SettingsEdit.PttToggle -> copy(pttToggle = edit.enabled)
         is SettingsEdit.AntiFeedback -> copy(antiFeedback = edit.enabled)
         is SettingsEdit.EchoCancellation -> copy(echoCancellation = edit.enabled)

@@ -29,6 +29,7 @@ data class PttState(
     val protocolVersion: Int = 0,
     val nextEncoding: String? = null,
     val activeEncoding: String? = null,
+    val listeners: List<String> = emptyList(),
 ) {
     val isConnected: Boolean get() = status is ConnectionStatus.Connected
 

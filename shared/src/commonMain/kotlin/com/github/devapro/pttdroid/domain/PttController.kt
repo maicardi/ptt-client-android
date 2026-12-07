@@ -535,6 +535,7 @@ class PttController(
                         status = ConnectionStatus.Connected,
                         channel = message.channel,
                         peers = message.peers,
+                        listeners = message.listeners.orEmpty(),
                         protocolVersion = message.protocolVersion,
                         nextEncoding = message.nextEncoding ?: if (message.protocolVersion == 1) "pcm16le" else null,
                         activeEncoding = null,
@@ -546,7 +547,7 @@ class PttController(
 
             is Floor -> handleFloor(message)
 
-            is Peers -> _state.update { it.copy(peers = message.count, nextEncoding = message.nextEncoding ?: it.nextEncoding) }
+            is Peers -> _state.update { it.copy(peers = message.count, nextEncoding = message.nextEncoding ?: it.nextEncoding, listeners = message.listeners.orEmpty()) }
 
             // Nothing to do with the contents: the keepalive has already counted the frame,
             // and that it arrived at all was the entire point of asking.
@@ -583,8 +584,11 @@ class PttController(
 
         // The capture reads the same messages the state machine does — it is a second observer of
         // the floor, not a participant in granting it.
-        val queuedRx = multiRx?.primaryFloor(_state.value.channel, floor) == true
-        if (!queuedRx) historyCapture.onFloor(floor.holderId, floor.holderName, heldByUs)
+        val cfg = audioSettings.value
+        val muted = !heldByUs && floor.holderId != null && cfg.ignoreSameName && floor.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
+        val audioFloor = if (muted) floor.copy(holderId = null, holderName = null) else floor
+        val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor) == true
+        if (!queuedRx) historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs)
         else historyCapture.onSessionClosed()
 
         if (heldByUs && _state.value.isRequestingFloor) {

@@ -17,6 +17,8 @@ data class PttEndpoint(
     /** Sent as [TOKEN_HEADER]. Empty when the relay does not require one. */
     val accessToken: String = "",
     val channelPin: String = "",
+    val ignoreSameName: Boolean = false,
+    val displayName: String = "",
 ) {
     override fun toString(): String = "PttEndpoint(url=$url, pinnedSha256=$pinnedSha256, credentials=<redacted>)"
 

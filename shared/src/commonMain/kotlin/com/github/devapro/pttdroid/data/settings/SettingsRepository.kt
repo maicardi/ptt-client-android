@@ -65,6 +65,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             feedbackHoldMs = (prefs[KEY_FEEDBACK_HOLD] ?: 2000).coerceIn(500, 5000),
             multiRxEnabled = prefs[KEY_MULTI_RX_ENABLED] ?: false,
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
+            ignoreSameName = prefs[KEY_IGNORE_SAME_NAME] ?: false,
             rxChannels = prefs[KEY_RX_CHANNELS].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in AppSettings.CHANNEL_RANGE }.toSet(),
             floatingButtonX = prefs[KEY_FLOATING_X] ?: 0,
             floatingButtonY = prefs[KEY_FLOATING_Y] ?: 300,
@@ -110,6 +111,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_VOX_BACKGROUND] = settings.voxBackground
         prefs[KEY_ANTI_FEEDBACK] = settings.antiFeedback
         if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_PTT_TOGGLE] = settings.pttToggle
+        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_IGNORE_SAME_NAME] = settings.ignoreSameName
         prefs[KEY_AEC] = settings.echoCancellation
         prefs[KEY_SPEECH_GATE] = settings.speechGate
         prefs[KEY_FEEDBACK_HOLD] = settings.feedbackHoldMs.coerceIn(500, 5000)
@@ -236,6 +238,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_FEEDBACK_HOLD = intPreferencesKey("feedback_hold_ms")
         val KEY_MULTI_RX_ENABLED = booleanPreferencesKey("multi_rx_enabled")
         val KEY_PTT_TOGGLE = booleanPreferencesKey("ptt_toggle")
+        val KEY_IGNORE_SAME_NAME = booleanPreferencesKey("ignore_same_name")
         val KEY_RX_CHANNELS = stringPreferencesKey("rx_channels")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")

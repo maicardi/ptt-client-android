@@ -188,7 +188,10 @@ class MultiRxCoordinator(
                                         run.end(source)
                                     }
                                     is ConnectionEvent.Control -> when (val message = event.message) {
-                                        is Floor -> run.floor(source, message)
+                                        is Floor -> {
+                                            val muted = cfg.ignoreSameName && !message.isSelf && message.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
+                                            run.floor(source, if (muted) message.copy(holderId = null, holderName = null) else message)
+                                        }
                                         is Welcome -> Unit
                                         else -> Unit
                                     }

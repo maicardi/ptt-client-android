@@ -17,6 +17,7 @@ import com.github.devapro.pttdroid.data.settings.ThemeMode
  * feature that speaks it.
  */
 sealed interface SettingsEdit {
+    data class IgnoreSameName(val enabled: Boolean) : SettingsEdit
     data class PttToggle(val enabled: Boolean) : SettingsEdit
     data class RxAgc(val enabled: Boolean) : SettingsEdit
     data class RxGain(val db: Int) : SettingsEdit
