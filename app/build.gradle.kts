@@ -47,7 +47,10 @@ android {
         applicationId = "com.github.maicardi.walkietalkie.family"
         minSdk = 24
         targetSdk = 36
-        versionCode = appVersionCode
+        // Family CI uses a monotonically increasing workflow run number; local builds retain the version file.
+        versionCode = System.getenv("PTT_ANDROID_VERSION_CODE")?.let { raw ->
+            raw.toInt().also { require(it in 1..2_100_000_000) }
+        } ?: appVersionCode
         versionName = appVersionName
 
         buildConfigField("String", "DEFAULT_RELAY_HOST", "\"$defaultRelayHost\"")

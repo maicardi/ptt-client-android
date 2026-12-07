@@ -46,17 +46,28 @@ jobs:
           set -euo pipefail
           trap 'rm -rf "$RUNNER_TEMP/family-private" "$RUNNER_TEMP/family-signing.jks"' EXIT
           mkdir -p "$RUNNER_TEMP/family-private" dist
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$PTT_KEYSTORE_PASSWORD" && -n "$PTT_KEY_ALIAS" && -n "$PTT_KEY_PASSWORD" ]]; then
-            export PTT_KEYSTORE_PATH="$RUNNER_TEMP/family-signing.jks"
-            umask 077
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
-            ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleRelease :desktopApp:packageDeb
-            cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/family-private/Walkie-Talkie.apk"
-          else
-            echo "::notice::No complete release signing configuration; producing a debug-signed test APK."
-            ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleDebug :desktopApp:packageDeb
-            cp app/build/outputs/apk/debug/*.apk "$RUNNER_TEMP/family-private/Walkie-Talkie-debug.apk"
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$PTT_KEYSTORE_PASSWORD" || -z "$PTT_KEY_ALIAS" || -z "$PTT_KEY_PASSWORD" ]]; then
+            echo "::error::All four permanent Android signing secrets must be configured. Debug packages will not be distributed."
+            exit 1
           fi
+          export PTT_KEYSTORE_PATH="$RUNNER_TEMP/family-signing.jks"
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
+          # Reserve codes above historical semantic version codes. Re-running a workflow
+          # preserves its code; each new workflow run increments it.
+          export PTT_ANDROID_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleRelease :desktopApp:packageDeb
+          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/family-private/Walkie-Talkie.apk"
+          # Verify cryptographic signatures and match the actual signing certificate to the keystore.
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          actual="$("$apksigner" verify --print-certs "$RUNNER_TEMP/family-private/Walkie-Talkie.apk")"
+          expected="$(keytool -exportcert -keystore "$PTT_KEYSTORE_PATH" -alias "$PTT_KEY_ALIAS" -storepass:env PTT_KEYSTORE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          fingerprint="$(printf '%s\n' "$actual" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test -n "$fingerprint" && [[ "${fingerprint,,}" == "$expected" ]]
+          echo "Verified release signing certificate SHA-256: $fingerprint"
+          echo "Android versionCode: $PTT_ANDROID_VERSION_CODE"
           cp desktopApp/build/compose/binaries/main/deb/*.deb "$RUNNER_TEMP/family-private/"
           (cd "$RUNNER_TEMP/family-private" && tar -czf packages.tar.gz ./*.apk ./*.deb)
           printf '%s\n' "$PTT_FAMILY_TOKEN" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-mode 3 --output dist/walkie-talkie.tar.gz.gpg "$RUNNER_TEMP/family-private/packages.tar.gz"
