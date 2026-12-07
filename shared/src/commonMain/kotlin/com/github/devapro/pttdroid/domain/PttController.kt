@@ -235,8 +235,10 @@ class PttController(
 
     /** Reconnects onto [channel], persisting it first. */
     fun setChannel(channel: Int) {
-        val clamped = AppSettings.clampChannel(channel)
         scope.launch {
+            val cfg = settingsProvider()
+            if (cfg.childMode) return@launch
+            val clamped = if (cfg.tenantId != null) channel.coerceIn(1,20) else AppSettings.clampChannel(channel)
             channelPersister(clamped)
             if (multiRx?.state?.value?.enabled == true) {
                 stopInternal(true)
@@ -365,7 +367,7 @@ class PttController(
             player.setOutput(settings.audioOutput)
             player.setVolume(AppSettings.clampVolume(settings.playbackVolume))
             _state.update {
-                it.copy(status = ConnectionStatus.Connecting, channel = settings.channel)
+                it.copy(status = ConnectionStatus.Connecting, channel = settings.channel, tenantId = settings.tenantId, listeners = emptyList(), peers = 0)
             }
             PttLog.i { "Connecting to ${settings.displayUrl()} channel ${settings.channel}" }
 
@@ -377,9 +379,9 @@ class PttController(
                 connection.connect(endpoint)
             } catch (denied: ChannelAccessException) {
                 val directory = channelDirectory ?: return
-                if (denied.code == "channel_pin_invalid") directory.reject(settings.channel, endpoint.channelPin)
+                if (denied.code == "channel_pin_invalid") directory.reject(settings.channel, endpoint.channelPin, settings.tenantId)
                 _state.update { it.copy(status = ConnectionStatus.Disconnected, isTransmitting = false, isRequestingFloor = false) }
-                _channelIssue.value = ChannelAccessIssue(settings.channel, denied.code, retryVersion)
+                _channelIssue.value = ChannelAccessIssue(settings.channel, denied.code, retryVersion, settings.tenantId)
                 // No repeated guesses. Disabled channels may be re-enabled by the administrator.
                 if (denied.code == "channel_disabled") {
                     withTimeoutOrNull(30_000) { directory.awaitRetry(retryVersion) }
@@ -588,13 +590,13 @@ class PttController(
         val muted = !heldByUs && floor.holderId != null && cfg.ignoreSameName && floor.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
         val audioFloor = if (muted) floor.copy(holderId = null, holderName = null) else floor
         val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor) == true
-        if (!queuedRx) historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs)
+        if (!queuedRx) historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId, _state.value.channel)
         else historyCapture.onSessionClosed()
 
         if (heldByUs && _state.value.isRequestingFloor) {
             // Taking the floor is also "answering" for the history's purposes: messages the user
             // replies to within the window leave the list — they were handled, not missed.
-            if (!queuedRx) historyCapture.onAnsweredBySelf()
+            if (!queuedRx && _state.value.tenantId == null) historyCapture.onAnsweredBySelf()
             stopHistoryPlayback()
             // Accept only the outstanding request. A repeated or late grant after release must
             // not reopen the microphone or start another broadcast.

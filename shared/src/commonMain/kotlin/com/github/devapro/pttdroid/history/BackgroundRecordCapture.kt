@@ -32,6 +32,8 @@ class BackgroundRecordCapture(
         val holderId: String,
         var senderName: String?,
         val startedAtMs: Long,
+        val tenantId: String? = null,
+        val channel: Int? = null,
         val frames: MutableList<ByteArray> = mutableListOf(),
     )
 
@@ -41,14 +43,14 @@ class BackgroundRecordCapture(
      * Forward every `floor` message. The capture decides by itself whether one starts, re-names
      * or ends a record, so the controller keeps only a single call in its floor handling.
      */
-    fun onFloor(holderId: String?, holderName: String?, isSelf: Boolean) {
+    fun onFloor(holderId: String?, holderName: String?, isSelf: Boolean, tenantId: String? = null, channel: Int? = null) {
         val remoteSpeaker = if (isSelf || holderId == null) null else holderId
         if (remoteSpeaker == null) {
             finish()
             return
         }
         val active = inProgress
-        if (active != null && active.holderId == remoteSpeaker) {
+        if (active != null && active.holderId == remoteSpeaker && active.tenantId == tenantId && active.channel == channel) {
             // A re-announcement of the same holder (e.g. with a name that arrived late) — not a
             // new transmission.
             if (active.senderName == null) active.senderName = holderName
@@ -58,7 +60,7 @@ class BackgroundRecordCapture(
         // directly: close the old record before opening the new one.
         finish()
         if (isForeground.isForeground()) return
-        inProgress = InProgress(remoteSpeaker, holderName, clock.nowMs())
+        inProgress = InProgress(remoteSpeaker, holderName, clock.nowMs(), tenantId, channel)
     }
 
     /** Forward every inbound audio frame; cheap no-op whenever nothing is being captured. */
@@ -109,6 +111,8 @@ class BackgroundRecordCapture(
             durationMs = pcm.size * 1000L / bytesPerSecond,
             sizeBytes = pcm.size.toLong(),
             senderName = active.senderName,
+            tenantId = active.tenantId,
+            channel = active.channel,
         )
         scope.launch {
             if (!store.addRecord(record, Wav.toWav(pcm))) {

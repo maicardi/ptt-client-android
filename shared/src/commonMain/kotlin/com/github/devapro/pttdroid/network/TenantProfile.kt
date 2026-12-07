@@ -9,13 +9,16 @@ import kotlinx.serialization.json.Json
     val active: TenantChannel? = null,
     val lastChannels: Map<String, Int> = emptyMap(),
     val rx: Set<TenantChannel> = emptySet(),
+    val enabled: Boolean = false,
 ) {
     init {
         require(lastChannels.all { (id, ch) -> validTenantId(id) && ch in 1..20 })
         require(lastChannels.size <= 4 && rx.size <= 80)
+        require(!enabled || active != null)
     }
     fun select(channel: TenantChannel): TenantProfile =
         copy(active = channel, lastChannels = lastChannels + (channel.tenantId to channel.channel))
+    fun activate(channel: TenantChannel) = select(channel).copy(enabled = true)
     fun forTenant(id: String) = TenantChannel(id, lastChannels[id] ?: 1)
     fun encode(): String = json.encodeToString(serializer(), this)
     companion object {

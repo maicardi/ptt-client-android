@@ -90,6 +90,7 @@ class KtorPttConnection : PttConnection {
                 request = {
                     if (codec != null) header("X-PTT-Protocol", "2")
                     if (endpoint.ignoreSameName) header("X-PTT-Ignore-Same-Name", "1")
+                    if (endpoint.receiveOnly) header("X-PTT-Receive-Only", "1")
                     if (endpoint.accessToken.isNotEmpty()) {
                         header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
                     }

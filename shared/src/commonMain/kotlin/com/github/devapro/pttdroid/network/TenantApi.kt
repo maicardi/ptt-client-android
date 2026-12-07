@@ -17,7 +17,7 @@ internal fun validTenantId(id: String) = id == "family" ||
 
 @Serializable data class TenantInfo(val id: String, val name: String, val maxDevices: Int = 50, val memberInvites: Boolean = false, val suspended: Boolean = false)
 @Serializable enum class TenantRole { MEMBER, ADMIN }
-@Serializable data class TenantAccess(val tenant: TenantInfo, val role: TenantRole, val mayInvite: Boolean)
+@Serializable data class TenantAccess(val tenant: TenantInfo, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false)
 @Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean)
 @Serializable data class TenantInviteInfo(val id: String, val expiresAt: Long)
 @Serializable data class TenantInvite(val id: String, val code: String, val expiresAt: Long) {
@@ -116,6 +116,9 @@ class TenantApi {
         decode(call(HttpMethod.Get, path(tenant) + "/devices", token, session))
     suspend fun disconnectDevice(token: String, session: TenantAdminSession, tenant: String, id: String) {
         call(HttpMethod.Post, path(tenant) + "/devices/" + item(id) + "/disconnect", token, session)
+    }
+    suspend fun setMultiRx(token: String, session: TenantAdminSession, tenant: String, id: String, allowed: Boolean) {
+        call(HttpMethod.Put, path(tenant) + "/devices/" + item(id) + "/multirx-permission", token, session, json.encodeToString(MemberInviteRequest.serializer(), MemberInviteRequest(allowed)))
     }
     suspend fun setMemberInvite(token: String, session: TenantAdminSession, tenant: String, id: String, allowed: Boolean) {
         call(HttpMethod.Put, path(tenant) + "/devices/" + item(id) + "/invite-permission", token, session, json.encodeToString(MemberInviteRequest.serializer(), MemberInviteRequest(allowed)))

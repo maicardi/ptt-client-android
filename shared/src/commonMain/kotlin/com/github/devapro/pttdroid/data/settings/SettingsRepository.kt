@@ -28,11 +28,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         val storedHost = prefs[KEY_HOST]
         val storedPort = prefs[KEY_PORT]
+        val mode = ServerMode.restore(prefs[KEY_SERVER_MODE], storedHost, storedPort)
+        val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+        val active = profile.active?.takeIf { profile.enabled && !mode.isCustom && prefs[KEY_HOST_SERVER] != true }
         AppSettings(
-            serverMode = ServerMode.restore(prefs[KEY_SERVER_MODE], storedHost, storedPort),
+            serverMode = mode,
             customHost = storedHost ?: AppSettings.DEFAULT_HOST,
             customPort = storedPort ?: AppSettings.DEFAULT_PORT,
-            channel = AppSettings.clampChannel(
+            channel = active?.channel ?: AppSettings.clampChannel(
                 prefs[KEY_CHANNEL] ?: AppSettings.DEFAULT_CHANNEL,
             ),
             displayName = prefs[KEY_NAME] ?: AppSettings.DEFAULT_NAME,
@@ -43,7 +46,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             themeMode = ThemeMode.fromStorage(prefs[KEY_THEME]),
             languageMode = LanguageMode.fromStorage(prefs[KEY_LANGUAGE]),
             hostServerEnabled = prefs[KEY_HOST_SERVER] ?: false,
-            useTls = prefs[KEY_USE_TLS] ?: AppSettings.DEFAULT_TLS,
+            useTls = if (active != null) true else prefs[KEY_USE_TLS] ?: AppSettings.DEFAULT_TLS,
             certificateSha256 = prefs[KEY_CERT_SHA256].orEmpty(),
             accessToken = prefs[KEY_ACCESS_TOKEN].orEmpty(),
             audioOutput = AudioOutput.fromStorage(prefs[KEY_AUDIO_OUTPUT]),
@@ -63,7 +66,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             echoCancellation = prefs[KEY_AEC] ?: true,
             speechGate = prefs[KEY_SPEECH_GATE] ?: true,
             feedbackHoldMs = (prefs[KEY_FEEDBACK_HOLD] ?: 2000).coerceIn(500, 5000),
-            multiRxEnabled = prefs[KEY_MULTI_RX_ENABLED] ?: false,
+            multiRxEnabled = if (active != null) profile.rx.isNotEmpty() else prefs[KEY_MULTI_RX_ENABLED] ?: false,
+            tenantId = active?.tenantId,
+            tenantRx = if (active != null) profile.rx else emptySet(),
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
             ignoreSameName = prefs[KEY_IGNORE_SAME_NAME] ?: false,
             screenTimeoutMinutes = (prefs[KEY_SCREEN_TIMEOUT] ?: 0).takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0,
@@ -91,7 +96,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         // The custom address is written in both modes: it is what Custom comes back to.
         prefs[KEY_HOST] = settings.customHost.trim()
         prefs[KEY_PORT] = settings.customPort.coerceIn(AppSettings.PORT_RANGE)
-        prefs[KEY_CHANNEL] = AppSettings.clampChannel(settings.channel)
+        val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+        if (!profile.enabled || settings.serverMode.isCustom || settings.hostServerEnabled) prefs[KEY_CHANNEL] = AppSettings.clampChannel(settings.channel)
         prefs[KEY_NAME] = settings.displayName.trim().take(AppSettings.MAX_NAME_LENGTH)
             .ifEmpty { AppSettings.DEFAULT_NAME }
         prefs[KEY_BROADCAST_START_BIP] = settings.broadcastStartBipEnabled
@@ -186,6 +192,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val tenantProfile: Flow<com.github.devapro.pttdroid.network.TenantProfile> = dataStore.data.map { prefs ->
         com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
     }
+    suspend fun activateTenantMode(channel: com.github.devapro.pttdroid.network.TenantChannel): Boolean {
+        var accepted = false
+        edit { prefs -> if (prefs[KEY_CHILD_MODE] != true) {
+            val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+            prefs[KEY_TENANT_PROFILE] = profile.activate(channel).encode()
+            prefs[KEY_SERVER_MODE] = ServerMode.DEFAULT.name
+            prefs[KEY_USE_TLS] = true
+            prefs[KEY_HOST_SERVER] = false
+            accepted = true
+        } }
+        return accepted
+    }
     suspend fun selectTenantChannel(channel: com.github.devapro.pttdroid.network.TenantChannel): Boolean {
         var accepted = false
         edit { prefs -> if (prefs[KEY_CHILD_MODE] != true) {
@@ -250,7 +268,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setChannel(channel: Int) = edit { prefs ->
-        prefs[KEY_CHANNEL] = AppSettings.clampChannel(channel)
+        if (prefs[KEY_CHILD_MODE] != true) {
+            val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+            val mode = ServerMode.restore(prefs[KEY_SERVER_MODE], prefs[KEY_HOST], prefs[KEY_PORT])
+            val active = profile.active?.takeIf { profile.enabled && !mode.isCustom && prefs[KEY_HOST_SERVER] != true }
+            if (active != null) prefs[KEY_TENANT_PROFILE] = profile.select(active.copy(channel = channel.coerceIn(1,20))).encode()
+            else prefs[KEY_CHANNEL] = AppSettings.clampChannel(channel)
+        }
     }
 
     suspend fun setDisplayName(name: String) = edit { prefs ->

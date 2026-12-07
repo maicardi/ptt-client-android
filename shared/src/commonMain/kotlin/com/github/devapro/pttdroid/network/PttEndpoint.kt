@@ -19,6 +19,7 @@ data class PttEndpoint(
     val channelPin: String = "",
     val ignoreSameName: Boolean = false,
     val displayName: String = "",
+    val receiveOnly: Boolean = false,
 ) {
     override fun toString(): String = "PttEndpoint(url=$url, pinnedSha256=$pinnedSha256, credentials=<redacted>)"
 

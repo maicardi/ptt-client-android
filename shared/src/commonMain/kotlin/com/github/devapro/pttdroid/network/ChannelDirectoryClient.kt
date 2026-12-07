@@ -23,7 +23,7 @@ import kotlinx.serialization.json.Json
 @Serializable data class ChannelEdit(val id: Int, val name: String, val enabled: Boolean, val pin: String? = null)
 @Serializable data class ChannelUpdate(val revision: Long, val channels: List<ChannelEdit>)
 class ChannelAccessException(val code: String) : Exception(code)
-data class ChannelAccessIssue(val channel: Int, val code: String, val attempt: Long = 0L)
+data class ChannelAccessIssue(val channel: Int, val code: String, val attempt: Long = 0L, val tenantId: String? = null)
 
 internal expect object ChannelPinVault {
     suspend fun read(channel: Int, repository: SettingsRepository): String?
@@ -36,6 +36,15 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _catalog = MutableStateFlow<ChannelCatalog?>(null)
     val catalog = _catalog.asStateFlow()
+    private val tenantApi = TenantApi()
+    private val credentials = TenantCredentials(repository)
+    private val tenantPins = TenantPins(repository)
+    private val scopedPins = mutableMapOf<TenantChannel, String>()
+    private val scopedLoaded = mutableSetOf<TenantChannel>()
+    private val _tenantMemberships = MutableStateFlow<List<TenantAccess>>(emptyList())
+    val tenantMemberships = _tenantMemberships.asStateFlow()
+    private val _tenantCatalogs = MutableStateFlow<Map<String, ChannelCatalog>>(emptyMap())
+    val tenantCatalogs = _tenantCatalogs.asStateFlow()
     private val mutex = Mutex()
     private val apiMutex = Mutex()
     private val pins = mutableMapOf<Int,String>()
@@ -44,10 +53,19 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     val retry = _retry.asStateFlow()
     fun supported(settings: AppSettings): Boolean =
         settings.useTls && settings.serverHost == "ptt.0lim.it" && settings.serverPort == 443 &&
-            !settings.hostServerEnabled && settings.endpoint().accessToken.isNotBlank()
+            !settings.hostServerEnabled && (settings.tenantId != null || settings.endpoint().accessToken.isNotBlank())
 
-    suspend fun endpoint(settings: AppSettings): PttEndpoint {
+    private suspend fun scopedPin(key: TenantChannel): String = mutex.withLock {
+        if (scopedLoaded.add(key)) tenantPins.read(key)?.let { scopedPins[key] = it }
+        scopedPins[key].orEmpty()
+    }
+    suspend fun endpoint(settings: AppSettings, receiveOnly: Boolean = false): PttEndpoint {
         val endpoint = settings.endpoint()
+        settings.tenantId?.let { id ->
+            check(supported(settings))
+            val token = credentials.read()?.token.orEmpty()
+            return endpoint.copy(accessToken = token, channelPin = scopedPin(TenantChannel(id, settings.channel)), receiveOnly = receiveOnly)
+        }
         if (!supported(settings)) return endpoint
         val pin = mutex.withLock {
             if (loaded.add(settings.channel)) {
@@ -57,8 +75,17 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
         }
         return endpoint.copy(channelPin = pin)
     }
-    suspend fun enter(channel: Int, pin: String, remember: Boolean): Boolean {
+    suspend fun enter(channel: Int, pin: String, remember: Boolean, tenantId: String? = null): Boolean {
         require(channel in AppSettings.CHANNEL_RANGE && pin.length == 4 && pin.all { it in '0'..'9' })
+        if (tenantId != null) {
+            val key = TenantChannel(tenantId, channel)
+            val saved = mutex.withLock {
+                scopedLoaded.add(key); scopedPins[key] = pin
+                if (remember) tenantPins.store(key, pin) else { tenantPins.remove(key); true }
+            }
+            _retry.update { it + 1 }
+            return saved
+        }
         val saved = mutex.withLock {
             loaded.add(channel)
             pins[channel] = pin
@@ -68,7 +95,12 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
         _retry.update { it + 1 }
         return saved
     }
-    suspend fun reject(channel: Int, attempted: String) = mutex.withLock {
+    suspend fun reject(channel: Int, attempted: String, tenantId: String? = null) = mutex.withLock {
+        if (tenantId != null) {
+            val key = TenantChannel(tenantId, channel)
+            if (scopedPins[key] == attempted) { scopedPins.remove(key); scopedLoaded.add(key); tenantPins.remove(key) }
+            return@withLock
+        }
         // Do not discard a new PIN typed while an older handshake was finishing.
         if (pins[channel] == attempted) {
             pins.remove(channel); loaded.add(channel); ChannelPinVault.remove(channel, repository)
@@ -110,6 +142,14 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
 
     suspend fun presence(settings: AppSettings): Map<Int, List<String>> {
         if (!supported(settings)) return emptyMap()
+        settings.tenantId?.let { id ->
+            val token = credentials.read()?.token ?: return emptyMap()
+            val pins = mutableMapOf<Int,String>()
+            for (row in _tenantCatalogs.value[id]?.channels.orEmpty().filter { it.enabled && it.requiresPin }) {
+                scopedPin(TenantChannel(id, row.id)).takeIf { it.isNotBlank() }?.let { pins[row.id] = it }
+            }
+            return tenantApi.presence(token, id, pins).channels.associate { it.id to it.listeners }
+        }
         val endpoint = settings.endpoint()
         val http = createPttHttpClient(endpoint)
         try {
@@ -131,6 +171,30 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     }
 
     suspend fun refresh(settings: AppSettings): ChannelCatalog? = apiMutex.withLock {
+        settings.tenantId?.let { id ->
+            _catalog.value = null
+            val token = credentials.read()?.token
+            if (!supported(settings) || token == null) {
+                _tenantMemberships.value = emptyList(); _tenantCatalogs.value = emptyMap(); return@withLock null
+            }
+            try {
+                val memberships = tenantApi.memberships(token)
+                _tenantMemberships.value = memberships
+                val allowed = memberships.map { it.tenant.id }.toSet()
+                _tenantCatalogs.value = _tenantCatalogs.value.filterKeys { it in allowed }
+                for (member in memberships) {
+                    val key = member.tenant.id
+                    try { val value = tenantApi.catalog(token, key); _tenantCatalogs.update { it + (key to value) } }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: TenantApiException) { if (e.status == 403) _tenantCatalogs.update { it - key } else throw e }
+                }
+                return@withLock _tenantCatalogs.value[id]
+            } catch (e: TenantApiException) {
+                if (e.status == 403) { _tenantMemberships.value = emptyList(); _tenantCatalogs.value = emptyMap() }
+                throw e
+            }
+        }
+        _tenantMemberships.value = emptyList(); _tenantCatalogs.value = emptyMap()
         if (!supported(settings)) { _catalog.value = null; return@withLock null }
         if (_catalog.value == null) {
             _catalog.value = repository.readChannelCatalog()?.let { runCatching { json.decodeFromString<ChannelCatalog>(it) }.getOrNull() }

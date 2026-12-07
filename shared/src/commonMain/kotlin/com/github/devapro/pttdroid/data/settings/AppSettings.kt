@@ -74,6 +74,8 @@ data class AppSettings(
     val screenTimeoutMinutes: Int = 0,
     val screenDimEnabled: Boolean = true,
     val screenDimPercent: Int = 15,
+    val tenantId: String? = null,
+    val tenantRx: Set<com.github.devapro.pttdroid.network.TenantChannel> = emptySet(),
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 
@@ -82,10 +84,10 @@ data class AppSettings(
     val scheme: String get() = if (useTls) "wss" else "ws"
 
     /** The address as the user should see it, with no credentials in it. */
-    fun displayUrl(): String = "$scheme://$serverHost:$serverPort/channel/$channel"
+    fun displayUrl(): String = if (tenantId != null) "wss://ptt.0lim.it/api/v3/tenants/$tenantId/channel/$channel" else "$scheme://$serverHost:$serverPort/channel/$channel"
 
     fun webSocketUrl(): String =
-        "$scheme://$serverHost:$serverPort/channel/$channel" +
+        displayUrl() +
             "?name=${encodeName(displayName)}&v=1"
 
     /** Everything the transport needs to open this connection, and nothing it does not. */
@@ -93,8 +95,8 @@ data class AppSettings(
         url = webSocketUrl(),
         ignoreSameName = ignoreSameName,
         displayName = displayName.trim().take(MAX_NAME_LENGTH).ifEmpty { DEFAULT_NAME },
-        pinnedSha256 = if (useTls) CertificatePin.normalize(certificateSha256) else "",
-        accessToken = accessToken.trim().ifEmpty {
+        pinnedSha256 = if (tenantId != null) "" else if (useTls) CertificatePin.normalize(certificateSha256) else "",
+        accessToken = if (tenantId != null) "" else accessToken.trim().ifEmpty {
             // Never send the embedded credential to a custom or unencrypted endpoint.
             if (!serverMode.isCustom && useTls && serverHost == "ptt.0lim.it" && serverPort == 443)
                 RelayDefaults.FAMILY_TOKEN else ""
