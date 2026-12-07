@@ -112,6 +112,8 @@ fun SettingsScreen(
     canUseHardwareButtons: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
     onOpenChannelAdmin: (() -> Unit)? = null,
     multiRxSettings: (@Composable () -> Unit)? = null,
+    diagnostics: com.github.devapro.pttdroid.network.AudioDiagnostics = com.github.devapro.pttdroid.network.AudioDiagnostics(),
+    radio: com.github.devapro.pttdroid.domain.PttState = com.github.devapro.pttdroid.domain.PttState(),
 ) {
     // The form exists exactly while the Settings screen is up (see SettingsState.form); the
     // host only renders this branch once OpenSettingsReducer has seeded it, and renders
@@ -152,6 +154,8 @@ fun SettingsScreen(
             canUseHardwareButtons = canUseHardwareButtons,
             onOpenChannelAdmin = onOpenChannelAdmin,
             multiRxSettings = multiRxSettings,
+            diagnostics = diagnostics,
+            radio = radio,
             onAction = onAction,
             modifier = modifier,
         )
@@ -168,6 +172,8 @@ private fun SettingsScreenContent(
     canUseHardwareButtons: Boolean,
     onOpenChannelAdmin: (() -> Unit)?,
     multiRxSettings: (@Composable () -> Unit)?,
+    diagnostics: com.github.devapro.pttdroid.network.AudioDiagnostics,
+    radio: com.github.devapro.pttdroid.domain.PttState,
     onAction: (SettingsAction) -> Unit,
     modifier: Modifier,
 ) {
@@ -321,7 +327,16 @@ private fun SettingsScreenContent(
             if (desktop && section == 5) SectionCard(stringResource(Res.string.desktop_about)) {
                 Text("Walkie Talkie")
                 Text(com.github.devapro.pttdroid.shared.generated.AppVersion.NAME)
-                Text("PCM / Opus · v1 / v2")
+                val codec = if (radio.isConnected) radio.activeEncoding ?: radio.nextEncoding else null
+                Text("Protocol: " + if (radio.isConnected && radio.protocolVersion > 0) "v${radio.protocolVersion}" else "—")
+                Text("Codec: " + when(codec) { "opus" -> "OPUS"; "pcm16le" -> "PCM"; else -> "—" })
+                Text("16 kHz · mono")
+                Text(if (codec == "opus") "24 kbps · VBR" else if (codec == "pcm16le") "256 kbps" else "—")
+                Text(stringResource(Res.string.diag_tx, diagnostics.txBytes.toString()))
+                Text(stringResource(Res.string.diag_rx, diagnostics.rxBytes.toString()))
+                Text(stringResource(Res.string.diag_bitrate, (kotlin.math.round(diagnostics.averageKbps*10)/10).toString()))
+                Text(stringResource(Res.string.diag_savings, (kotlin.math.round(diagnostics.savings*10)/10).toString()))
+                Text(stringResource(Res.string.diag_scope), style = MaterialTheme.typography.bodySmall)
             }
         }
         }

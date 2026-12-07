@@ -80,6 +80,7 @@ class PttController(
 ) {
     private val _state = MutableStateFlow(PttState())
     val state: StateFlow<PttState> = _state.asStateFlow()
+    val audioDiagnostics get() = connection.audioDiagnostics
 
     private var sessionJob: Job? = null
     private var eventJob: Job? = null
@@ -534,6 +535,9 @@ class PttController(
                         status = ConnectionStatus.Connected,
                         channel = message.channel,
                         peers = message.peers,
+                        protocolVersion = message.protocolVersion,
+                        nextEncoding = message.nextEncoding ?: if (message.protocolVersion == 1) "pcm16le" else null,
+                        activeEncoding = null,
                         lastError = if (playbackReady) it.lastError else PLAYBACK_UNAVAILABLE,
                     )
                 }
@@ -542,7 +546,7 @@ class PttController(
 
             is Floor -> handleFloor(message)
 
-            is Peers -> _state.update { it.copy(peers = message.count) }
+            is Peers -> _state.update { it.copy(peers = message.count, nextEncoding = message.nextEncoding ?: it.nextEncoding) }
 
             // Nothing to do with the contents: the keepalive has already counted the frame,
             // and that it arrived at all was the entire point of asking.
@@ -573,6 +577,7 @@ class PttController(
     }
 
     private suspend fun handleFloor(floor: Floor) {
+        _state.update { it.copy(activeEncoding = floor.encoding.takeIf { floor.holderId != null }, nextEncoding = if (floor.holderId == null && it.protocolVersion == 2 && it.nextEncoding != null) floor.encoding else it.nextEncoding) }
         val heldByUs = floor.isSelf
         val heldBySomeone = floor.holderId != null
 

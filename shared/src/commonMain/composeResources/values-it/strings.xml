@@ -222,4 +222,9 @@
     <string name="desktop_hotkey_record_prompt">Premi modificatore + tasto oppure F1–F12; Esc annulla</string>
     <string name="desktop_hotkey_record">Registra combinazione</string>
     <string name="desktop_hotkey_clear">Cancella</string>
+    <string name="diag_tx">Audio TX: %1$s byte</string>
+    <string name="diag_rx">Audio RX: %1$s byte</string>
+    <string name="diag_bitrate">Bitrate medio audio: %1$s kbps</string>
+    <string name="diag_savings">Risparmio rispetto al PCM: %1$s%%</string>
+    <string name="diag_scope">Solo connessione principale; totali dall’avvio, escluso overhead di rete.</string>
 </resources>

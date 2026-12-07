@@ -48,6 +48,9 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         val navigator = LocalNavigator.currentOrThrow
 
         val state by viewModel.state.collectAsState()
+        val controller = koinInject<com.github.devapro.pttdroid.domain.PttController>()
+        val diagnostics by controller.audioDiagnostics.collectAsState()
+        val radio by controller.state.collectAsState()
 
         // Keyed on the view model, but the `remember` table belongs to *this* composition: pushing
         // Settings again builds a new root, so a second visit gets a fresh `popped` flag and its
@@ -71,6 +74,8 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
                 MultiRxAuthorization(repository, directory, settings?.multiRxEnabled == true)
             }) else null,
             state = state,
+            diagnostics = diagnostics,
+            radio = radio,
             onOpenChannelAdmin = if (adminSettings != null) ({ admin = true }) else null,
             onAction = { action ->
                 viewModel.onAction(action)

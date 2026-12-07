@@ -60,6 +60,7 @@ fun StatusCard(
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
     showConnectionControl: Boolean = true,
+    codecLabel: String? = null,
 ) {
     val title = when {
         status == PttUiStatus.RECEIVING && !holderName.isNullOrBlank() ->
@@ -97,7 +98,7 @@ fun StatusCard(
                         overflow = TextOverflow.Ellipsis)
                 }
                 Text(
-                    text = subtitle,
+                    text = if (codecLabel == null) subtitle else "$subtitle · $codecLabel",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

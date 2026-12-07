@@ -25,6 +25,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,6 +50,8 @@ class KtorPttConnection : PttConnection {
     )
     override val events: Flow<ConnectionEvent> = _events.asSharedFlow()
 
+    private val diagnostics = MutableStateFlow(AudioDiagnostics())
+    override val audioDiagnostics = diagnostics
     private val sessionLock = Mutex()
     private var session: DefaultClientWebSocketSession? = null
     private var wireCodec: OpusWireCodec? = null
@@ -109,7 +113,10 @@ class KtorPttConnection : PttConnection {
                                     PttLog.d { "Invalid v2 audio packet" }
                                     null
                                 }
-                                if (pcm != null) _events.emit(ConnectionEvent.Audio(pcm))
+                                if (pcm != null) {
+                                    diagnostics.update { it.copy(rxBytes = it.rxBytes + bytes.size - if (negotiatedV2) 5 else 0, rxPcmBytes = it.rxPcmBytes + pcm.size) }
+                                    _events.emit(ConnectionEvent.Audio(pcm))
+                                }
                             } else Unit
                             is Frame.Text -> {
                                 val message = parseControl(frame.readText()) ?: continue
@@ -254,7 +261,7 @@ class KtorPttConnection : PttConnection {
             PttLog.w(e) { "Opus encoding failed" }
             return false
         }
-        return runCatching { active.send(Frame.Binary(true, payload)); true }
+        return runCatching { active.send(Frame.Binary(true, payload)); diagnostics.update { it.copy(txBytes = it.txBytes + payload.size, txPcmBytes = it.txPcmBytes + pcm.size) }; true }
             .getOrElse {
                 if (it !is ClosedReceiveChannelException) {
                     PttLog.d { "Audio send failed: $it" }

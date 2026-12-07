@@ -242,4 +242,9 @@
     <string name="desktop_hotkey_record_prompt">Press a modifier + key or F1–F12; Esc cancels</string>
     <string name="desktop_hotkey_record">Record shortcut</string>
     <string name="desktop_hotkey_clear">Clear</string>
+    <string name="diag_tx">TX audio: %1$s bytes</string>
+    <string name="diag_rx">RX audio: %1$s bytes</string>
+    <string name="diag_bitrate">Average payload: %1$s kbps</string>
+    <string name="diag_savings">Savings vs PCM: %1$s%%</string>
+    <string name="diag_scope">Primary connection only; totals since app start, excluding network overhead.</string>
 </resources>

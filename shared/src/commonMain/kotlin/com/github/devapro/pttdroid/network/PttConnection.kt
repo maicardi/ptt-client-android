@@ -3,6 +3,8 @@ package com.github.devapro.pttdroid.network
 import com.github.devapro.pttdroid.network.protocol.ClientMessage
 import com.github.devapro.pttdroid.network.protocol.ServerMessage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Something that happened on the transport, as opposed to a protocol-level message. */
 sealed interface ConnectionEvent {
@@ -27,7 +29,14 @@ sealed interface ConnectionEvent {
  * Exists so the domain layer can be exercised with a fake — the previous concrete
  * `PTTWebSocketConnection` was wired directly into DI and could not be substituted in a test.
  */
+data class AudioDiagnostics(val txBytes: Long = 0, val rxBytes: Long = 0, val txPcmBytes: Long = 0, val rxPcmBytes: Long = 0) {
+    val averageKbps: Double get() = if (txPcmBytes + rxPcmBytes == 0L) 0.0 else (txBytes + rxBytes) * 256.0 / (txPcmBytes + rxPcmBytes)
+    val savings: Double get() = if (txPcmBytes + rxPcmBytes == 0L) 0.0 else 100.0 * (1.0 - (txBytes + rxBytes).toDouble() / (txPcmBytes + rxPcmBytes))
+}
+private val emptyAudioDiagnostics = MutableStateFlow(AudioDiagnostics())
+
 interface PttConnection {
+    val audioDiagnostics: StateFlow<AudioDiagnostics> get() = emptyAudioDiagnostics
 
     val events: Flow<ConnectionEvent>
 

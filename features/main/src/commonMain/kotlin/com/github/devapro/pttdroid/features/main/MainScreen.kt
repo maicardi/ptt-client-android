@@ -334,6 +334,7 @@ private fun Header(
         onConnect = { onAction(MainAction.InitConnection) },
         onDisconnect = { onAction(MainAction.Disconnect) },
         showConnectionControl = !childMode,
+        codecLabel = if (!childMode && ptt.isConnected) (ptt.activeEncoding ?: ptt.nextEncoding)?.let { if (it == "opus") "OPUS" else if (it == "pcm16le") "PCM" else null } else null,
     )
     }
 }

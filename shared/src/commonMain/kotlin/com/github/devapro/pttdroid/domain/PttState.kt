@@ -26,6 +26,9 @@ data class PttState(
     val historyPlayingId: String? = null,
     /** True only while automatic microphone capture is actually receiving frames. */
     val voxListening: Boolean = false,
+    val protocolVersion: Int = 0,
+    val nextEncoding: String? = null,
+    val activeEncoding: String? = null,
 ) {
     val isConnected: Boolean get() = status is ConnectionStatus.Connected
 
