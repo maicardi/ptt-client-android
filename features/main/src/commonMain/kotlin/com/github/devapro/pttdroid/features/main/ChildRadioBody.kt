@@ -45,7 +45,7 @@ internal fun ChildRadioBody(modifier: Modifier = Modifier) {
         for (x in listOf(.09f,.91f)) for (y in listOf(.14f,.91f)) {
             val at = Offset(x*w,y*h)
             drawCircle(Color(0xFF614512),u*.027f,at)
-            drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xFF717D87),Color(0xFF242B31)),at,u*.022f),u*.022f,at)
+            drawCircle(Brush.radialGradient(listOf(Color.White,Color(0xFF717D87),Color(0xFF242B31)), center = at, radius = u*.022f),u*.022f,at)
             drawLine(Color(0xFF303840),at-Offset(u*.012f,0f),at+Offset(u*.012f,0f),u*.006f)
             drawLine(Color(0xFF303840),at-Offset(0f,u*.012f),at+Offset(0f,u*.012f),u*.006f)
         }

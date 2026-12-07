@@ -29,7 +29,7 @@ import javax.swing.SwingConstants
 
 /** X11 only: poll the configured chord, never capture or store unrelated keyboard input. */
 internal class GlobalPttShortcut(private val window: Window) : AutoCloseable {
-    private interface X11 : Library {
+    interface X11 : Library {
         fun XOpenDisplay(name: String?): Pointer?
         fun XCloseDisplay(display: Pointer): Int
         fun XQueryKeymap(display: Pointer, keys: ByteArray): Int
@@ -93,12 +93,12 @@ internal class GlobalPttShortcut(private val window: Window) : AutoCloseable {
     fun bind(onPress: () -> Boolean,onRelease: () -> Unit) { reset(); press=onPress; release=onRelease }
     fun unbind() { reset(); press=null; release=null }
     fun matches(event: KeyEvent): Boolean = enabled && available && event.keyCode==key &&
-        masks.fold(0) { a,b -> a or b } and event.modifiersEx == mods
+        (masks.fold(0) { a,b -> a or b } and event.modifiersEx) == mods
     private fun persist() { prefs.putBoolean("globalPtt",enabled); prefs.putInt("globalPttKey",key); prefs.putInt("globalPttMods",mods) }
     private fun record(prompt: String) {
         reset()
         val dialog = JDialog(window)
-        dialog.isModal = true
+        dialog.modalityType = java.awt.Dialog.ModalityType.APPLICATION_MODAL
         dialog.add(JLabel(prompt,SwingConstants.CENTER))
         dialog.setSize(400,110)
         dialog.setLocationRelativeTo(window)
