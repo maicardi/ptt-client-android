@@ -4,12 +4,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -130,7 +138,20 @@ fun ChannelSelector(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }, offset = DpOffset(0.dp, (-8).dp), modifier = Modifier.heightIn(max = 360.dp)) {
+                if (expanded && enabled) {
+                val gap = with(density) { 8.dp.roundToPx() }
+                val position = remember(gap) {
+                    object : PopupPositionProvider {
+                        override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                            val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
+                                .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                            return IntOffset(x, (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0))
+                        }
+                    }
+                }
+                Popup(popupPositionProvider = position, onDismissRequest = { expanded = false }, properties = PopupProperties(focusable = true)) {
+                    Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                    Column(Modifier.widthIn(min = 200.dp, max = 320.dp).heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                     val choices = occupiedChannels.filterKeys { it in range || it == channel }.entries.sortedBy { it.key }
                     if (choices.isEmpty()) DropdownMenuItem(text = { Text(stringResource(Res.string.presence_empty)) }, onClick = {}, enabled = false)
                     choices.forEach { (id, names) ->
@@ -141,6 +162,9 @@ fun ChannelSelector(
                             }
                         }, onClick = { expanded = false; if (id != channel) onChannelChange(id) })
                     }
+                    }
+                    }
+                }
                 }
                 }
                 StepButton(

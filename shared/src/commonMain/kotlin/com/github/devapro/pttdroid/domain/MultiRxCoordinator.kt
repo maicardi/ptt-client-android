@@ -28,6 +28,7 @@ data class MultiRxState(
     val current: RxSpeaker? = null,
     val waiting: Int = 0,
     val busy: Boolean = false,
+    val listeners: Map<Int, List<String>> = emptyMap(),
 )
 
 /** Extra receive-only sockets, independent of the primary TX session. No extra microphone. */
@@ -98,7 +99,7 @@ class MultiRxCoordinator(
                     }.toSet() else emptySet()
                     run.desired.value = wanted
                     run.update { it.copy(enabled = enabled, connected = it.connected.intersect(wanted),
-                        issues = it.issues.filterKeys { id -> id in wanted }) }
+                        issues = it.issues.filterKeys { id -> id in wanted }, listeners = it.listeners.filterKeys { id -> id in wanted }) }
                     for ((id, monitor) in monitors.toMap()) {
                         if (id !in wanted || monitor.endpoint != cfg.copy(channel = id).endpoint()) {
                             monitor.job.cancelAndJoin()
@@ -184,7 +185,7 @@ class MultiRxCoordinator(
                                         run.update { it.copy(connected = it.connected + id, issues = it.issues - id) }
                                     }
                                     is ConnectionEvent.Disconnected -> {
-                                        run.update { it.copy(connected = it.connected - id) }
+                                        run.update { it.copy(connected = it.connected - id, listeners = it.listeners - id) }
                                         run.end(source)
                                     }
                                     is ConnectionEvent.Control -> when (val message = event.message) {
@@ -192,7 +193,8 @@ class MultiRxCoordinator(
                                             val muted = cfg.ignoreSameName && !message.isSelf && message.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
                                             run.floor(source, if (muted) message.copy(holderId = null, holderName = null) else message)
                                         }
-                                        is Welcome -> Unit
+                                        is Welcome -> run.update { it.copy(listeners = it.listeners + (id to message.listeners.orEmpty())) }
+                                        is com.github.devapro.pttdroid.network.protocol.Peers -> message.listeners?.let { names -> run.update { it.copy(listeners = it.listeners + (id to names)) } }
                                         else -> Unit
                                     }
                                     is ConnectionEvent.Audio -> run.audio(source, event.pcm)

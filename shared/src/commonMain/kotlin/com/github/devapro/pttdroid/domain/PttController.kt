@@ -547,7 +547,7 @@ class PttController(
 
             is Floor -> handleFloor(message)
 
-            is Peers -> _state.update { it.copy(peers = message.count, nextEncoding = message.nextEncoding ?: it.nextEncoding, listeners = message.listeners.orEmpty()) }
+            is Peers -> _state.update { it.copy(peers = message.count, nextEncoding = message.nextEncoding ?: it.nextEncoding, listeners = message.listeners ?: it.listeners) }
 
             // Nothing to do with the contents: the keepalive has already counted the frame,
             // and that it arrived at all was the entire point of asking.

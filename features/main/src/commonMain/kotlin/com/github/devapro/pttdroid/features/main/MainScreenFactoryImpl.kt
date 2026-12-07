@@ -183,7 +183,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
             childDisplayName = settings.displayName,
-            occupiedChannels = if (state.ptt.isConnected) presence + (state.ptt.channel to state.ptt.listeners) else emptyMap(),
+            occupiedChannels = if (state.ptt.isConnected) presence + rxState.listeners.filterValues { it.isNotEmpty() } + (state.ptt.channel to state.ptt.listeners.ifEmpty { presence[state.ptt.channel].orEmpty() }) else emptyMap(),
             voxEnabled = settings.voxEnabled,
             feedbackBlocked = feedbackBlocked,
             channelName = currentCatalog?.channels?.firstOrNull { it.id == state.ptt.channel }?.name.orEmpty(),

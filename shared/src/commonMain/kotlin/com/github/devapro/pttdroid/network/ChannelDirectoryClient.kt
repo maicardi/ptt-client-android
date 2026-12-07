@@ -114,7 +114,17 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
         val http = createPttHttpClient(endpoint)
         try {
             return withTimeout(12_000) {
-                val response = http.get("https://ptt.0lim.it/api/channels/presence") { header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken) }
+                val credentials = mutex.withLock {
+                    for (id in _catalog.value?.channels.orEmpty().filter { it.enabled && it.requiresPin }.map { it.id }) {
+                        if (loaded.add(id)) ChannelPinVault.read(id, repository)?.let { pins[id] = it }
+                    }
+                    pins.filter { (id, pin) -> id in AppSettings.CHANNEL_RANGE && pin.length == 4 && pin.all { it in '0'..'9' } }
+                        .entries.joinToString(",") { "${it.key}:${it.value}" }
+                }
+                val response = http.get("https://ptt.0lim.it/api/channels/presence") {
+                    header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
+                    if (credentials.isNotEmpty()) header("X-PTT-Presence-Pins", credentials)
+                }
                 if (response.status.value != 200) emptyMap() else json.decodeFromString<PresenceCatalog>(response.bodyAsText()).channels.filter { it.id in AppSettings.CHANNEL_RANGE }.associate { it.id to it.listeners }
             }
         } finally { http.close() }
