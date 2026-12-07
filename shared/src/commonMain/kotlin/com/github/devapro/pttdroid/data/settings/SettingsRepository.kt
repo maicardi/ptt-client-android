@@ -153,6 +153,22 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** Initial parental PIN is independent of device and server administration. */
+    suspend fun configureChildMode(pin: String): Boolean {
+        val verifier = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { FamilyPin.create(pin) }
+        var accepted = false
+        edit { prefs ->
+            if (prefs[KEY_CHILD_MODE] != true && prefs[KEY_FAMILY_PIN].isNullOrEmpty()) {
+                prefs[KEY_FAMILY_PIN] = verifier
+                prefs[KEY_CHILD_MODE] = true
+                prefs[KEY_AUDIO_OUTPUT] = AudioOutput.SPEAKER.name
+                prefs[KEY_PLAYBACK_VOLUME] = 1f
+                accepted = true
+            }
+        }
+        return accepted
+    }
+
     suspend fun enableChildMode() = edit { prefs ->
         if (!prefs[KEY_FAMILY_PIN].isNullOrEmpty()) {
             prefs[KEY_CHILD_MODE] = true
@@ -192,11 +208,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val tenantProfile: Flow<com.github.devapro.pttdroid.network.TenantProfile> = dataStore.data.map { prefs ->
         com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
     }
-    suspend fun activateTenantMode(channel: com.github.devapro.pttdroid.network.TenantChannel): Boolean {
+    suspend fun activateTenantMode(channel: com.github.devapro.pttdroid.network.TenantChannel, name: String? = null): Boolean {
         var accepted = false
         edit { prefs -> if (prefs[KEY_CHILD_MODE] != true) {
             val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
             prefs[KEY_TENANT_PROFILE] = profile.activate(channel).encode()
+            if (name != null) prefs[KEY_NAME] = name.trim().take(AppSettings.MAX_NAME_LENGTH).ifEmpty { AppSettings.DEFAULT_NAME }
             prefs[KEY_SERVER_MODE] = ServerMode.DEFAULT.name
             prefs[KEY_USE_TLS] = true
             prefs[KEY_HOST_SERVER] = false

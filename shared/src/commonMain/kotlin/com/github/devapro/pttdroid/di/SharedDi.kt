@@ -119,6 +119,7 @@ private fun Module.domainDi() {
             foregroundProvider = get(),
             channelDirectory = get(),
             multiRx = get(),
+            enforceInviteActivation = true,
         )
     }
 }

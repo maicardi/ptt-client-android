@@ -52,7 +52,7 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     private val _retry = MutableStateFlow(0L)
     val retry = _retry.asStateFlow()
     fun supported(settings: AppSettings): Boolean =
-        settings.useTls && settings.serverHost == "ptt.0lim.it" && settings.serverPort == 443 &&
+        !settings.requiresInvite && settings.useTls && settings.serverHost == "ptt.0lim.it" && settings.serverPort == 443 &&
             !settings.hostServerEnabled && (settings.tenantId != null || settings.endpoint().accessToken.isNotBlank())
 
     private suspend fun scopedPin(key: TenantChannel): String = mutex.withLock {

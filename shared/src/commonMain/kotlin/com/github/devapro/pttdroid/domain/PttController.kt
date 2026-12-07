@@ -77,6 +77,7 @@ class PttController(
     private val foregroundProvider: ForegroundProvider = ForegroundProvider { true },
     private val channelDirectory: ChannelDirectoryClient? = null,
     private val multiRx: MultiRxCoordinator? = null,
+    private val enforceInviteActivation: Boolean = false,
 ) {
     private val _state = MutableStateFlow(PttState())
     val state: StateFlow<PttState> = _state.asStateFlow()
@@ -366,6 +367,11 @@ class PttController(
         while (currentCoroutineContext().isActive) {
             val settings = settingsProvider()
             currentCoroutineContext().ensureActive()
+            if (enforceInviteActivation && settings.requiresInvite) {
+                _state.update { it.copy(status = ConnectionStatus.Disconnected, lastError = null) }
+                delay(1_000)
+                continue
+            }
             audioSettings.value = settings
             // The stored route and level, re-applied on every connect. The player remembers
             // them across its own prepare()/release(), but it is constructed with the defaults
@@ -377,11 +383,17 @@ class PttController(
             _state.update {
                 it.copy(status = ConnectionStatus.Connecting, channel = settings.channel, tenantId = settings.tenantId, listeners = emptyList(), peers = 0)
             }
+            // A missing secure credential must not produce unauthenticated WebSocket retries.
+            val endpoint = channelDirectory?.endpoint(settings) ?: settings.endpoint()
+            if (enforceInviteActivation && settings.tenantId != null && endpoint.accessToken.isBlank()) {
+                _state.update { it.copy(status = ConnectionStatus.Disconnected, lastError = null) }
+                delay(2_000)
+                continue
+            }
             PttLog.i { "Connecting to ${settings.displayUrl()} channel ${settings.channel}" }
 
             // Suspends until the socket closes, then falls through to backoff.
             val retryVersion = channelDirectory?.retry?.value ?: 0L
-            val endpoint = channelDirectory?.endpoint(settings) ?: settings.endpoint()
             currentCoroutineContext().ensureActive()
             try {
                 connection.connect(endpoint)

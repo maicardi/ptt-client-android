@@ -32,6 +32,7 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable data class TenantAudit(val at: Long, val actor: String, val tenantId: String, val action: String)
 @Serializable data class TenantConfiguration(val name: String, val maxDevices: Int, val memberInvites: Boolean, val suspended: Boolean)
 @Serializable private data class PinRequest(val pin: String)
+@Serializable private data class PinStatus(val configured: Boolean)
 @Serializable private data class MemberInviteRequest(val allowed: Boolean)
 @Serializable private data class NameRequest(val name: String)
 @Serializable private data class InviteRequest(val role: TenantRole, val mayInvite: Boolean)
@@ -103,9 +104,11 @@ class TenantApi {
         } finally { http.close() }
     }
     private inline fun <reified T> decode(raw: String): T = json.decodeFromString<T>(raw)
-    suspend fun activate(code: String, name: String, pin: String, existing: TenantCredential? = null): TenantCredential =
+    suspend fun activate(code: String, name: String, pin: String = "", existing: TenantCredential? = null): TenantCredential =
         decode(call(HttpMethod.Post, "/activate", existing?.token, body = json.encodeToString(ActivateRequest.serializer(), ActivateRequest(code, name, pin))))
     suspend fun memberships(token: String): List<TenantAccess> = decode(call(HttpMethod.Get, "/tenants", token))
+    suspend fun adminPinConfigured(token: String): Boolean = decode<PinStatus>(call(HttpMethod.Get, "/admin/pin", token)).configured
+    suspend fun enrollAdminPin(token: String, pin: String) { call(HttpMethod.Post, "/admin/pin", token, body = json.encodeToString(PinRequest.serializer(), PinRequest(pin))) }
     suspend fun elevate(token: String, pin: String): TenantAdminSession =
         decode(call(HttpMethod.Post, "/admin/session", token, body = json.encodeToString(PinRequest.serializer(), PinRequest(pin))))
     suspend fun endElevation(token: String, session: TenantAdminSession) { call(HttpMethod.Delete, "/admin/session", token, session) }

@@ -81,6 +81,10 @@ data class AppSettings(
 
     val serverPort: Int get() = if (serverMode.isCustom) customPort else DEFAULT_PORT
 
+    /** Universal builds must enroll before using the managed relay. Custom/LAN remain available. */
+    val requiresInvite: Boolean get() = RelayDefaults.FAMILY_TOKEN.isEmpty() && !serverMode.isCustom &&
+        !hostServerEnabled && tenantId == null && serverHost == "ptt.0lim.it"
+
     val scheme: String get() = if (useTls) "wss" else "ws"
 
     /** The address as the user should see it, with no credentials in it. */

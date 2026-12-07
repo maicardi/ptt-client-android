@@ -294,4 +294,14 @@
     <string name="tenant_super_saved">Credenziale Super Admin salvata nel portachiavi. Inserisci solo il PIN.</string>
     <string name="tenant_super_forget">Dimentica credenziale Super Admin salvata</string>
     <string name="tenant_super_save_failed">Autenticazione riuscita, ma salvataggio sicuro della credenziale non riuscito. Dovrai reinserirla.</string>
+    <string name="invite_setup_title">Attiva Walkie Talkie</string>
+    <string name="invite_setup_hint">Serve un invito da un amministratore autorizzato. La radio rimane scollegata fino all'attivazione.</string>
+    <string name="invite_scan">Scansiona QR Code</string>
+    <string name="invite_invalid">Codice non valido, scaduto o già utilizzato.</string>
+    <string name="invite_no_channel">Accesso registrato. Nessun canale abilitato disponibile. Contatta l'amministratore e riprova.</string>
+    <string name="invite_custom">Configura invece un server privato o LAN</string>
+    <string name="invite_retry">Riprova selezione canale</string>
+    <string name="invite_network">Server di attivazione irraggiungibile. Verifica la connessione e riprova.</string>
+    <string name="invite_scan_invalid">Il QR Code non è un invito Walkie Talkie.</string>
+    <string name="invite_storage_failed">Impossibile salvare le credenziali in sicurezza. Contatta l'amministratore se l'invito è già stato consumato.</string>
 </resources>

@@ -108,12 +108,14 @@ class MainScreenFactoryImpl : MainScreenFactory {
             }
         }
         var unlock by remember { mutableStateOf(false) }
-        if (FamilyPin.supported && settings.familyPinVerifier.isEmpty()) {
-            FamilySetup { name, pin, child ->
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    settingsRepository.completeFamilySetup(name, pin, child)
+        if (settings.requiresInvite && inviteWizardAvailable) {
+            if (settings.childMode) {
+                FamilyUnlock(onDismiss = {}, onVerify = { settingsRepository.unlockChildMode(it) })
+            } else {
+                InviteSetup(settingsRepository, settings.displayName, onActivated = {
+                    controller.switchTenant()
                     viewModel.onAction(MainAction.InitConnection)
-                }
+                }, onCustom = { navigator.push(SettingsScreen) })
             }
             return
         }
@@ -241,15 +243,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 scope.launch { settingsRepository.setVoxEnabled(!settings.voxEnabled) }
                 Unit
             }),
-            onToggleChildMode = if (!FamilyPin.supported) null else ({
-                if (settings.childMode) unlock = true else scope.launch {
-                    settingsRepository.enableChildMode()
-                    controller.setAudioOutput(AudioOutput.SPEAKER)
-                    controller.setPlaybackVolume(1f)
-                    viewModel.onAction(MainAction.InitConnection)
-                }
-                Unit
-            }),
+            onToggleChildMode = if (!FamilyPin.supported || !settings.childMode) null else ({ unlock = true; Unit }),
             audioOutput = settings.audioOutput,
             playbackVolume = settings.playbackVolume,
         )
