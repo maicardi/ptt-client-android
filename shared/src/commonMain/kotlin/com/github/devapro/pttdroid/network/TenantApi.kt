@@ -1,0 +1,136 @@
+package com.github.devapro.pttdroid.network
+
+import com.github.devapro.pttdroid.data.settings.SettingsRepository
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** The channel number alone is never a unique address in a multi-tenant relay. */
+@Serializable data class TenantChannel(val tenantId: String, val channel: Int) {
+    init { require(validTenantId(tenantId) && channel in 1..20) }
+}
+internal fun validTenantId(id: String) = id == "family" ||
+    id.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+
+@Serializable data class TenantInfo(val id: String, val name: String, val maxDevices: Int = 50, val memberInvites: Boolean = false, val suspended: Boolean = false)
+@Serializable enum class TenantRole { MEMBER, ADMIN }
+@Serializable data class TenantAccess(val tenant: TenantInfo, val role: TenantRole, val mayInvite: Boolean)
+@Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean)
+@Serializable data class TenantInviteInfo(val id: String, val expiresAt: Long)
+@Serializable data class TenantInvite(val id: String, val code: String, val expiresAt: Long) {
+    override fun toString() = "TenantInvite(id=$id, code=<redacted>, expiresAt=$expiresAt)"
+}
+@Serializable data class TenantCredential(val deviceId: String, val token: String) {
+    override fun toString() = "TenantCredential(deviceId=$deviceId, token=<redacted>)"
+}
+@Serializable data class TenantAdminSession(val token: String, val expiresAt: Long) {
+    override fun toString() = "TenantAdminSession(token=<redacted>, expiresAt=$expiresAt)"
+}
+@Serializable data class TenantAudit(val at: Long, val actor: String, val tenantId: String, val action: String)
+@Serializable data class TenantConfiguration(val name: String, val maxDevices: Int, val memberInvites: Boolean, val suspended: Boolean)
+@Serializable private data class PinRequest(val pin: String)
+@Serializable private data class NameRequest(val name: String)
+@Serializable private data class InviteRequest(val role: TenantRole, val mayInvite: Boolean)
+@Serializable private data class ActivateRequest(val code: String, val name: String, val pin: String)
+class TenantApiException(val status: Int) : Exception("Tenant API returned HTTP $status")
+
+internal expect object TenantCredentialVault {
+    suspend fun read(repository: SettingsRepository): String?
+    suspend fun store(repository: SettingsRepository, value: String): Boolean
+    suspend fun remove(repository: SettingsRepository)
+}
+
+/** The dedicated device credential is not the old shared relay token.
+ * Session elevation stays in memory; no PIN or admin session is persisted here.
+ */
+class TenantCredentials(private val repository: SettingsRepository) {
+    private val json = Json { ignoreUnknownKeys = true }
+    suspend fun read(): TenantCredential? = TenantCredentialVault.read(repository)?.let {
+        runCatching { json.decodeFromString<TenantCredential>(it) }.getOrNull()
+    }
+    suspend fun store(value: TenantCredential): Boolean =
+        TenantCredentialVault.store(repository, json.encodeToString(TenantCredential.serializer(), value))
+    suspend fun clear() = TenantCredentialVault.remove(repository)
+}
+
+/** Typed transport for the staged tenant API. Not yet wired to the live legacy radio.
+ * Credentials are sent only to the fixed trusted HTTPS/WSS endpoint, never in URLs.
+ */
+class TenantApi {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val origin = "https://ptt.0lim.it/api/v3"
+    private val trust = PttEndpoint("wss://ptt.0lim.it")
+    private fun path(id: String): String { require(validTenantId(id)); return "/tenants/$id" }
+    private fun item(id: String): String {
+        require(id.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")))
+        return id
+    }
+    private suspend fun call(method: HttpMethod, path: String, token: String? = null,
+        session: TenantAdminSession? = null, body: String? = null, pins: String? = null): String {
+        val http = createPttHttpClient(trust)
+        try {
+            return withTimeout(12_000) {
+                val response = http.request(origin + path) {
+                    this.method = method
+                    if (token != null) header(PttEndpoint.TOKEN_HEADER, token)
+                    if (session != null) header("X-PTT-Admin-Session", session.token)
+                    if (!pins.isNullOrEmpty()) header("X-PTT-Presence-Pins", pins)
+                    if (body != null) { contentType(ContentType.Application.Json); setBody(body) }
+                }
+                if (response.status.value !in 200..299) throw TenantApiException(response.status.value)
+                response.bodyAsText()
+            }
+        } finally { http.close() }
+    }
+    private inline fun <reified T> decode(raw: String): T = json.decodeFromString<T>(raw)
+    suspend fun activate(code: String, name: String, pin: String, existing: TenantCredential? = null): TenantCredential =
+        decode(call(HttpMethod.Post, "/activate", existing?.token, body = json.encodeToString(ActivateRequest.serializer(), ActivateRequest(code, name, pin))))
+    suspend fun memberships(token: String): List<TenantAccess> = decode(call(HttpMethod.Get, "/tenants", token))
+    suspend fun elevate(token: String, pin: String): TenantAdminSession =
+        decode(call(HttpMethod.Post, "/admin/session", token, body = json.encodeToString(PinRequest.serializer(), PinRequest(pin))))
+    suspend fun endElevation(token: String, session: TenantAdminSession) { call(HttpMethod.Delete, "/admin/session", token, session) }
+    suspend fun catalog(token: String, tenant: String): ChannelCatalog = decode(call(HttpMethod.Get, path(tenant) + "/channels", token))
+    suspend fun presence(token: String, tenant: String, pins: Map<Int,String> = emptyMap()): PresenceCatalog {
+        require(pins.all { (id, pin) -> id in 1..20 && pin.length == 4 && pin.all { it in '0'..'9' } })
+        return decode(call(HttpMethod.Get, path(tenant) + "/presence", token, pins = pins.entries.joinToString(",") { "${it.key}:${it.value}" }))
+    }
+    suspend fun updateChannels(token: String, session: TenantAdminSession, tenant: String, update: ChannelUpdate): ChannelCatalog =
+        decode(call(HttpMethod.Put, path(tenant) + "/channels", token, session, json.encodeToString(ChannelUpdate.serializer(), update)))
+    suspend fun invite(token: String, session: TenantAdminSession, tenant: String, role: TenantRole = TenantRole.MEMBER, mayInvite: Boolean = false): TenantInvite =
+        decode(call(HttpMethod.Post, path(tenant) + "/invites", token, session, json.encodeToString(InviteRequest.serializer(), InviteRequest(role, mayInvite))))
+    suspend fun invites(token: String, session: TenantAdminSession, tenant: String): List<TenantInviteInfo> =
+        decode(call(HttpMethod.Get, path(tenant) + "/invites", token, session))
+    suspend fun revokeInvite(token: String, session: TenantAdminSession, tenant: String, id: String) {
+        call(HttpMethod.Delete, path(tenant) + "/invites/" + item(id), token, session)
+    }
+    suspend fun devices(token: String, session: TenantAdminSession, tenant: String): List<TenantDevice> =
+        decode(call(HttpMethod.Get, path(tenant) + "/devices", token, session))
+    suspend fun revokeDevice(token: String, session: TenantAdminSession, tenant: String, id: String) {
+        call(HttpMethod.Delete, path(tenant) + "/devices/" + item(id), token, session)
+    }
+    suspend fun audit(token: String, session: TenantAdminSession, tenant: String): List<TenantAudit> =
+        decode(call(HttpMethod.Get, path(tenant) + "/audit", token, session))
+    suspend fun rename(token: String, session: TenantAdminSession, tenant: String, name: String): TenantInfo =
+        decode(call(HttpMethod.Put, path(tenant) + "/name", token, session, json.encodeToString(NameRequest.serializer(), NameRequest(name))))
+    suspend fun allTenants(token: String, session: TenantAdminSession): List<TenantInfo> =
+        decode(call(HttpMethod.Get, "/super/tenants", token, session))
+    suspend fun createTenant(token: String, session: TenantAdminSession, name: String): TenantInfo =
+        decode(call(HttpMethod.Post, "/super/tenants", token, session, json.encodeToString(NameRequest.serializer(), NameRequest(name))))
+    suspend fun configureTenant(token: String, session: TenantAdminSession, tenant: String, config: TenantConfiguration): TenantInfo =
+        decode(call(HttpMethod.Put, "/super" + path(tenant), token, session, json.encodeToString(TenantConfiguration.serializer(), config)))
+    suspend fun deleteTenant(token: String, session: TenantAdminSession, tenant: String) {
+        call(HttpMethod.Delete, "/super" + path(tenant), token, session)
+    }
+    suspend fun setRole(token: String, session: TenantAdminSession, tenant: String, device: String, role: TenantRole, mayInvite: Boolean) {
+        call(HttpMethod.Put, "/super" + path(tenant) + "/devices/" + item(device), token, session, json.encodeToString(InviteRequest.serializer(), InviteRequest(role, mayInvite)))
+    }
+    fun endpoint(channel: TenantChannel, token: String, name: String, channelPin: String = "", ignoreSameName: Boolean = false): PttEndpoint {
+        require(token.isNotBlank())
+        require(channelPin.isEmpty() || (channelPin.length == 4 && channelPin.all { it in '0'..'9' }))
+        val url = "wss://ptt.0lim.it/api/v3" + path(channel.tenantId) + "/channel/${channel.channel}?v=1&name=${name.encodeURLParameter()}"
+        return PttEndpoint(url, accessToken = token, channelPin = channelPin, ignoreSameName = ignoreSameName, displayName = name.trim())
+    }
+}

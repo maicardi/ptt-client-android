@@ -2,7 +2,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'feature/multitenant']
 
 permissions:
   contents: read
@@ -12,6 +12,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  multitenant-preview:
+    if: github.ref == 'refs/heads/feature/multitenant'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test preview without credentials or distributable packages
+        run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache testDebugUnitTest desktopTest lintDebug
+
   family:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -171,6 +171,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_VOX] = enabled
     }
 
+    // Only an encrypted blob (Android) or a Secret Service marker (desktop) may live here.
+    suspend fun readTenantCredentialBlob(): String? = dataStore.data.first()[stringPreferencesKey("tenant_credential_blob")]
+    suspend fun writeTenantCredentialBlob(value: String?) = edit { prefs ->
+        val key = stringPreferencesKey("tenant_credential_blob")
+        if (value == null) prefs.remove(key) else prefs[key] = value
+    }
+
     suspend fun readChannelCatalog(): String? = dataStore.data.first()[stringPreferencesKey("channel_catalog_cache")]
     suspend fun writeChannelCatalog(json: String) = edit { prefs -> prefs[stringPreferencesKey("channel_catalog_cache")] = json }
 
