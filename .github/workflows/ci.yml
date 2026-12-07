@@ -26,6 +26,81 @@ jobs:
       - name: Test preview without credentials or distributable packages
         run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache testDebugUnitTest desktopTest lintDebug
 
+  multitenant-packages:
+    if: github.ref == 'refs/heads/feature/multitenant'
+    needs: multitenant-preview
+    runs-on: ubuntu-latest
+    environment: PTT_FAMILY_TOKEN
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate archive passphrase (not passed to Gradle)
+        env:
+          ARCHIVE_PASSPHRASE: ${{ secrets.PTT_FAMILY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$ARCHIVE_PASSPHRASE" =~ ^[0-9a-fA-F]{32,128}$ ]]; then
+            echo "::error::The existing family archive passphrase must be configured in the environment."
+            exit 1
+          fi
+      - name: Build signed preview packages without embedded relay credentials
+        env:
+          PTT_FAMILY_TOKEN: ''
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PTT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PTT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PTT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/multitenant-signing.jks"' EXIT
+          mkdir -p "$RUNNER_TEMP/multitenant-private" dist
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$PTT_KEYSTORE_PASSWORD" || -z "$PTT_KEY_ALIAS" || -z "$PTT_KEY_PASSWORD" ]]; then
+            echo "::error::All four permanent Android signing secrets must be configured for this branch."
+            exit 1
+          fi
+          export PTT_KEYSTORE_PATH="$RUNNER_TEMP/multitenant-signing.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
+          export PTT_ANDROID_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleRelease :desktopApp:packageDeb
+          # Refuse to publish if the generated relay defaults contain a token.
+          grep -Fxq '    const val FAMILY_TOKEN: String = ""' shared/build/generated/pttDefaults/kotlin/com/github/devapro/pttdroid/shared/generated/RelayDefaults.kt
+          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/multitenant-private/Walkie-Talkie-multitenant-preview.apk"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          actual="$("$apksigner" verify --print-certs "$RUNNER_TEMP/multitenant-private/Walkie-Talkie-multitenant-preview.apk")"
+          expected="$(keytool -exportcert -keystore "$PTT_KEYSTORE_PATH" -alias "$PTT_KEY_ALIAS" -storepass:env PTT_KEYSTORE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          fingerprint="$(printf '%s\n' "$actual" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test -n "$fingerprint" && [[ "${fingerprint,,}" == "$expected" ]]
+          echo "Verified release signing certificate SHA-256: $fingerprint"
+          echo "Android versionCode: $PTT_ANDROID_VERSION_CODE"
+          cp desktopApp/build/compose/binaries/main/deb/*.deb "$RUNNER_TEMP/multitenant-private/"
+      - name: Encrypt preview archive separately from compilation
+        env:
+          ARCHIVE_PASSPHRASE: ${{ secrets.PTT_FAMILY_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -rf "$RUNNER_TEMP/multitenant-private"' EXIT
+          (cd "$RUNNER_TEMP/multitenant-private" && tar -czf packages.tar.gz ./*.apk ./*.deb)
+          printf '%s\n' "$ARCHIVE_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --s2k-mode 3 --output dist/walkie-talkie-multitenant-preview.tar.gz.gpg "$RUNNER_TEMP/multitenant-private/packages.tar.gz"
+      - name: Upload encrypted preview packages only
+        uses: actions/upload-artifact@v4
+        with:
+          name: walkie-talkie-multitenant-preview-encrypted
+          path: dist/walkie-talkie-multitenant-preview.tar.gz.gpg
+          if-no-files-found: error
+          retention-days: 7
+      - name: Clean up private build files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/multitenant-private" "$RUNNER_TEMP/multitenant-signing.jks"
+
   family:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
