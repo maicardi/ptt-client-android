@@ -113,6 +113,7 @@ kotlin {
         }
         jvmCommonMain.dependencies {
             implementation("io.github.jaredmdobson:concentus:1.0.2")
+            implementation("com.google.zxing:core:3.5.3")
             implementation(libs.network.ktor.okhttp)
             implementation(libs.network.ktor.server.cio)
             implementation(libs.network.ktor.server.websockets)

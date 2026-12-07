@@ -38,9 +38,9 @@ internal fun validTenantId(id: String) = id == "family" ||
 class TenantApiException(val status: Int) : Exception("Tenant API returned HTTP $status")
 
 internal expect object TenantCredentialVault {
-    suspend fun read(repository: SettingsRepository): String?
-    suspend fun store(repository: SettingsRepository, value: String): Boolean
-    suspend fun remove(repository: SettingsRepository)
+    suspend fun read(repository: SettingsRepository, purpose: String = "device"): String?
+    suspend fun store(repository: SettingsRepository, value: String, purpose: String = "device"): Boolean
+    suspend fun remove(repository: SettingsRepository, purpose: String = "device")
 }
 
 /** The dedicated device credential is not the old shared relay token.

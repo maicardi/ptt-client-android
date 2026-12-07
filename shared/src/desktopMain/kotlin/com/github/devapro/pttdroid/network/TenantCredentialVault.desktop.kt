@@ -10,10 +10,10 @@ import java.util.concurrent.TimeUnit
 /** Linux Secret Service only: never fall back to a cleartext credential in DataStore. */
 internal actual object TenantCredentialVault {
     private val lock = Mutex()
-    private fun command(action: String, value: String? = null): Pair<Boolean,String> {
+    private fun command(action: String, purpose: String, value: String? = null): Pair<Boolean,String> {
         val args = mutableListOf("secret-tool", action)
         if (action == "store") args += "--label=Walkie Talkie tenant credential"
-        args += listOf("application", "walkie-talkie", "relay", "ptt.0lim.it", "purpose", "tenant-device-v1")
+        args += listOf("application", "walkie-talkie", "relay", "ptt.0lim.it", "purpose", if (purpose == "device") "tenant-device-v1" else "tenant-$purpose")
         return runCatching {
             val p = ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD).start()
             try {
@@ -23,13 +23,13 @@ internal actual object TenantCredentialVault {
             } finally { if (p.isAlive) p.destroyForcibly() }
         }.getOrDefault(false to "")
     }
-    actual suspend fun read(repository: SettingsRepository): String? = withContext(Dispatchers.IO) {
-        lock.withLock { command("lookup").let { (ok, value) -> value.takeIf { ok && it.isNotBlank() } } }
+    actual suspend fun read(repository: SettingsRepository, purpose: String): String? = withContext(Dispatchers.IO) {
+        lock.withLock { command("lookup", purpose).let { (ok, value) -> value.takeIf { ok && it.isNotBlank() } } }
     }
-    actual suspend fun store(repository: SettingsRepository, value: String): Boolean = withContext(Dispatchers.IO) {
-        lock.withLock { command("store", value).first }
+    actual suspend fun store(repository: SettingsRepository, value: String, purpose: String): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock { command("store", purpose, value).first }
     }
-    actual suspend fun remove(repository: SettingsRepository) = withContext(Dispatchers.IO) {
-        lock.withLock { check(command("clear").first) { "Unable to clear Secret Service credential" }; Unit }
+    actual suspend fun remove(repository: SettingsRepository, purpose: String) = withContext(Dispatchers.IO) {
+        lock.withLock { check(command("clear", purpose).first) { "Unable to clear Secret Service credential" }; Unit }
     }
 }

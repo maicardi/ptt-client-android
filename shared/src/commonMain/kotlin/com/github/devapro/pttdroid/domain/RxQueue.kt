@@ -2,8 +2,8 @@ package com.github.devapro.pttdroid.domain
 
 import com.github.devapro.pttdroid.audio.AudioConfig
 
-data class RxSpeaker(val channel: Int, val channelName: String, val sender: String?)
-internal data class RxSource(val channel: Int, val primary: Boolean)
+data class RxSpeaker(val channel: Int, val channelName: String, val sender: String?, val tenantId: String? = null, val tenantName: String? = null)
+internal data class RxSource(val channel: Int, val primary: Boolean, val tenantId: String? = null)
 internal data class RxFrame(val speaker: RxSpeaker, val pcm: ByteArray)
 internal data class RxArchive(val speaker: RxSpeaker, val startedAt: Long, val frames: List<ByteArray>)
 

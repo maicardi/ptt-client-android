@@ -26,30 +26,30 @@ internal actual object TenantCredentialVault {
             generateKey()
         }
     }
-    actual suspend fun read(repository: SettingsRepository): String? = withContext(Dispatchers.IO) {
+    actual suspend fun read(repository: SettingsRepository, purpose: String): String? = withContext(Dispatchers.IO) {
         lock.withLock {
-            val blob = repository.readTenantCredentialBlob() ?: return@withLock null
+            val blob = repository.readTenantCredentialBlob(purpose) ?: return@withLock null
             runCatching {
                 val bytes = Base64.decode(blob, Base64.NO_WRAP)
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0,12)))
-                cipher.updateAAD(ALIAS.encodeToByteArray())
+                cipher.updateAAD((if (purpose == "device") ALIAS else "$ALIAS:$purpose").encodeToByteArray())
                 cipher.doFinal(bytes.copyOfRange(12, bytes.size)).decodeToString()
             }.getOrNull()
         }
     }
-    actual suspend fun store(repository: SettingsRepository, value: String): Boolean = withContext(Dispatchers.IO) {
+    actual suspend fun store(repository: SettingsRepository, value: String, purpose: String): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
             val blob = runCatching {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, key())
-                cipher.updateAAD(ALIAS.encodeToByteArray())
+                cipher.updateAAD((if (purpose == "device") ALIAS else "$ALIAS:$purpose").encodeToByteArray())
                 require(cipher.iv.size == 12)
                 Base64.encodeToString(cipher.iv + cipher.doFinal(value.encodeToByteArray()), Base64.NO_WRAP)
             }.getOrNull() ?: return@withLock false
-            repository.writeTenantCredentialBlob(blob)
+            repository.writeTenantCredentialBlob(blob, purpose)
             true
         }
     }
-    actual suspend fun remove(repository: SettingsRepository) { lock.withLock { repository.writeTenantCredentialBlob(null) } }
+    actual suspend fun remove(repository: SettingsRepository, purpose: String) { lock.withLock { repository.writeTenantCredentialBlob(null, purpose) } }
 }

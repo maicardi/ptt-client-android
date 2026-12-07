@@ -172,10 +172,52 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     // Only an encrypted blob (Android) or a Secret Service marker (desktop) may live here.
-    suspend fun readTenantCredentialBlob(): String? = dataStore.data.first()[stringPreferencesKey("tenant_credential_blob")]
-    suspend fun writeTenantCredentialBlob(value: String?) = edit { prefs ->
-        val key = stringPreferencesKey("tenant_credential_blob")
+    suspend fun readTenantCredentialBlob(purpose: String = "device"): String? = dataStore.data.first()[tenantSecretKey(purpose)]
+    private fun tenantSecretKey(purpose: String): Preferences.Key<String> {
+        require(purpose == "device" || purpose.matches(Regex("pin_(family|[0-9a-f-]{36})_([1-9]|1[0-9]|20)")))
+        return stringPreferencesKey(if (purpose == "device") "tenant_credential_blob" else "tenant_secret_$purpose")
+    }
+    suspend fun writeTenantCredentialBlob(value: String?, purpose: String = "device") = edit { prefs ->
+        val key = tenantSecretKey(purpose)
         if (value == null) prefs.remove(key) else prefs[key] = value
+    }
+
+    // Non-secret tenant selection. Do not overwrite or delete the legacy configuration during staging.
+    val tenantProfile: Flow<com.github.devapro.pttdroid.network.TenantProfile> = dataStore.data.map { prefs ->
+        com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+    }
+    suspend fun selectTenantChannel(channel: com.github.devapro.pttdroid.network.TenantChannel): Boolean {
+        var accepted = false
+        edit { prefs -> if (prefs[KEY_CHILD_MODE] != true) {
+            val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+            prefs[KEY_TENANT_PROFILE] = profile.select(channel).encode()
+            accepted = true
+        } }
+        return accepted
+    }
+    suspend fun setTenantRx(channels: Set<com.github.devapro.pttdroid.network.TenantChannel>): Boolean {
+        var accepted = false
+        edit { prefs -> if (prefs[KEY_CHILD_MODE] != true) {
+            val profile = com.github.devapro.pttdroid.network.TenantProfile.decode(prefs[KEY_TENANT_PROFILE])
+            prefs[KEY_TENANT_PROFILE] = profile.copy(rx = channels).encode()
+            accepted = true
+        } }
+        return accepted
+    }
+    suspend fun stageLegacyTenantSelection(): Boolean {
+        var accepted = false
+        edit { prefs ->
+            if (prefs[KEY_TENANT_PROFILE] == null) {
+                val current = prefs[KEY_CHANNEL] ?: AppSettings.DEFAULT_CHANNEL
+                val rx = prefs[KEY_RX_CHANNELS].orEmpty().split(",").mapNotNull { it.toIntOrNull() }.toSet()
+                val plan = com.github.devapro.pttdroid.network.LegacyTenantMigration.plan(current, rx)
+                if (plan.unmapped.isEmpty()) {
+                    prefs[KEY_TENANT_PROFILE] = plan.profile.encode()
+                    accepted = true
+                }
+            }
+        }
+        return accepted
     }
 
     suspend fun readChannelCatalog(): String? = dataStore.data.first()[stringPreferencesKey("channel_catalog_cache")]
@@ -247,6 +289,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     private companion object {
+        val KEY_TENANT_PROFILE = stringPreferencesKey("tenant_profile_v1")
         val KEY_ANTI_FEEDBACK = booleanPreferencesKey("anti_feedback")
         val KEY_AEC = booleanPreferencesKey("echo_cancellation")
         val KEY_SPEECH_GATE = booleanPreferencesKey("speech_gate")

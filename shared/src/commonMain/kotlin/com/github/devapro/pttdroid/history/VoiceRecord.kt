@@ -19,4 +19,7 @@ data class VoiceRecord(
     val sizeBytes: Long,
     /** The talker's display name as the relay reported it, or null if it never did. */
     val senderName: String? = null,
+    /** Optional for backwards-compatible decoding of recordings created before tenants. */
+    val tenantId: String? = null,
+    val channel: Int? = null,
 )
