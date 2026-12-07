@@ -30,6 +30,9 @@ internal actual object TenantCredentialVault {
         lock.withLock { command("store", purpose, value).first }
     }
     actual suspend fun remove(repository: SettingsRepository, purpose: String) = withContext(Dispatchers.IO) {
-        lock.withLock { check(command("clear", purpose).first) { "Unable to clear Secret Service credential" }; Unit }
+        lock.withLock {
+            if (command("lookup", purpose).first) check(command("clear", purpose).first) { "Unable to clear Secret Service credential" }
+            Unit
+        }
     }
 }

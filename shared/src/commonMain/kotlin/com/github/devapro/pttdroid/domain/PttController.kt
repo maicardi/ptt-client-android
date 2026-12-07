@@ -198,12 +198,13 @@ class PttController(
 
     private fun stopInternal(preserveRx: Boolean) {
         val oldChannel = _state.value.channel
+        val oldTenant = _state.value.tenantId
         sessionJob?.cancel()
         sessionJob = null
         // A stopped session must not consume late Welcome/Floor events or arm a watchdog.
         eventJob?.cancel()
         eventJob = null
-        if (preserveRx) scope.launch(start = CoroutineStart.UNDISPATCHED) { multiRx?.finishPrimary(oldChannel) }
+        if (preserveRx) scope.launch(start = CoroutineStart.UNDISPATCHED) { multiRx?.finishPrimary(oldChannel, oldTenant) }
         else multiRx?.stop()
         _channelIssue.value = null
         channelCatalogJob?.cancel()
@@ -250,6 +251,13 @@ class PttController(
                 restart()
             }
         }
+    }
+
+    /** Tenant changes close the primary session but keep the independent RX queue alive. */
+    fun switchTenant() {
+        stopInternal(multiRx?.state?.value?.enabled == true)
+        reconnectPolicy.reset()
+        start()
     }
 
     fun restart() {
@@ -415,7 +423,7 @@ class PttController(
                 is ConnectionEvent.Disconnected -> {
                     stopKeepalive()
                     stopTransmit()
-                    multiRx?.finishPrimary(_state.value.channel)
+                    multiRx?.finishPrimary(_state.value.channel, _state.value.tenantId)
                     if (multiRx?.state?.value?.enabled != true) player.release()
                     historyCapture.onSessionClosed()
                     stopHistoryPlayback()
@@ -439,7 +447,7 @@ class PttController(
                     // Live audio owns the speaker: a history replay standing in the way is
                     // silenced rather than ducked, and the rest of the transmission is heard.
                     stopHistoryPlayback()
-                    if (multiRx?.primaryAudio(_state.value.channel, event.pcm) != true) {
+                    if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
                         historyCapture.onAudioFrame(event.pcm)
                         player.play(event.pcm)
                     }
@@ -589,8 +597,8 @@ class PttController(
         val cfg = audioSettings.value
         val muted = !heldByUs && floor.holderId != null && cfg.ignoreSameName && floor.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
         val audioFloor = if (muted) floor.copy(holderId = null, holderName = null) else floor
-        val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor) == true
-        if (!queuedRx) historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId, _state.value.channel)
+        val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor, _state.value.tenantId) == true
+        if (!queuedRx) historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId, _state.value.channel.takeIf { _state.value.tenantId != null })
         else historyCapture.onSessionClosed()
 
         if (heldByUs && _state.value.isRequestingFloor) {
