@@ -70,6 +70,10 @@ data class AppSettings(
     val multiRxEnabled: Boolean = false,
     val pttToggle: Boolean = false,
     val ignoreSameName: Boolean = false,
+    /** 0 = system, -1 = never, otherwise minutes. */
+    val screenTimeoutMinutes: Int = 0,
+    val screenDimEnabled: Boolean = true,
+    val screenDimPercent: Int = 15,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 

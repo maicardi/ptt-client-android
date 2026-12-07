@@ -234,4 +234,16 @@
     <string name="desktop_cancel">Annulla</string>
     <string name="desktop_apply">Applica</string>
     <string name="desktop_local_ptt">PTT con finestra radio in primo piano: barra spaziatrice</string>
+    <string name="screen_title">Schermo</string>
+    <string name="screen_timeout">Timeout dello schermo</string>
+    <string name="screen_system">Predefinito di sistema</string>
+    <string name="screen_1">1 minuto</string>
+    <string name="screen_3">3 minuti</string>
+    <string name="screen_5">5 minuti</string>
+    <string name="screen_10">10 minuti</string>
+    <string name="screen_never">Disabilitato — schermo sempre acceso</string>
+    <string name="screen_dim">Attenua lo schermo</string>
+    <string name="screen_dim_summary">Riduce la luminosità dopo un minuto di inattività.</string>
+    <string name="screen_dim_percent">Luminosità attenuata: %1$d%%</string>
+    <string name="screen_timeout_note">Android gestisce lo spegnimento fisico dopo il rilascio del blocco dello schermo. La modalità bambino usa cinque minuti e luminosità al 15%.</string>
 </resources>

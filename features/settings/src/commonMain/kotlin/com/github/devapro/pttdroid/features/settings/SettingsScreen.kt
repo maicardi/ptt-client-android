@@ -329,6 +329,7 @@ private fun SettingsScreenContent(
 
             if (!desktop || section == 0) {
 
+            if (canUseHardwareButtons) ScreenSection(form, onAction)
             AppearanceSection(
                 themeMode = form.themeMode,
                 onAction = onAction,
@@ -886,5 +887,25 @@ private fun SettingsScreenPreview() {
             ),
             onAction = {},
         )
+    }
+}
+
+@Composable
+private fun ScreenSection(form: SettingsFormState, onAction: (SettingsAction) -> Unit) {
+    SectionCard(stringResource(Res.string.screen_title)) {
+        Text(stringResource(Res.string.screen_timeout))
+        val choices = listOf(0 to Res.string.screen_system, 1 to Res.string.screen_1, 3 to Res.string.screen_3, 5 to Res.string.screen_5, 10 to Res.string.screen_10, -1 to Res.string.screen_never)
+        choices.forEach { (minutes, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.material3.RadioButton(selected = form.screenTimeoutMinutes == minutes, onClick = { onAction(SettingsAction.EditSettings(SettingsEdit.ScreenTimeout(minutes))) })
+                Text(stringResource(label))
+            }
+        }
+        ToggleRow(stringResource(Res.string.screen_dim), stringResource(Res.string.screen_dim_summary), form.screenDimEnabled, { onAction(SettingsAction.EditSettings(SettingsEdit.ScreenDim(it))) })
+        if (form.screenDimEnabled) {
+            Text(stringResource(Res.string.screen_dim_percent, form.screenDimPercent))
+            Slider(value = form.screenDimPercent.toFloat(), onValueChange = { onAction(SettingsAction.EditSettings(SettingsEdit.ScreenDimPercent(it.roundToInt()))) }, valueRange = 5f..50f, steps = 8)
+        }
+        Text(stringResource(Res.string.screen_timeout_note), style = MaterialTheme.typography.bodySmall)
     }
 }

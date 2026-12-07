@@ -82,6 +82,9 @@ class MainActivity : ComponentActivity() {
     private val settingsRepository: SettingsRepository by inject()
     private val overlayController: OverlayController by inject()
     private val snackbarHostState = SnackbarHostState()
+    private val pttController: com.github.devapro.pttdroid.domain.PttController by inject()
+    private val multiRxCoordinator: com.github.devapro.pttdroid.domain.MultiRxCoordinator by inject()
+    private val screenIdle by lazy { ScreenIdleController(window) }
 
     /**
      * One-shot effects raised by the screens, parked until this Activity is STARTED.
@@ -176,6 +179,17 @@ class MainActivity : ComponentActivity() {
         // under the status bar.
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        screenIdle.configure(initialSettings)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { settingsRepository.settings.collect { screenIdle.configure(it) } }
+                launch {
+                    kotlinx.coroutines.flow.combine(pttController.state, multiRxCoordinator.state) { ptt, rx ->
+                        ptt.isTransmitting || ptt.isRequestingFloor || ptt.isReceiving || rx.busy || ptt.historyPlayingId != null
+                    }.collect { screenIdle.audioBusy(it) }
+                }
+            }
+        }
 
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = initialSettings)
@@ -304,6 +318,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        screenIdle.resume()
         // Re-check the special permission whenever we come back to the app — including back from
         // the system "draw over other apps" screen the Settings warning row sends the user to.
         // It used to ride on every screen change; that poll died with the single screen state.
@@ -332,6 +347,16 @@ class MainActivity : ComponentActivity() {
      * `collectEvents()` had, just moved from the collection to the delivery. The
      * ActivityResultRegistry still defers permission *results* to STARTED on its own.
      */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        screenIdle.activity()
+    }
+
+    override fun onPause() {
+        screenIdle.pause()
+        super.onPause()
+    }
+
     override fun onStop() {
         overlayController.setAppVisible(false)
         ActivityForegroundTracker.onActivityStopped()

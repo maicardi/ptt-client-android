@@ -48,6 +48,9 @@ data class SettingsFormState(
     val antiFeedback: Boolean = stored.antiFeedback,
     val pttToggle: Boolean = stored.pttToggle,
     val ignoreSameName: Boolean = stored.ignoreSameName,
+    val screenTimeoutMinutes: Int = stored.screenTimeoutMinutes,
+    val screenDimEnabled: Boolean = stored.screenDimEnabled,
+    val screenDimPercent: Int = stored.screenDimPercent,
     val echoCancellation: Boolean = stored.echoCancellation,
     val speechGate: Boolean = stored.speechGate,
     val feedbackHoldMs: Int = stored.feedbackHoldMs,
@@ -101,6 +104,9 @@ data class SettingsFormState(
         antiFeedback = antiFeedback,
         pttToggle = pttToggle,
         ignoreSameName = ignoreSameName,
+        screenTimeoutMinutes = screenTimeoutMinutes,
+        screenDimEnabled = screenDimEnabled,
+        screenDimPercent = screenDimPercent,
         echoCancellation = echoCancellation,
         speechGate = speechGate,
         feedbackHoldMs = feedbackHoldMs,
@@ -108,6 +114,9 @@ data class SettingsFormState(
 
     /** Applies one field change. The single point [EditSettingsReducer] delegates to. */
     fun apply(edit: SettingsEdit): SettingsFormState = when (edit) {
+        is SettingsEdit.ScreenTimeout -> copy(screenTimeoutMinutes = edit.minutes.takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0)
+        is SettingsEdit.ScreenDim -> copy(screenDimEnabled = edit.enabled)
+        is SettingsEdit.ScreenDimPercent -> copy(screenDimPercent = edit.percent.coerceIn(5, 50))
         is SettingsEdit.IgnoreSameName -> copy(ignoreSameName = edit.enabled)
         is SettingsEdit.PttToggle -> copy(pttToggle = edit.enabled)
         is SettingsEdit.AntiFeedback -> copy(antiFeedback = edit.enabled)

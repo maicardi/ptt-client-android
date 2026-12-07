@@ -66,6 +66,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             multiRxEnabled = prefs[KEY_MULTI_RX_ENABLED] ?: false,
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
             ignoreSameName = prefs[KEY_IGNORE_SAME_NAME] ?: false,
+            screenTimeoutMinutes = (prefs[KEY_SCREEN_TIMEOUT] ?: 0).takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0,
+            screenDimEnabled = prefs[KEY_SCREEN_DIM] ?: true,
+            screenDimPercent = (prefs[KEY_SCREEN_DIM_PERCENT] ?: 15).coerceIn(5, 50),
             rxChannels = prefs[KEY_RX_CHANNELS].orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in AppSettings.CHANNEL_RANGE }.toSet(),
             floatingButtonX = prefs[KEY_FLOATING_X] ?: 0,
             floatingButtonY = prefs[KEY_FLOATING_Y] ?: 300,
@@ -111,7 +114,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_VOX_BACKGROUND] = settings.voxBackground
         prefs[KEY_ANTI_FEEDBACK] = settings.antiFeedback
         if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_PTT_TOGGLE] = settings.pttToggle
-        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_IGNORE_SAME_NAME] = settings.ignoreSameName
+        if (prefs[KEY_CHILD_MODE] != true) {
+            prefs[KEY_IGNORE_SAME_NAME] = settings.ignoreSameName
+            prefs[KEY_SCREEN_TIMEOUT] = settings.screenTimeoutMinutes.takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0
+            prefs[KEY_SCREEN_DIM] = settings.screenDimEnabled
+            prefs[KEY_SCREEN_DIM_PERCENT] = settings.screenDimPercent.coerceIn(5, 50)
+        }
         prefs[KEY_AEC] = settings.echoCancellation
         prefs[KEY_SPEECH_GATE] = settings.speechGate
         prefs[KEY_FEEDBACK_HOLD] = settings.feedbackHoldMs.coerceIn(500, 5000)
@@ -239,6 +247,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_MULTI_RX_ENABLED = booleanPreferencesKey("multi_rx_enabled")
         val KEY_PTT_TOGGLE = booleanPreferencesKey("ptt_toggle")
         val KEY_IGNORE_SAME_NAME = booleanPreferencesKey("ignore_same_name")
+        val KEY_SCREEN_TIMEOUT = intPreferencesKey("screen_timeout_minutes")
+        val KEY_SCREEN_DIM = booleanPreferencesKey("screen_dim_enabled")
+        val KEY_SCREEN_DIM_PERCENT = intPreferencesKey("screen_dim_percent")
         val KEY_RX_CHANNELS = stringPreferencesKey("rx_channels")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")

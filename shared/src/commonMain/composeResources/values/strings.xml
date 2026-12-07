@@ -254,4 +254,16 @@
     <string name="desktop_cancel">Cancel</string>
     <string name="desktop_apply">Apply</string>
     <string name="desktop_local_ptt">PTT in focused radio window: Space</string>
+    <string name="screen_title">Screen</string>
+    <string name="screen_timeout">Screen timeout</string>
+    <string name="screen_system">System default</string>
+    <string name="screen_1">1 minute</string>
+    <string name="screen_3">3 minutes</string>
+    <string name="screen_5">5 minutes</string>
+    <string name="screen_10">10 minutes</string>
+    <string name="screen_never">Disabled — keep screen on</string>
+    <string name="screen_dim">Dim screen</string>
+    <string name="screen_dim_summary">Lower brightness after one minute of inactivity.</string>
+    <string name="screen_dim_percent">Dim brightness: %1$d%%</string>
+    <string name="screen_timeout_note">Android controls physical screen-off after the app releases its keep-awake flag. Child mode uses five minutes and 15% brightness.</string>
 </resources>
