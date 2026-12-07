@@ -112,6 +112,7 @@ kotlin {
             implementation(libs.kermit)
         }
         jvmCommonMain.dependencies {
+            implementation("io.github.jaredmdobson:concentus:1.0.2")
             implementation(libs.network.ktor.okhttp)
             implementation(libs.network.ktor.server.cio)
             implementation(libs.network.ktor.server.websockets)

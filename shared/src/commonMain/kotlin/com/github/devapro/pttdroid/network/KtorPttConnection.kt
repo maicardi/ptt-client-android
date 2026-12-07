@@ -1,6 +1,10 @@
 package com.github.devapro.pttdroid.network
 
 import com.github.devapro.pttdroid.PttLog
+import com.github.devapro.pttdroid.audio.OpusWireCodec
+import com.github.devapro.pttdroid.audio.OpusDownlink
+import com.github.devapro.pttdroid.audio.createOpusWireCodec
+import com.github.devapro.pttdroid.network.protocol.Floor
 import com.github.devapro.pttdroid.network.protocol.ClientMessage
 import com.github.devapro.pttdroid.network.protocol.ProtocolError
 import com.github.devapro.pttdroid.network.protocol.Welcome
@@ -46,6 +50,9 @@ class KtorPttConnection : PttConnection {
 
     private val sessionLock = Mutex()
     private var session: DefaultClientWebSocketSession? = null
+    private var wireCodec: OpusWireCodec? = null
+    private var version2 = false
+    private var txFloor: Floor? = null
 
     /**
      * The client is rebuilt only when the trust settings change, not per connection.
@@ -70,28 +77,64 @@ class KtorPttConnection : PttConnection {
         }
 
         var denied: String? = null
+        val codec = createOpusWireCodec()
+        val downlink = codec?.let { OpusDownlink(it) }
+        var negotiatedV2 = false
         try {
             http.webSocket(
                 urlString = endpoint.url,
                 request = {
+                    if (codec != null) header("X-PTT-Protocol", "2")
                     if (endpoint.accessToken.isNotEmpty()) {
                         header(PttEndpoint.TOKEN_HEADER, endpoint.accessToken)
                     }
                     if (endpoint.isSecure && endpoint.channelPin.isNotEmpty()) header("X-PTT-Channel-Pin", endpoint.channelPin)
                 },
             ) {
-                sessionLock.withLock { session = this }
+                sessionLock.withLock {
+                    session = this
+                    wireCodec = codec
+                    version2 = false
+                    txFloor = null
+                }
                 var welcomed = false
                 try {
                     for (frame in incoming) {
                         when (frame) {
-                            is Frame.Binary -> if (welcomed) _events.emit(ConnectionEvent.Audio(frame.readBytes())) else Unit
+                            is Frame.Binary -> if (welcomed) {
+                                val bytes = frame.readBytes()
+                                val pcm = if (!negotiatedV2) bytes else try {
+                                    downlink?.decode(bytes)
+                                } catch (e: Exception) {
+                                    PttLog.d { "Invalid v2 audio packet" }
+                                    null
+                                }
+                                if (pcm != null) _events.emit(ConnectionEvent.Audio(pcm))
+                            } else Unit
                             is Frame.Text -> {
                                 val message = parseControl(frame.readText()) ?: continue
                                 if (message is ProtocolError && (message.code.startsWith("channel_pin_") || message.code == "channel_disabled")) {
                                     denied = message.code
                                 }
-                                if (message is Welcome && !welcomed) { welcomed = true; _events.emit(ConnectionEvent.Connected) }
+                                if (message is Welcome && !welcomed) {
+                                    negotiatedV2 = message.protocolVersion == 2 && codec != null
+                                    sessionLock.withLock {
+                                        if (session === this@webSocket) version2 = negotiatedV2
+                                    }
+                                    welcomed = true
+                                    _events.emit(ConnectionEvent.Connected)
+                                }
+                                if (message is Floor && negotiatedV2) {
+                                    sessionLock.withLock {
+                                        if (session === this@webSocket) {
+                                            val previous = txFloor
+                                            txFloor = message.takeIf { it.isSelf }
+                                            if (message.isSelf && (previous?.streamId != message.streamId || previous.encoding != message.encoding)) {
+                                                codec?.resetEncoder()
+                                            }
+                                        }
+                                    }
+                                }
                                 _events.emit(ConnectionEvent.Control(message))
                             }
                             else -> Unit
@@ -129,7 +172,14 @@ class KtorPttConnection : PttConnection {
      */
     private suspend fun clearSession(expected: DefaultClientWebSocketSession) = withContext(NonCancellable) {
         // A previous connection's finally may run after a new socket has been installed.
-        sessionLock.withLock { if (session === expected) session = null }
+        sessionLock.withLock {
+            if (session === expected) {
+                session = null
+                wireCodec = null
+                txFloor = null
+                version2 = false
+            }
+        }
     }
 
     /**
@@ -171,7 +221,9 @@ class KtorPttConnection : PttConnection {
     }
 
     override suspend fun disconnect() {
-        val active = sessionLock.withLock { session.also { session = null } }
+        val active = sessionLock.withLock {
+            session.also { session = null; wireCodec = null; txFloor = null; version2 = false }
+        }
         runCatching { active?.close() }
             .onFailure { PttLog.d { "Close failed: $it" } }
     }
@@ -186,8 +238,23 @@ class KtorPttConnection : PttConnection {
     }
 
     override suspend fun sendAudio(pcm: ByteArray): Boolean {
-        val active = sessionLock.withLock { session } ?: return false
-        return runCatching { active.send(Frame.Binary(true, pcm)); true }
+        val (active, payload) = try {
+            sessionLock.withLock {
+                val socket = session ?: return false
+                val bytes = if (!version2) pcm else when (txFloor?.encoding) {
+                    "opus" -> wireCodec?.encode(pcm) ?: return false
+                    "pcm16le" -> pcm
+                    else -> return false
+                }
+                socket to bytes
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            PttLog.w(e) { "Opus encoding failed" }
+            return false
+        }
+        return runCatching { active.send(Frame.Binary(true, payload)); true }
             .getOrElse {
                 if (it !is ClosedReceiveChannelException) {
                     PttLog.d { "Audio send failed: $it" }

@@ -11,7 +11,9 @@ import kotlinx.serialization.json.Json
  * The WebSocket frame type is the discriminator: binary frames carry PCM audio, text frames
  * carry exactly one of these JSON control messages.
  */
+// Legacy URL and embedded relay remain v1. External v2 is negotiated by header.
 const val PROTOCOL_VERSION: Int = 1
+const val OPUS_PROTOCOL_VERSION: Int = 2
 
 @Serializable
 data class AudioParams(
@@ -53,6 +55,7 @@ data class Welcome(
     val channel: Int,
     val peers: Int,
     val audio: AudioParams = AudioParams(),
+    val protocolVersion: Int = 1,
 ) : ServerMessage
 
 @Serializable
@@ -61,6 +64,8 @@ data class Floor(
     val holderId: String? = null,
     val holderName: String? = null,
     val isSelf: Boolean = false,
+    val encoding: String = "pcm16le",
+    val streamId: Int = 0,
 ) : ServerMessage
 
 @Serializable
