@@ -121,10 +121,14 @@ class PttControllerTest {
         // The universal test build has no embedded family credential.
         assertTrue(settings.requiresInvite)
         val (controller, connection, _) = harness(this, settings, enforceInviteActivation = true)
-        controller.start()
-        advanceTimeBy(15_000)
-        assertEquals(0, connection.connectCalls)
-        controller.stop()
+        try {
+            controller.start()
+            advanceTimeBy(15_000)
+            assertEquals(0, connection.connectCalls)
+        } finally {
+            // stop() keeps the history observer alive for later radio restarts.
+            controller.shutdown()
+        }
     }
 
     private fun inertHistory(
