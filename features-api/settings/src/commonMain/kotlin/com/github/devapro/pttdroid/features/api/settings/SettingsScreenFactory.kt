@@ -1,6 +1,7 @@
 package com.github.devapro.pttdroid.features.api.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * The contract for rendering the Settings screen. Implemented by `:features:settings`, bound in
@@ -13,6 +14,10 @@ import androidx.compose.runtime.Composable
  * `:features:settings` still takes this slice's [SettingsState] and `onAction: (SettingsAction) ->
  * Unit`, which is what `SettingsScreenTest` drives directly.
  */
+/** Desktop host can open/close a separate window without navigating away from the radio. */
+val LocalOpenSettingsWindow = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalCloseSettingsWindow = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 interface SettingsScreenFactory {
     @Composable
     fun CreateSettingsScreen()

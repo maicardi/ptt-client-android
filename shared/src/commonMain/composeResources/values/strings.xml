@@ -251,4 +251,7 @@
     <string name="ignore_same_name_summary">Do not play audio from other radios connected with the same display name. Applies to all monitored channels.</string>
     <string name="presence_empty">No occupied channels available</string>
     <string name="presence_hidden">Listener names unavailable (protected channel or older relay)</string>
+    <string name="desktop_cancel">Cancel</string>
+    <string name="desktop_apply">Apply</string>
+    <string name="desktop_local_ptt">PTT in focused radio window: Space</string>
 </resources>

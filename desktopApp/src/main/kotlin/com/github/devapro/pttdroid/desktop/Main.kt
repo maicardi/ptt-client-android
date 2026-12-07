@@ -9,6 +9,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.unit.dp
@@ -23,6 +26,13 @@ import com.github.devapro.pttdroid.data.settings.applyLanguagePreference
 import com.github.devapro.pttdroid.di.sharedDesktopModule
 import com.github.devapro.pttdroid.di.sharedModule
 import com.github.devapro.pttdroid.features.api.main.MainScreen
+import com.github.devapro.pttdroid.features.api.settings.SettingsScreen
+import com.github.devapro.pttdroid.features.api.settings.SettingsAction
+import com.github.devapro.pttdroid.features.api.settings.LocalOpenSettingsWindow
+import com.github.devapro.pttdroid.features.api.settings.LocalCloseSettingsWindow
+import com.github.devapro.pttdroid.features.settings.SettingsViewModel
+import com.github.devapro.pttdroid.shared.resources.settings
+import org.jetbrains.compose.resources.stringResource
 import com.github.devapro.pttdroid.features.history.registerHistoryScreenDi
 import com.github.devapro.pttdroid.features.main.LocalRadioKeyboardShortcuts
 import com.github.devapro.pttdroid.features.main.MainViewModel
@@ -68,6 +78,17 @@ fun main() {
     }
 
     application {
+        val repository = koinInject<SettingsRepository>()
+        val settings by repository.settings.collectAsState(initial = AppSettings())
+        val settingsViewModel = koinInject<SettingsViewModel>()
+        var showSettings by remember { mutableStateOf(false) }
+        var settingsFrame by remember { mutableStateOf<java.awt.Frame?>(null) }
+        var globalShortcut by remember { mutableStateOf<GlobalPttShortcut?>(null) }
+        fun closeSettings() { showSettings = false; settingsFrame = null }
+        LaunchedEffect(settings.childMode) {
+            if (settings.childMode && showSettings) { settingsViewModel.onAction(SettingsAction.Close); closeSettings() }
+        }
+        remember(settings.languageMode) { applyLanguagePreference(settings.languageMode) }
         Window(onCloseRequest = ::exitApplication, title = "Walkie Talkie",
             state = rememberWindowState(width = 480.dp, height = 820.dp),
             icon = painterResource(Res.drawable.family_app_icon)) {
@@ -79,10 +100,8 @@ fun main() {
             // `Navigator` sit under a recreated VM on a language change is still deliberate —
             // the view models front the session, and `key(language)` must not rebuild them.
             val mainViewModel = koinInject<MainViewModel>()
-            val settingsRepository = koinInject<SettingsRepository>()
-
-            val settings by settingsRepository.settings.collectAsState(initial = AppSettings())
             val globalPtt = remember(window) { GlobalPttShortcut(window) }
+            SideEffect { globalShortcut = globalPtt }
             val radioKeyboard = remember(window, globalPtt) { DesktopRadioKeyboardShortcuts(window, globalPtt) }
             DisposableEffect(globalPtt) { onDispose { globalPtt.close() } }
             DisposableEffect(window, settings.childMode) {
@@ -115,9 +134,36 @@ fun main() {
                     CompositionLocalProvider(
                         LocalPttUiEffects provides effects,
                         LocalRadioKeyboardShortcuts provides radioKeyboard,
-                        LocalDesktopShortcutSettings provides { globalPtt.Settings() },
+                        LocalOpenSettingsWindow provides {
+                            if (showSettings) { settingsFrame?.let { it.extendedState = it.extendedState and java.awt.Frame.ICONIFIED.inv(); it.toFront(); it.requestFocus() } }
+                            else if (!settings.childMode) showSettings = true
+                        },
                     ) {
                         Navigator(MainScreen)
+                    }
+                }
+            }
+        }
+        if (showSettings && !settings.childMode) {
+            val shortcut = globalShortcut
+            if (shortcut != null) {
+                Window(onCloseRequest = { settingsViewModel.onAction(SettingsAction.Close); closeSettings() },
+                    title = stringResource(Res.string.settings),
+                    state = rememberWindowState(width = 1000.dp, height = 750.dp),
+                    icon = painterResource(Res.drawable.family_app_icon)) {
+                    SideEffect { settingsFrame = window }
+                    DisposableEffect(window) {
+                        window.minimumSize = java.awt.Dimension(660, 480)
+                        onDispose { settingsFrame = null }
+                    }
+                    val snackbar = remember { SnackbarHostState() }
+                    val effects = rememberPttHostUiEffects(snackbar)
+                    PTTdroidTheme(darkTheme = settings.themeMode.isDark(isSystemInDarkTheme())) {
+                        CompositionLocalProvider(
+                            LocalPttUiEffects provides effects,
+                            LocalCloseSettingsWindow provides { closeSettings() },
+                            LocalDesktopShortcutSettings provides { shortcut.Settings() },
+                        ) { SettingsScreen.Content() }
                     }
                 }
             }

@@ -29,6 +29,7 @@ import com.github.devapro.pttdroid.data.settings.SettingsRepository
 import com.github.devapro.pttdroid.features.api.history.HistoryScreen
 import com.github.devapro.pttdroid.features.api.main.MainScreenFactory
 import com.github.devapro.pttdroid.features.api.settings.SettingsScreen
+import com.github.devapro.pttdroid.features.api.settings.LocalOpenSettingsWindow
 import com.github.devapro.pttdroid.history.HistoryBadge
 import com.github.devapro.pttdroid.ui.LocalPttUiEffects
 import com.github.devapro.pttdroid.ui.rememberPttUiEvents
@@ -59,6 +60,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val historyBadge = koinInject<HistoryBadge>()
         val effects = LocalPttUiEffects.current
         val navigator = LocalNavigator.currentOrThrow
+        val openSettingsWindow = LocalOpenSettingsWindow.current
 
         val state by viewModel.state.collectAsState()
         val loadedSettings by settingsRepository.settings.collectAsState(initial = null)
@@ -177,7 +179,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             snackbarHostState = effects.snackbarHostState,
             onAction = viewModel::onAction,
             historyUnread = historyUnread,
-            onOpenSettings = { if (!settings.childMode) navigator.push(SettingsScreen) },
+            onOpenSettings = { if (!settings.childMode) { if (openSettingsWindow != null) openSettingsWindow() else navigator.push(SettingsScreen) } },
             onOpenHistory = { if (!settings.childMode) navigator.push(HistoryScreen) },
             childMode = settings.childMode,
             childDisplayName = settings.displayName,

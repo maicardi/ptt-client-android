@@ -47,6 +47,7 @@ internal class GlobalPttShortcut(private val window: Window) : AutoCloseable {
     private var held = false
     private var owns = false
     private var armed = false
+    private var recording = false
     private val timer = Timer(25) { poll() }
     init {
         if (System.getenv("DISPLAY") != null && System.getenv("WAYLAND_DISPLAY").isNullOrEmpty()) {
@@ -70,7 +71,7 @@ internal class GlobalPttShortcut(private val window: Window) : AutoCloseable {
     private fun poll() {
         val lib = x11 ?: return
         val d = display ?: return
-        if (!enabled || press == null) { reset(); return }
+        if (recording || !enabled || press == null) { reset(); return }
         try {
             val bits = ByteArray(32)
             lib.XQueryKeymap(d,bits)
@@ -97,7 +98,8 @@ internal class GlobalPttShortcut(private val window: Window) : AutoCloseable {
     private fun persist() { prefs.putBoolean("globalPtt",enabled); prefs.putInt("globalPttKey",key); prefs.putInt("globalPttMods",mods) }
     private fun record(prompt: String) {
         reset()
-        val dialog = JDialog(window)
+        recording = true
+        val dialog = JDialog(KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow ?: window)
         dialog.modalityType = java.awt.Dialog.ModalityType.APPLICATION_MODAL
         dialog.add(JLabel(prompt,SwingConstants.CENTER))
         dialog.setSize(400,110)
@@ -115,7 +117,7 @@ internal class GlobalPttShortcut(private val window: Window) : AutoCloseable {
             }
         }
         manager.addKeyEventDispatcher(dispatcher)
-        try { dialog.isVisible=true } finally { manager.removeKeyEventDispatcher(dispatcher); dialog.dispose() }
+        try { dialog.isVisible=true } finally { manager.removeKeyEventDispatcher(dispatcher); dialog.dispose(); recording = false; reset() }
     }
     @Composable fun Settings() {
         val prompt = stringResource(Res.string.desktop_hotkey_record_prompt)

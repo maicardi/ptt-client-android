@@ -1,6 +1,13 @@
 package com.github.devapro.pttdroid.features.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarHost
+import com.github.devapro.pttdroid.ui.LocalPttUiEffects
+import com.github.devapro.pttdroid.features.api.settings.LocalCloseSettingsWindow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -138,7 +145,9 @@ fun SettingsScreen(
     // `recreate()`, desktop/iOS `key(language)` at the root) as before. On iOS
     // `applyLanguagePreference` only takes effect at next launch (no runtime locale lever —
     // see its iosMain actual), so the labels there keep waiting for the restart.
-    val displayLanguage = form.languageMode
+    val separateWindow = LocalCloseSettingsWindow.current != null
+    // Locale is process-wide on desktop: previewing an unsaved locale would alter the live radio.
+    val displayLanguage = if (separateWindow) form.stored.languageMode else form.languageMode
     val entryLanguage = remember { displayLanguage }
     remember(displayLanguage) { applyLanguagePreference(displayLanguage) }
     DisposableEffect(Unit) {
@@ -185,8 +194,9 @@ private fun SettingsScreenContent(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { if (desktop) SnackbarHost(LocalPttUiEffects.current.snackbarHostState) },
         topBar = {
-            TopAppBar(
+            if (!desktop) TopAppBar(
                 title = { Text(stringResource(Res.string.settings)) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -218,7 +228,15 @@ private fun SettingsScreenContent(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
                 ),
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+                if (desktop) {
+                    Column {
+                        HorizontalDivider()
+                        Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(onClick = { onAction(SettingsAction.Close) }) { Text(stringResource(Res.string.desktop_cancel)) }
+                            Button(onClick = { onAction(SettingsAction.SaveSettings) }, enabled = !form.hasError) { Text(stringResource(Res.string.desktop_apply)) }
+                        }
+                    }
+                } else Box(modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = { onAction(SettingsAction.SaveSettings) },
                         enabled = !form.hasError,
@@ -236,25 +254,34 @@ private fun SettingsScreenContent(
     ) { insets ->
         Row(modifier = Modifier.fillMaxSize().padding(insets)) {
         if (desktop) {
-            Column(Modifier.width(150.dp).fillMaxHeight().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about).forEachIndexed { index, label ->
-                    if (index == section) Button(onClick={ section=index }, modifier=Modifier.fillMaxWidth()) { Text(stringResource(label)) }
-                    else TextButton(onClick={ section=index }, modifier=Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.width(224.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val labels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about)
+                    val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info)
+                    labels.forEachIndexed { index, label ->
+                        NavigationDrawerItem(label = { Text(stringResource(label)) }, selected = index == section, onClick = { section = index }, icon = { Icon(painterResource(icons[index]), null, Modifier.size(24.dp)) })
+                    }
                 }
             }
+            VerticalDivider()
         }
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         Column(
             modifier = Modifier
                 // A form is read line by line. Left to fill a tablet it becomes text fields a
                 // metre wide, which is the least readable measure there is.
-                .widthIn(max = FORM_MAX_WIDTH)
+                .widthIn(max = if (desktop) 1000.dp else FORM_MAX_WIDTH)
+                .fillMaxWidth()
                 .fillMaxHeight()
                 .align(Alignment.TopCenter)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .verticalScroll(key(section) { rememberScrollState() })
+                .padding(horizontal = 20.dp, vertical = if (desktop) 20.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (desktop) {
+                Text(stringResource(listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about)[section]), style = MaterialTheme.typography.headlineSmall)
+                HorizontalDivider()
+            }
             if (!desktop || section == 0) {
             ServerSection(
                 serverMode = form.serverMode,
@@ -323,7 +350,13 @@ private fun SettingsScreenContent(
                     onAction = onAction,
                 )
             }
-            if (desktop && section == 4) shortcuts?.invoke()
+            if (desktop && section == 4) SectionCard(stringResource(Res.string.desktop_hotkey_title)) {
+                Text(stringResource(Res.string.desktop_local_ptt))
+                HorizontalDivider()
+                shortcuts?.invoke()
+                HorizontalDivider()
+                ToggleRow(stringResource(Res.string.ptt_mode_toggle), stringResource(Res.string.ptt_mode_summary), form.pttToggle, { onAction(SettingsAction.EditSettings(SettingsEdit.PttToggle(it))) })
+            }
             if (desktop && section == 5) SectionCard(stringResource(Res.string.desktop_about)) {
                 Text("Walkie Talkie")
                 Text(com.github.devapro.pttdroid.shared.generated.AppVersion.NAME)

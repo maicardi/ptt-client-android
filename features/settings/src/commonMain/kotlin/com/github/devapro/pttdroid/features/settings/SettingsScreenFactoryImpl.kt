@@ -12,7 +12,8 @@ import com.github.devapro.pttdroid.network.ChannelDirectoryClient
 import com.github.devapro.pttdroid.domain.canHostRelay
 import com.github.devapro.pttdroid.domain.canRouteAudioOutput
 import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import com.github.devapro.pttdroid.features.api.settings.LocalCloseSettingsWindow
+import androidx.compose.runtime.rememberUpdatedState
 import com.github.devapro.pttdroid.features.api.settings.SettingsAction
 import com.github.devapro.pttdroid.features.api.settings.SettingsScreenFactory
 import com.github.devapro.pttdroid.ui.LocalPttUiEffects
@@ -45,7 +46,9 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
     override fun CreateSettingsScreen() {
         val viewModel = koinInject<SettingsViewModel>()
         val effects = LocalPttUiEffects.current
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalNavigator.current
+        val closeWindow = LocalCloseSettingsWindow.current
+        val exitCallback = rememberUpdatedState<() -> Unit>({ if (closeWindow != null) closeWindow() else navigator?.pop() })
 
         val state by viewModel.state.collectAsState()
         val controller = koinInject<com.github.devapro.pttdroid.domain.PttController>()
@@ -56,7 +59,7 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         // Settings again builds a new root, so a second visit gets a fresh `popped` flag and its
         // arrow is not dead. The lambda, not `navigator::pop`, because Voyager's pop() returns the
         // screen it removed.
-        val exit = remember(viewModel) { SettingsExitObserver { navigator.pop() } }
+        val exit = remember(viewModel) { SettingsExitObserver { exitCallback.value() } }
 
         // Observer first, seed second: see the class KDoc for why the order is load-bearing.
         LaunchedEffect(viewModel) { exit.observe(viewModel.state) }

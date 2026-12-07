@@ -231,4 +231,7 @@
     <string name="ignore_same_name_summary">Non riprodurre l’audio delle altre radio connesse con lo stesso nome utente. Vale per tutti i canali in ascolto.</string>
     <string name="presence_empty">Nessun canale occupato disponibile</string>
     <string name="presence_hidden">Nomi non disponibili (canale protetto o server precedente)</string>
+    <string name="desktop_cancel">Annulla</string>
+    <string name="desktop_apply">Applica</string>
+    <string name="desktop_local_ptt">PTT con finestra radio in primo piano: barra spaziatrice</string>
 </resources>
