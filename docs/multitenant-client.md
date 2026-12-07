@@ -39,3 +39,7 @@ The preview cannot use the legacy authenticated relay without a manually supplie
 credential; never distribute or share that credential. No public release is created.
 If the environment is restricted to main, authorize the exact feature/multitenant branch
 without weakening other environment protections. Do not copy secrets into source files.
+
+## Invite-first setup and settings
+
+Android universal builds start in an invitation wizard for the managed relay; name and invite only, with optional QR scanning. A local/custom relay remains available through settings. Primary and legacy managed RX connections are blocked before enrollment. An existing secure device credential can be used to retry selection without consuming another invitation. Parental PIN enrollment takes place on first activation of child mode in Settings. Desktop Access, Super Admin, Tenants and Channels are distinct pages; administrative pages appear only while elevated and write immediately. A delegated or tenant administrator can enroll a separate server PIN on first administration.

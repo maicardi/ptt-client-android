@@ -304,4 +304,11 @@
     <string name="invite_network">Server di attivazione irraggiungibile. Verifica la connessione e riprova.</string>
     <string name="invite_scan_invalid">Il QR Code non è un invito Walkie Talkie.</string>
     <string name="invite_storage_failed">Impossibile salvare le credenziali in sicurezza. Contatta l'amministratore se l'invito è già stato consumato.</string>
+    <string name="tenant_access_section">Accessi</string>
+    <string name="tenant_super_section">Super Admin</string>
+    <string name="tenant_tenants_section">Tenant</string>
+    <string name="tenant_pin_confirm">Conferma PIN amministrativo</string>
+    <string name="child_settings_title">Modalità bambino</string>
+    <string name="child_settings_hint">Limita impostazioni, gruppi e canali. Per tornare in modalità adulto è necessario un PIN di quattro cifre.</string>
+    <string name="child_settings_enable">Attiva modalità bambino</string>
 </resources>

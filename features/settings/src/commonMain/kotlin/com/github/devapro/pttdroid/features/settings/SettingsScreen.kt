@@ -119,7 +119,9 @@ fun SettingsScreen(
     canUseHardwareButtons: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
     onOpenChannelAdmin: (() -> Unit)? = null,
     multiRxSettings: (@Composable () -> Unit)? = null,
-    tenantPanel: (@Composable () -> Unit)? = null,
+    tenantPanel: (@Composable (TenantPanelSection) -> Unit)? = null,
+    tenantAdminActive: Boolean = false,
+    childModePanel: (@Composable () -> Unit)? = null,
     diagnostics: com.github.devapro.pttdroid.network.AudioDiagnostics = com.github.devapro.pttdroid.network.AudioDiagnostics(),
     radio: com.github.devapro.pttdroid.domain.PttState = com.github.devapro.pttdroid.domain.PttState(),
 ) {
@@ -167,6 +169,8 @@ fun SettingsScreen(
             onOpenChannelAdmin = onOpenChannelAdmin,
             multiRxSettings = multiRxSettings,
             tenantPanel = tenantPanel,
+            tenantAdminActive = tenantAdminActive,
+            childModePanel = childModePanel,
             diagnostics = diagnostics,
             radio = radio,
             onAction = onAction,
@@ -185,7 +189,9 @@ private fun SettingsScreenContent(
     canUseHardwareButtons: Boolean,
     onOpenChannelAdmin: (() -> Unit)?,
     multiRxSettings: (@Composable () -> Unit)?,
-    tenantPanel: (@Composable () -> Unit)?,
+    tenantPanel: (@Composable (TenantPanelSection) -> Unit)?,
+    tenantAdminActive: Boolean,
+    childModePanel: (@Composable () -> Unit)?,
     diagnostics: com.github.devapro.pttdroid.network.AudioDiagnostics,
     radio: com.github.devapro.pttdroid.domain.PttState,
     onAction: (SettingsAction) -> Unit,
@@ -195,7 +201,11 @@ private fun SettingsScreenContent(
     val shortcuts = LocalDesktopShortcutSettings.current
     val desktop = shortcuts != null
     var section by remember { mutableStateOf(0) }
-    val sectionLabels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about) + if (tenantPanel != null) listOf(Res.string.tenant_groups) else emptyList()
+    val sectionLabels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.tenant_rx, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about) +
+        if (tenantPanel != null) listOf(Res.string.tenant_access_section, Res.string.tenant_super_section) +
+            if (tenantAdminActive) listOf(Res.string.tenant_tenants_section, Res.string.desktop_channels) else emptyList()
+        else emptyList()
+    LaunchedEffect(sectionLabels.size) { if (section !in sectionLabels.indices) section = if (tenantPanel != null) 7 else 0 }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -239,7 +249,7 @@ private fun SettingsScreenContent(
                         HorizontalDivider()
                         Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedButton(onClick = { onAction(SettingsAction.Close) }) { Text(stringResource(Res.string.desktop_cancel)) }
-                            Button(onClick = { onAction(SettingsAction.SaveSettings) }, enabled = !form.hasError) { Text(stringResource(Res.string.desktop_apply)) }
+                            if (section < 6) Button(onClick = { onAction(SettingsAction.SaveSettings) }, enabled = !form.hasError) { Text(stringResource(Res.string.desktop_apply)) }
                         }
                     }
                 } else Box(modifier = Modifier.fillMaxWidth()) {
@@ -263,7 +273,7 @@ private fun SettingsScreenContent(
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.width(224.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val labels = sectionLabels
-                    val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info, Res.drawable.ic_desktop_channels)
+                    val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info, Res.drawable.ic_desktop_channels, Res.drawable.ic_settings, Res.drawable.ic_desktop_channels, Res.drawable.ic_desktop_channels)
                     labels.forEachIndexed { index, label ->
                         NavigationDrawerItem(label = { Text(stringResource(label)) }, selected = index == section, onClick = { section = index }, icon = { Icon(painterResource(icons[index]), null, Modifier.size(24.dp)) })
                     }
@@ -288,7 +298,15 @@ private fun SettingsScreenContent(
                 Text(stringResource(sectionLabels[section.coerceIn(sectionLabels.indices)]), style = MaterialTheme.typography.headlineSmall)
                 HorizontalDivider()
             }
-            if ((!desktop || section == 6) && tenantPanel != null) tenantPanel()
+            if (tenantPanel != null) {
+                if (!desktop) tenantPanel(TenantPanelSection.ALL)
+                else when (section) {
+                    6 -> key(section) { tenantPanel(TenantPanelSection.ACCESS) }
+                    7 -> key(section) { tenantPanel(TenantPanelSection.SUPER_ADMIN) }
+                    8 -> if (tenantAdminActive) key(section) { tenantPanel(TenantPanelSection.TENANTS) }
+                    9 -> if (tenantAdminActive) key(section) { tenantPanel(TenantPanelSection.CHANNELS) }
+                }
+            }
             if (!desktop || section == 0) {
             ServerSection(
                 serverMode = form.serverMode,
@@ -334,6 +352,7 @@ private fun SettingsScreenContent(
 
             if (!desktop || section == 0) {
 
+            childModePanel?.invoke()
             if (canUseHardwareButtons) ScreenSection(form, onAction)
             AppearanceSection(
                 themeMode = form.themeMode,

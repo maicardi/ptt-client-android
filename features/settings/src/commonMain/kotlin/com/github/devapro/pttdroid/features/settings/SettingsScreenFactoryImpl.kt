@@ -72,10 +72,19 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         var admin by remember { mutableStateOf(false) }
         val adminSettings = settings?.takeIf { !it.childMode && it.tenantId == null && canHostRelay && !canRouteAudioOutput && directory.supported(it) }
         if (admin && adminSettings != null) ChannelAdminDialog(directory, adminSettings) { admin = false }
+        val sessions = koinInject<TenantAdminSessions>()
+        val adminLease by sessions.lease.collectAsState()
         SettingsScreen(
-            tenantPanel = if (settings?.childMode == false) ({ TenantManagementPanel(repository, settings?.displayName.orEmpty(), LocalDesktopShortcutSettings.current != null) { channel ->
+            tenantAdminActive = adminLease != null && settings?.childMode == false,
+            childModePanel = if (settings?.childMode == false && com.github.devapro.pttdroid.data.settings.FamilyPin.supported) ({ ChildModeSettings(repository, settings?.familyPinVerifier.isNullOrEmpty()) {
+                sessions.logout()
+                controller.setAudioOutput(com.github.devapro.pttdroid.data.settings.AudioOutput.SPEAKER)
+                controller.setPlaybackVolume(1f)
+                exit.onClose()
+            } }) else null,
+            tenantPanel = if (settings?.childMode == false) ({ section -> TenantManagementPanel(repository, settings?.displayName.orEmpty(), LocalDesktopShortcutSettings.current != null, section) { channel, name ->
                 if (controller.state.value.isTransmitting || controller.state.value.isRequestingFloor) false
-                else if (repository.activateTenantMode(channel)) { controller.switchTenant(); true } else false
+                else if (repository.activateTenantMode(channel, name)) { controller.switchTenant(); true } else false
             } }) else null,
             multiRxSettings = if (settings?.let { !it.childMode && it.tenantId == null && directory.supported(it) } == true) ({
                 MultiRxAuthorization(repository, directory, settings?.multiRxEnabled == true)

@@ -324,4 +324,11 @@
     <string name="invite_network">Cannot reach the activation server. Check your connection and retry.</string>
     <string name="invite_scan_invalid">The QR code is not a Walkie Talkie invitation.</string>
     <string name="invite_storage_failed">Cannot securely save device credentials. Contact the administrator if the invitation has already been consumed.</string>
+    <string name="tenant_access_section">Access</string>
+    <string name="tenant_super_section">Super Admin</string>
+    <string name="tenant_tenants_section">Tenants</string>
+    <string name="tenant_pin_confirm">Confirm administrative PIN</string>
+    <string name="child_settings_title">Child mode</string>
+    <string name="child_settings_hint">Restricts settings, groups and channels. A four-digit PIN is required to return to adult mode.</string>
+    <string name="child_settings_enable">Enable child mode</string>
 </resources>
