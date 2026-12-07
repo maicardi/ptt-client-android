@@ -28,7 +28,7 @@ class OpusWireCodecTest {
         assertTrue(total < 25 * AudioConfig.FRAME_BYTES / 3)
         assertNull(downlink.decode(byteArrayOf(9, 0, 0, 0, 1, 1)))
         assertNull(downlink.decode(byteArrayOf(0, 0, 0, 0, 1, 1)))
-        assertTrue(pcm.contentEquals(downlink.decode(byteArrayOf(0, 0, 0, 0, 2) + pcm)))
+        assertTrue(pcm.contentEquals(assertNotNull(downlink.decode(byteArrayOf(0, 0, 0, 0, 2) + pcm))))
         codec.resetEncoder()
         assertEquals(AudioConfig.FRAME_BYTES, assertNotNull(downlink.decode(byteArrayOf(1, 0, 0, 0, 3) + codec.encode(pcm))).size)
     }

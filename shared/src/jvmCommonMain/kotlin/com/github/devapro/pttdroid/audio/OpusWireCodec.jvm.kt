@@ -4,7 +4,7 @@ import io.github.jaredmdobson.concentus.OpusApplication
 import io.github.jaredmdobson.concentus.OpusDecoder
 import io.github.jaredmdobson.concentus.OpusEncoder
 
-internal actual fun createOpusWireCodec(): OpusWireCodec = JvmOpusWireCodec()
+internal actual fun createOpusWireCodec(): OpusWireCodec? = JvmOpusWireCodec()
 
 private class JvmOpusWireCodec : OpusWireCodec {
     private var encoder: OpusEncoder? = null

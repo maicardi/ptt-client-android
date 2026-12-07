@@ -129,7 +129,7 @@ class KtorPttConnection : PttConnection {
                                         if (session === this@webSocket) {
                                             val previous = txFloor
                                             txFloor = message.takeIf { it.isSelf }
-                                            if (message.isSelf && (previous?.streamId != message.streamId || previous.encoding != message.encoding)) {
+                                            if (message.isSelf && (previous?.streamId != message.streamId || previous?.encoding != message.encoding)) {
                                                 codec?.resetEncoder()
                                             }
                                         }
