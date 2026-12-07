@@ -119,6 +119,7 @@ fun SettingsScreen(
     canUseHardwareButtons: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
     onOpenChannelAdmin: (() -> Unit)? = null,
     multiRxSettings: (@Composable () -> Unit)? = null,
+    tenantPanel: (@Composable () -> Unit)? = null,
     diagnostics: com.github.devapro.pttdroid.network.AudioDiagnostics = com.github.devapro.pttdroid.network.AudioDiagnostics(),
     radio: com.github.devapro.pttdroid.domain.PttState = com.github.devapro.pttdroid.domain.PttState(),
 ) {
@@ -165,6 +166,7 @@ fun SettingsScreen(
             canUseHardwareButtons = canUseHardwareButtons,
             onOpenChannelAdmin = onOpenChannelAdmin,
             multiRxSettings = multiRxSettings,
+            tenantPanel = tenantPanel,
             diagnostics = diagnostics,
             radio = radio,
             onAction = onAction,
@@ -183,6 +185,7 @@ private fun SettingsScreenContent(
     canUseHardwareButtons: Boolean,
     onOpenChannelAdmin: (() -> Unit)?,
     multiRxSettings: (@Composable () -> Unit)?,
+    tenantPanel: (@Composable () -> Unit)?,
     diagnostics: com.github.devapro.pttdroid.network.AudioDiagnostics,
     radio: com.github.devapro.pttdroid.domain.PttState,
     onAction: (SettingsAction) -> Unit,
@@ -192,6 +195,7 @@ private fun SettingsScreenContent(
     val shortcuts = LocalDesktopShortcutSettings.current
     val desktop = shortcuts != null
     var section by remember { mutableStateOf(0) }
+    val sectionLabels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about) + if (tenantPanel != null) listOf(Res.string.tenant_groups) else emptyList()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -258,8 +262,8 @@ private fun SettingsScreenContent(
         if (desktop) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.width(224.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val labels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about)
-                    val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info)
+                    val labels = sectionLabels
+                    val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info, Res.drawable.ic_desktop_channels)
                     labels.forEachIndexed { index, label ->
                         NavigationDrawerItem(label = { Text(stringResource(label)) }, selected = index == section, onClick = { section = index }, icon = { Icon(painterResource(icons[index]), null, Modifier.size(24.dp)) })
                     }
@@ -281,9 +285,10 @@ private fun SettingsScreenContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (desktop) {
-                Text(stringResource(listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.desktop_channels, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about)[section]), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(sectionLabels[section.coerceIn(sectionLabels.indices)]), style = MaterialTheme.typography.headlineSmall)
                 HorizontalDivider()
             }
+            if ((!desktop || section == 6) && tenantPanel != null) tenantPanel()
             if (!desktop || section == 0) {
             ServerSection(
                 serverMode = form.serverMode,

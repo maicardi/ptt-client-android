@@ -15,3 +15,9 @@ scoped channel PINs/catalog/presences, controller endpoint selection, cross-tena
 and history identities, admin panels and adult-mode elevation teardown, universal build
 without the shared legacy token, migration and regression tests.
 No existing runtime screen or connection path is switched by this foundation.
+
+Preview settings panel: manual activation and additional membership, server-side PIN elevation,
+scoped tenant/channel administration, QR generation, member/invitation revocation and desktop-only
+super administration UI. Admin lease is discarded on leaving the panel and revocation attempted.
+The current radio remains on its legacy path; no production package is generated. Camera scanning,
+initial onboarding, live selection and cross-tenant audio integration remain required.

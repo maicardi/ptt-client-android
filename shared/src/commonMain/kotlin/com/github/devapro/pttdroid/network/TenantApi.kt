@@ -32,6 +32,7 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable data class TenantAudit(val at: Long, val actor: String, val tenantId: String, val action: String)
 @Serializable data class TenantConfiguration(val name: String, val maxDevices: Int, val memberInvites: Boolean, val suspended: Boolean)
 @Serializable private data class PinRequest(val pin: String)
+@Serializable private data class MemberInviteRequest(val allowed: Boolean)
 @Serializable private data class NameRequest(val name: String)
 @Serializable private data class InviteRequest(val role: TenantRole, val mayInvite: Boolean)
 @Serializable private data class ActivateRequest(val code: String, val name: String, val pin: String)
@@ -54,6 +55,11 @@ class TenantCredentials(private val repository: SettingsRepository) {
     suspend fun store(value: TenantCredential): Boolean =
         TenantCredentialVault.store(repository, json.encodeToString(TenantCredential.serializer(), value))
     suspend fun clear() = TenantCredentialVault.remove(repository)
+    suspend fun canStore(): Boolean {
+        if (!TenantCredentialVault.store(repository, "probe", "probe")) return false
+        return try { TenantCredentialVault.read(repository, "probe") == "probe" }
+        finally { TenantCredentialVault.remove(repository, "probe") }
+    }
 }
 
 /** Typed transport for the staged tenant API. Not yet wired to the live legacy radio.
@@ -108,6 +114,12 @@ class TenantApi {
     }
     suspend fun devices(token: String, session: TenantAdminSession, tenant: String): List<TenantDevice> =
         decode(call(HttpMethod.Get, path(tenant) + "/devices", token, session))
+    suspend fun disconnectDevice(token: String, session: TenantAdminSession, tenant: String, id: String) {
+        call(HttpMethod.Post, path(tenant) + "/devices/" + item(id) + "/disconnect", token, session)
+    }
+    suspend fun setMemberInvite(token: String, session: TenantAdminSession, tenant: String, id: String, allowed: Boolean) {
+        call(HttpMethod.Put, path(tenant) + "/devices/" + item(id) + "/invite-permission", token, session, json.encodeToString(MemberInviteRequest.serializer(), MemberInviteRequest(allowed)))
+    }
     suspend fun revokeDevice(token: String, session: TenantAdminSession, tenant: String, id: String) {
         call(HttpMethod.Delete, path(tenant) + "/devices/" + item(id), token, session)
     }

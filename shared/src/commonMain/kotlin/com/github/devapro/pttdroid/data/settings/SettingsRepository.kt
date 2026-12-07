@@ -174,7 +174,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     // Only an encrypted blob (Android) or a Secret Service marker (desktop) may live here.
     suspend fun readTenantCredentialBlob(purpose: String = "device"): String? = dataStore.data.first()[tenantSecretKey(purpose)]
     private fun tenantSecretKey(purpose: String): Preferences.Key<String> {
-        require(purpose == "device" || purpose.matches(Regex("pin_(family|[0-9a-f-]{36})_([1-9]|1[0-9]|20)")))
+        require(purpose == "device" || purpose == "probe" || purpose.matches(Regex("pin_(family|[0-9a-f-]{36})_([1-9]|1[0-9]|20)")))
         return stringPreferencesKey(if (purpose == "device") "tenant_credential_blob" else "tenant_secret_$purpose")
     }
     suspend fun writeTenantCredentialBlob(value: String?, purpose: String = "device") = edit { prefs ->

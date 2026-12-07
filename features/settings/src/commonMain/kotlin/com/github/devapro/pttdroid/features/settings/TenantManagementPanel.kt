@@ -1,0 +1,346 @@
+package com.github.devapro.pttdroid.features.settings
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.github.devapro.pttdroid.data.settings.SettingsRepository
+import com.github.devapro.pttdroid.di.SESSION_SCOPE
+import com.github.devapro.pttdroid.network.*
+import com.github.devapro.pttdroid.shared.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
+
+/** Preview UI: the radio is deliberately not switched until the controller migration is complete. */
+private class PreviewLease(val token: String, val session: TenantAdminSession, val superAdmin: Boolean)
+
+@Composable
+internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: String, desktop: Boolean) {
+    val api = remember { TenantApi() }
+    val vault = remember(repository) { TenantCredentials(repository) }
+    val scope = rememberCoroutineScope()
+    val appScope = koinInject<CoroutineScope>(qualifier = SESSION_SCOPE)
+    var credential by remember { mutableStateOf<TenantCredential?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var lease by remember { mutableStateOf<PreviewLease?>(null) }
+    var accesses by remember { mutableStateOf<List<TenantAccess>>(emptyList()) }
+    var tenants by remember { mutableStateOf<List<TenantInfo>>(emptyList()) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var catalog by remember { mutableStateOf<ChannelCatalog?>(null) }
+    var devices by remember { mutableStateOf<List<TenantDevice>>(emptyList()) }
+    var invites by remember { mutableStateOf<List<TenantInviteInfo>>(emptyList()) }
+    var audit by remember { mutableStateOf<List<TenantAudit>>(emptyList()) }
+    var issued by remember { mutableStateOf<TenantInvite?>(null) }
+    var error by remember { mutableStateOf<StringResource?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var revision by remember { mutableStateOf(0) }
+    var code by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(defaultName.take(32)) }
+    var enrollmentPin by remember { mutableStateOf("") }
+    var adminPin by remember { mutableStateOf("") }
+    var superToken by remember { mutableStateOf("") }
+    var superLogin by remember { mutableStateOf(false) }
+    var newTenantName by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun perform(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try { block(); revision++ }
+            catch (e: CancellationException) { throw e }
+            catch (e: TenantApiException) { error = when (e.status) {
+                403 -> Res.string.tenant_denied
+                404 -> Res.string.tenant_unavailable
+                409 -> Res.string.tenant_conflict
+                else -> Res.string.tenant_failed
+            } }
+            catch (_: Exception) { error = Res.string.tenant_failed }
+            finally { busy = false }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        try { credential = vault.read() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = Res.string.tenant_storage_failed }
+        finally { loaded = true }
+    }
+    DisposableEffect(lease) {
+        val active = lease
+        onDispose {
+            // Clear locally immediately; best-effort revoke remotely from the process scope.
+            if (active != null) appScope.launch {
+                try { api.endElevation(active.token, active.session) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* server session expires automatically */ }
+            }
+        }
+    }
+    LaunchedEffect(lease) {
+        if (lease != null) {
+            delay(14 * 60_000L)
+            lease = null
+            issued = null
+        }
+    }
+    LaunchedEffect(credential, lease, revision) {
+        accesses = emptyList()
+        tenants = emptyList()
+        val active = lease
+        try {
+            if (active?.superAdmin == true) tenants = api.allTenants(active.token, active.session)
+            else credential?.let {
+                accesses = api.memberships(it.token)
+                tenants = accesses.map { row -> row.tenant }
+            }
+            if (selected !in tenants.map { it.id }) selected = tenants.firstOrNull()?.id
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = Res.string.tenant_unavailable }
+    }
+    LaunchedEffect(selected, credential, lease, revision, tenants) {
+        catalog = null; devices = emptyList(); invites = emptyList(); audit = emptyList()
+        val id = selected ?: return@LaunchedEffect
+        val t = tenants.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        if (t.suspended) return@LaunchedEffect
+        val active = lease
+        val token = active?.token ?: credential?.token ?: return@LaunchedEffect
+        try {
+            catalog = api.catalog(token, id)
+            if (active != null && (active.superAdmin || accesses.any { it.tenant.id == id && it.role == TenantRole.ADMIN })) {
+                devices = api.devices(active.token, active.session, id)
+                invites = api.invites(active.token, active.session, id)
+                audit = api.audit(active.token, active.session, id)
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { error = Res.string.tenant_failed }
+    }
+
+    val active = lease
+    val current = tenants.firstOrNull { it.id == selected }
+    val access = accesses.firstOrNull { it.tenant.id == selected }
+    val canAdmin = active != null && (active.superAdmin || access?.role == TenantRole.ADMIN)
+    val canInvite = active != null && current != null && !current.suspended &&
+        (active.superAdmin || (current.id != "family" && (canAdmin || access?.mayInvite == true)))
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
+        if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        if (active == null) {
+            Text(stringResource(Res.string.tenant_activation), style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(code, { code = it.trim().take(43) }, label = { Text(stringResource(Res.string.tenant_code)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            if (credential == null) {
+                OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                TenantPinField(enrollmentPin, { enrollmentPin = it }, Res.string.tenant_new_pin)
+            }
+            Button(enabled = loaded && !busy && validInviteCode(code) && name.isNotBlank() && (credential != null || enrollmentPin.length == 6),
+                onClick = {
+                    val submittedCode = code
+                    val pin = enrollmentPin
+                    code = ""; enrollmentPin = ""
+                    perform {
+                        if (credential == null && !vault.canStore()) { error = Res.string.tenant_storage_failed; return@perform }
+                        val activated = api.activate(submittedCode, name, pin, credential)
+                        if (!vault.store(activated)) { error = Res.string.tenant_storage_failed; return@perform }
+                        credential = activated
+                    }
+                }) { Text(stringResource(Res.string.tenant_activate)) }
+            HorizontalDivider()
+            if (credential != null || desktop) {
+                Text(stringResource(Res.string.tenant_admin_login), style = MaterialTheme.typography.titleMedium)
+                if (desktop) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(superLogin, { superLogin = it; adminPin = ""; superToken = "" })
+                    Text(stringResource(Res.string.tenant_super_admin))
+                }
+                if (superLogin && desktop) {
+                    OutlinedTextField(superToken, { superToken = it.take(128) }, label = { Text(stringResource(Res.string.tenant_super_token)) },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                TenantPinField(adminPin, { adminPin = it }, Res.string.tenant_admin_pin)
+                Button(enabled = !busy && adminPin.length == 6 && (if (superLogin && desktop) superToken.length >= 64 else credential != null), onClick = {
+                    val isSuper = desktop && superLogin
+                    val token = if (isSuper) superToken else credential?.token.orEmpty()
+                    val pin = adminPin
+                    adminPin = ""; superToken = ""
+                    perform { lease = PreviewLease(token, api.elevate(token, pin), isSuper) }
+                }) { Text(stringResource(Res.string.tenant_admin_login)) }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(if (active.superAdmin) Res.string.tenant_super_admin else Res.string.tenant_admin_session), Modifier.weight(1f))
+                OutlinedButton(onClick = { lease = null; issued = null; confirm = null }, enabled = !busy) { Text(stringResource(Res.string.tenant_logout)) }
+            }
+        }
+        HorizontalDivider()
+        Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleMedium)
+        tenants.forEach { tenant ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected == tenant.id, { selected = tenant.id; issued = null; confirm = null }, enabled = !busy)
+                Column(Modifier.weight(1f)) {
+                    Text(tenant.name)
+                    Text(stringResource(if (tenant.suspended) Res.string.tenant_suspended else if (tenant.id == "family") Res.string.tenant_primary else Res.string.tenant_group), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (active?.superAdmin == true && tenants.size < 4) {
+            OutlinedTextField(newTenantName, { newTenantName = it.take(64) }, label = { Text(stringResource(Res.string.tenant_new_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(enabled = !busy && newTenantName.isNotBlank(), onClick = {
+                val n = newTenantName; newTenantName = ""
+                perform { selected = api.createTenant(active.token, active.session, n).id }
+            }) { Text(stringResource(Res.string.tenant_create)) }
+        }
+        if (current != null) {
+            Text(current.name, style = MaterialTheme.typography.headlineSmall)
+            if (active?.superAdmin == true) {
+                TenantConfigEditor(current, busy) { cfg -> perform { api.configureTenant(active.token, active.session, current.id, cfg) } }
+                if (current.id != "family") OutlinedButton(enabled = !busy, onClick = {
+                    confirm = { perform { api.deleteTenant(active.token, active.session, current.id); selected = null; issued = null } }
+                }) { Text(stringResource(Res.string.tenant_delete)) }
+            } else if (active != null && canAdmin) {
+                var renamed by remember(current.id, current.name) { mutableStateOf(current.name) }
+                OutlinedTextField(renamed, { renamed = it.take(64) }, label = { Text(stringResource(Res.string.tenant_new_name)) }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(enabled = !busy && renamed.isNotBlank() && renamed != current.name,
+                    onClick = { perform { api.rename(active.token, active.session, current.id, renamed) } }) { Text(stringResource(Res.string.tenant_rename)) }
+            }
+            catalog?.let { data ->
+                Text(stringResource(Res.string.desktop_channels), style = MaterialTheme.typography.titleMedium)
+                if (active != null && canAdmin) TenantChannelEditor(current.id, data, busy) { update ->
+                    perform { api.updateChannels(active.token, active.session, current.id, update) ?: throw TenantApiException(409) }
+                } else data.channels.forEach { Text(it.label()) }
+            }
+            if (active != null && canInvite) {
+                HorizontalDivider()
+                Text(stringResource(Res.string.tenant_invites), style = MaterialTheme.typography.titleMedium)
+                var inviteAdmin by remember(current.id) { mutableStateOf(false) }
+                var delegate by remember(current.id) { mutableStateOf(false) }
+                if (active.superAdmin) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(inviteAdmin, { inviteAdmin = it }, enabled = !busy)
+                    Text(stringResource(Res.string.tenant_role_admin))
+                }
+                if (canAdmin && current.memberInvites && current.id != "family") Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(delegate, { delegate = it }, enabled = !busy)
+                    Text(stringResource(Res.string.tenant_allow_invites))
+                }
+                Button(enabled = !busy, onClick = { perform {
+                    issued = api.invite(active.token, active.session, current.id, if (inviteAdmin && active.superAdmin) TenantRole.ADMIN else TenantRole.MEMBER, delegate)
+                } }) { Text(stringResource(Res.string.tenant_create_invite)) }
+            }
+            issued?.let { invite ->
+                val matrix = remember(invite.code) { InviteQr.encode(invite.code) }
+                if (matrix != null) Canvas(Modifier.size(200.dp)) {
+                    drawRect(Color.White)
+                    val scale = size.width / matrix.size
+                    for (y in 0 until matrix.size) for (x in 0 until matrix.size) if (matrix[x,y]) {
+                        drawRect(Color.Black, Offset(x * scale, y * scale), Size(scale, scale))
+                    }
+                }
+                SelectionContainer { Text(invite.code) }
+                Text(stringResource(Res.string.tenant_invite_expiry), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { issued = null }) { Text(stringResource(Res.string.desktop_cancel)) }
+            }
+            if (active != null && canAdmin) {
+                invites.forEach { invite ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(invite.id.take(8), Modifier.weight(1f))
+                        TextButton(enabled = !busy, onClick = { perform { api.revokeInvite(active.token, active.session, current.id, invite.id); issued = null } }) { Text(stringResource(Res.string.tenant_revoke)) }
+                    }
+                }
+                HorizontalDivider()
+                Text(stringResource(Res.string.tenant_devices), style = MaterialTheme.typography.titleMedium)
+                devices.forEach { device ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(device.name + " · " + stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_role_admin else Res.string.tenant_role_member))
+                        if (active.superAdmin) {
+                            TextButton(enabled = !busy, onClick = { perform {
+                                api.setRole(active.token, active.session, current.id, device.id, if (device.role == TenantRole.ADMIN) TenantRole.MEMBER else TenantRole.ADMIN, false)
+                            } }) { Text(stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_demote else Res.string.tenant_promote)) }
+                        }
+                        if (device.role == TenantRole.MEMBER && current.id != "family" && current.memberInvites) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(device.mayInvite, { allowed -> perform { api.setMemberInvite(active.token, active.session, current.id, device.id, allowed) } }, enabled = !busy)
+                                Text(stringResource(Res.string.tenant_allow_invites))
+                            }
+                        }
+                        if (active.superAdmin || device.role == TenantRole.MEMBER) {
+                            TextButton(enabled = !busy, onClick = { perform { api.disconnectDevice(active.token, active.session, current.id, device.id) } }) { Text(stringResource(Res.string.tenant_disconnect)) }
+                            if (active.superAdmin || current.id != "family") TextButton(enabled = !busy, onClick = {
+                                confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
+                            }) { Text(stringResource(Res.string.tenant_revoke)) }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+                Text(stringResource(Res.string.tenant_audit), style = MaterialTheme.typography.titleMedium)
+                audit.takeLast(20).asReversed().forEach { Text(it.action + " · " + it.actor.take(8), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        confirm?.let { action ->
+            AlertDialog(onDismissRequest = { confirm = null }, title = { Text(stringResource(Res.string.tenant_confirm)) },
+                confirmButton = { TextButton(onClick = { confirm = null; action() }) { Text(stringResource(Res.string.desktop_apply)) } },
+                dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.desktop_cancel)) } })
+        }
+    }
+}
+
+@Composable
+private fun TenantPinField(value: String, onChange: (String) -> Unit, label: StringResource) {
+    OutlinedTextField(value, { onChange(it.filter { c -> c in '0'..'9' }.take(6)) }, label = { Text(stringResource(label)) },
+        visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun TenantConfigEditor(tenant: TenantInfo, busy: Boolean, save: (TenantConfiguration) -> Unit) {
+    var name by remember(tenant) { mutableStateOf(tenant.name) }
+    var limit by remember(tenant) { mutableStateOf(tenant.maxDevices.toString()) }
+    var invites by remember(tenant) { mutableStateOf(tenant.memberInvites) }
+    var suspended by remember(tenant) { mutableStateOf(tenant.suspended) }
+    OutlinedTextField(name, { name = it.take(64) }, label = { Text(stringResource(Res.string.tenant_new_name)) }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(limit, { limit = it.filter(Char::isDigit).take(4) }, label = { Text(stringResource(Res.string.tenant_limit)) }, modifier = Modifier.fillMaxWidth())
+    if (tenant.id != "family") {
+        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(invites, { invites = it }); Text(stringResource(Res.string.tenant_allow_invites)) }
+        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(suspended, { suspended = it }); Text(stringResource(Res.string.tenant_suspended)) }
+    }
+    Button(enabled = !busy && name.isNotBlank() && limit.toIntOrNull()?.let { it in 1..1000 } == true,
+        onClick = { save(TenantConfiguration(name, limit.toInt(), invites, suspended)) }) { Text(stringResource(Res.string.desktop_apply)) }
+}
+
+@Composable
+private fun TenantChannelEditor(tenant: String, catalog: ChannelCatalog, busy: Boolean, save: (ChannelUpdate) -> Unit) {
+    var edits by remember(tenant, catalog) { mutableStateOf(catalog.channels.map { ChannelEdit(it.id, it.name, it.enabled, null) }) }
+    edits.forEachIndexed { index, edit ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedTextField(edit.name, { value -> edits = edits.toMutableList().also { it[index] = edit.copy(name = value.take(64)) } },
+                label = { Text(edit.id.toString().padStart(2, '0')) }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(edit.enabled, { value -> edits = edits.toMutableList().also { it[index] = edit.copy(enabled = value) } })
+                Text(stringResource(Res.string.tenant_channel_enabled))
+            }
+            OutlinedTextField(edit.pin.orEmpty(), { value ->
+                edits = edits.toMutableList().also { it[index] = edit.copy(pin = value.filter { c -> c in '0'..'9' }.take(4).ifEmpty { null }) }
+            }, label = { Text(stringResource(Res.string.tenant_channel_pin)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(edit.pin == "", { clear -> edits = edits.toMutableList().also { it[index] = edit.copy(pin = if (clear) "" else null) } })
+                Text(stringResource(Res.string.tenant_remove_pin))
+            }
+            HorizontalDivider()
+        }
+    }
+    Button(enabled = !busy && edits.all { it.pin == null || it.pin == "" || it.pin?.length == 4 },
+        onClick = { save(ChannelUpdate(catalog.revision, edits)) }) { Text(stringResource(Res.string.desktop_apply)) }
+}
