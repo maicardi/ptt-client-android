@@ -95,7 +95,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         }
         val issue by controller.channelIssue.collectAsState()
         var showPin by remember { mutableStateOf(false) }
-        LaunchedEffect(issue) { showPin = issue != null && issue?.code != "channel_disabled" && issue?.code != "channel_pin_rate_limited" }
+        LaunchedEffect(issue) { showPin = issue?.code in setOf("channel_pin_required", "channel_pin_invalid") }
         val micDb by controller.micDb.collectAsState()
         val micPeakDb by controller.micPeakDb.collectAsState()
         val feedbackBlocked by controller.feedbackBlocked.collectAsState()
@@ -223,7 +223,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
                     onConfigure = { showRx = true })
             }),
             channelAccess = if (currentIssue == null) null else ({
-                if (currentIssue.code == "channel_disabled") Text(stringResource(Res.string.channel_disabled))
+                if (currentIssue.code == "unauthorized") Text(stringResource(Res.string.tenant_radio_denied))
+                else if (currentIssue.code == "channel_disabled") Text(stringResource(Res.string.channel_disabled))
                 else TextButton(onClick = { showPin = true }) { Text(stringResource(if (currentIssue.code == "channel_pin_rate_limited") Res.string.channel_rate_limited else Res.string.channel_enter_pin)) }
             }),
             voxGate = if (settings.childMode || !settings.voxEnabled || !FamilyPin.supported) null else ({

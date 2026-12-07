@@ -124,7 +124,7 @@ class KtorPttConnection : PttConnection {
                             } else Unit
                             is Frame.Text -> {
                                 val message = parseControl(frame.readText()) ?: continue
-                                if (message is ProtocolError && (message.code.startsWith("channel_pin_") || message.code == "channel_disabled")) {
+                                if (message is ProtocolError && (message.code.startsWith("channel_pin_") || message.code == "channel_disabled" || message.code == "unauthorized")) {
                                     denied = message.code
                                 }
                                 if (message is Welcome && !welcomed) {

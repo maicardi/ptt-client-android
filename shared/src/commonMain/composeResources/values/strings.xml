@@ -331,4 +331,5 @@
     <string name="child_settings_title">Child mode</string>
     <string name="child_settings_hint">Restricts settings, groups and channels. A four-digit PIN is required to return to adult mode.</string>
     <string name="child_settings_enable">Enable child mode</string>
+    <string name="tenant_radio_denied">Radio access denied or revoked. Check Access in settings.</string>
 </resources>

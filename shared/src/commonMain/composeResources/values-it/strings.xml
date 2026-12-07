@@ -311,4 +311,5 @@
     <string name="child_settings_title">Modalità bambino</string>
     <string name="child_settings_hint">Limita impostazioni, gruppi e canali. Per tornare in modalità adulto è necessario un PIN di quattro cifre.</string>
     <string name="child_settings_enable">Attiva modalità bambino</string>
+    <string name="tenant_radio_denied">Accesso radio negato o revocato. Controlla gli accessi nelle impostazioni.</string>
 </resources>

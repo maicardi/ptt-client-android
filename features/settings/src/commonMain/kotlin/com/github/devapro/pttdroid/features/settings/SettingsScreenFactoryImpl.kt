@@ -74,6 +74,10 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         if (admin && adminSettings != null) ChannelAdminDialog(directory, adminSettings) { admin = false }
         val sessions = koinInject<TenantAdminSessions>()
         val adminLease by sessions.lease.collectAsState()
+        if (settings?.childMode == true) {
+            LaunchedEffect(Unit) { sessions.logout(); exit.onClose() }
+            return
+        }
         SettingsScreen(
             tenantAdminActive = adminLease != null && settings?.childMode == false,
             childModePanel = if (settings?.childMode == false && com.github.devapro.pttdroid.data.settings.FamilyPin.supported) ({ ChildModeSettings(repository, settings?.familyPinVerifier.isNullOrEmpty()) {
@@ -84,7 +88,11 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
             } }) else null,
             tenantPanel = if (settings?.childMode == false) ({ section -> TenantManagementPanel(repository, settings?.displayName.orEmpty(), LocalDesktopShortcutSettings.current != null, section) { channel, name ->
                 if (controller.state.value.isTransmitting || controller.state.value.isRequestingFloor) false
-                else if (repository.activateTenantMode(channel, name)) { controller.switchTenant(); true } else false
+                else if (repository.activateTenantMode(channel, name)) {
+                    controller.switchTenant()
+                    viewModel.onAction(SettingsAction.Open)
+                    true
+                } else false
             } }) else null,
             multiRxSettings = if (settings?.let { !it.childMode && it.tenantId == null && directory.supported(it) } == true) ({
                 MultiRxAuthorization(repository, directory, settings?.multiRxEnabled == true)

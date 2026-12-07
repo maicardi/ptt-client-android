@@ -82,7 +82,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     LaunchedEffect(Unit) {
         try {
             credential = vault.read()
-            if (desktop) {
+            if (desktop && adminPage) {
                 savedSuperToken = vault.readSuperAdminToken()
             }
         }
@@ -105,6 +105,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         tenants = emptyList()
         val active = lease
         try {
+            if (adminPage) return@LaunchedEffect
             credential?.let {
                 accesses = api.memberships(it.token)
                 if (accessPage && accesses.any { row -> row.role == TenantRole.ADMIN || row.mayInvite }) {

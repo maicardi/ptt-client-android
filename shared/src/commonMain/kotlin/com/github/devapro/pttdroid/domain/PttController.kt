@@ -387,6 +387,7 @@ class PttController(
             val endpoint = channelDirectory?.endpoint(settings) ?: settings.endpoint()
             if (enforceInviteActivation && settings.tenantId != null && endpoint.accessToken.isBlank()) {
                 _state.update { it.copy(status = ConnectionStatus.Disconnected, lastError = null) }
+                _channelIssue.value = ChannelAccessIssue(settings.channel, "unauthorized", tenantId = settings.tenantId)
                 delay(2_000)
                 continue
             }
@@ -403,7 +404,11 @@ class PttController(
                 _state.update { it.copy(status = ConnectionStatus.Disconnected, isTransmitting = false, isRequestingFloor = false) }
                 _channelIssue.value = ChannelAccessIssue(settings.channel, denied.code, retryVersion, settings.tenantId)
                 // No repeated guesses. Disabled channels may be re-enabled by the administrator.
-                if (denied.code == "channel_disabled") {
+                if (denied.code == "unauthorized") {
+                    // Revoked memberships must not be retried forever. Selecting an authorized
+                    // tenant or explicit reconnect creates a new session.
+                    return
+                } else if (denied.code == "channel_disabled") {
                     withTimeoutOrNull(30_000) { directory.awaitRetry(retryVersion) }
                 } else if (denied.code == "channel_pin_rate_limited") {
                     delay(60_000)

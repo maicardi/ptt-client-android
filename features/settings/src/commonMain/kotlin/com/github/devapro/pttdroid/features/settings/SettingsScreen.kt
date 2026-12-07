@@ -50,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -275,7 +276,7 @@ private fun SettingsScreenContent(
                     val labels = sectionLabels
                     val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info, Res.drawable.ic_desktop_channels, Res.drawable.ic_settings, Res.drawable.ic_desktop_channels, Res.drawable.ic_desktop_channels)
                     labels.forEachIndexed { index, label ->
-                        NavigationDrawerItem(label = { Text(stringResource(label)) }, selected = index == section, onClick = { section = index }, icon = { Icon(painterResource(icons[index]), null, Modifier.size(24.dp)) })
+                        NavigationDrawerItem(label = { Text(stringResource(label)) }, selected = index == section, onClick = { section = index }, icon = { Icon(painterResource(icons[index]), null, Modifier.size(24.dp)) }, modifier = Modifier.padding(start = if (index >= 8) 16.dp else 0.dp))
                     }
                 }
             }
@@ -305,6 +306,7 @@ private fun SettingsScreenContent(
                     7 -> key(section) { tenantPanel(TenantPanelSection.SUPER_ADMIN) }
                     8 -> if (tenantAdminActive) key(section) { tenantPanel(TenantPanelSection.TENANTS) }
                     9 -> if (tenantAdminActive) key(section) { tenantPanel(TenantPanelSection.CHANNELS) }
+                    else -> Unit
                 }
             }
             if (!desktop || section == 0) {

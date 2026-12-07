@@ -116,6 +116,17 @@ class PttControllerTest {
      * Foreground, so the history capture stays inert for the pre-existing floor-state tests;
      * the capture's own behaviour has its tests in history/.
      */
+    @Test fun universalManagedRelayDoesNotDialBeforeEnrollment() = runTest {
+        val settings = AppSettings()
+        // The universal test build has no embedded family credential.
+        assertTrue(settings.requiresInvite)
+        val (controller, connection, _) = harness(this, settings, enforceInviteActivation = true)
+        controller.start()
+        advanceTimeBy(15_000)
+        assertEquals(0, connection.connectCalls)
+        controller.stop()
+    }
+
     private fun inertHistory(
         scope: TestScope,
         player: FakePlayer,
@@ -141,6 +152,7 @@ class PttControllerTest {
             settings
         },
         settingsChanges: Flow<AppSettings>? = null,
+        enforceInviteActivation: Boolean = false,
     ): Triple<PttController, FakeConnection, Pair<FakeRecorder, FakePlayer>> {
         val connection = FakeConnection()
         val recorder = FakeRecorder()
@@ -156,6 +168,7 @@ class PttControllerTest {
             historyCapture = historyCapture,
             historyPlayback = historyPlayback,
             settingsChanges = settingsChanges,
+            enforceInviteActivation = enforceInviteActivation,
         )
         return Triple(controller, connection, recorder to player)
     }

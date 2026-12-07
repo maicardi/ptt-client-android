@@ -52,9 +52,10 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
                         credential = existing
                         code = ""
                     }
-                    val access = api.memberships(existing.token)
+                    val enrolled = checkNotNull(existing)
+                    val access = api.memberships(enrolled.token)
                     val selected = access.firstNotNullOfOrNull { row ->
-                        val catalog = api.catalog(existing.token, row.tenant.id)
+                        val catalog = api.catalog(enrolled.token, row.tenant.id)
                         catalog.channels.firstOrNull { it.enabled && !it.requiresPin }?.let { TenantChannel(row.tenant.id, it.id) }
                             ?: catalog.channels.firstOrNull { it.enabled }?.let { TenantChannel(row.tenant.id, it.id) }
                     }

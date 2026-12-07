@@ -90,7 +90,7 @@ kotlin {
         }
         androidMain.get().dependencies {
             implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-            implementation("androidx.activity:activity-compose:1.10.1")
+            implementation(libs.androidx.activity.compose)
             // CompileSdk-36 protection, identical to :shared/:core — see their comments.
             implementation(project.dependencies.enforcedPlatform(libs.androidx.compose.bom.get()))
         }
