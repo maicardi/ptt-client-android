@@ -73,8 +73,10 @@ compose.desktop {
                 TargetFormat.Dmg,
             )
             packageName = "WalkieTalkie"
-            packageVersion = System.getenv("PTT_DESKTOP_PACKAGE_VERSION") ?: appVersionName
+            packageVersion = appVersionName
             linux {
+                // The CI build suffix is a Debian-only version; MSI/EXE and DMG retain SemVer.
+                debPackageVersion = System.getenv("PTT_DESKTOP_PACKAGE_VERSION") ?: appVersionName
                 iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/family_app_icon.png"))
             }
         }
