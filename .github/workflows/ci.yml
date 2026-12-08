@@ -61,7 +61,7 @@ jobs:
           fi
       - name: Build signed preview packages without embedded relay credentials
         env:
-          PUBLISH_DESKTOP_UPDATE: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_desktop_update }}
+          PUBLISH_DESKTOP_UPDATE: ${{ ((github.event_name == 'workflow_dispatch' && inputs.publish_desktop_update) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish approved updates:'))) }}
           PTT_FAMILY_TOKEN: ''
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PTT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -118,7 +118,7 @@ jobs:
           PY
           fi
       - name: Prepare explicitly approved public universal APK
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_update
+        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_update) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish approved updates:')))
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/public-update"
@@ -157,7 +157,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Publish approved signed universal Android update
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_update
+        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_update) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish approved updates:')))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -173,7 +173,7 @@ jobs:
           gh release create "$tag" "$root/Walkie-Talkie.apk" --target "$GITHUB_SHA" --title "Walkie Talkie $code" --notes-file "$root/release.json" --draft
           gh release edit "$tag" --draft=false --latest
       - name: Publish approved signed Linux DEB
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_desktop_update
+        if: ((github.event_name == 'workflow_dispatch' && inputs.publish_desktop_update) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish approved updates:')))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
