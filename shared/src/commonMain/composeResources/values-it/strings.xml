@@ -356,4 +356,5 @@
     <string name="release_notes_presence">Utenti connessi visibili negli elenchi dei canali Multi-RX.</string>
     <string name="release_notes_updates">Verifica automatica degli aggiornamenti e diagnostica Desktop.</string>
     <string name="release_notes_continue">Continua</string>
+    <string name="release_notes_mode_buttons">Pulsanti DND e toggle più distanziati dal PTT e di colore giallo quando attivi.</string>
 </resources>

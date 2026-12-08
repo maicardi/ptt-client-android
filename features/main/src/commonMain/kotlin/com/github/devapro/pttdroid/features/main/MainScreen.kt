@@ -1,6 +1,8 @@
 package com.github.devapro.pttdroid.features.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
@@ -409,7 +411,11 @@ private fun TalkControl(
     onTogglePttMode: (() -> Unit)? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box {
+        val showModes = !childMode && (onTogglePttMode != null || onToggleDnd != null)
+        // Reserve lateral space outside the disc's gesture target. The parent still clamps
+        // this width on narrow screens, while the central PTT keeps its existing diameter.
+        Box(Modifier.width(diameter + if (showModes) 64.dp else 0.dp)
+            .height(diameter + if (showModes) 12.dp else 0.dp)) {
         PTTButton(
             status = status,
             enabled = enabled,
@@ -420,11 +426,13 @@ private fun TalkControl(
                 onAction(if (isTransmitting) MainAction.StopSpeak else MainAction.Speak)
             },
             toggleMode = toggleMode,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
         if (!childMode) {
             onTogglePttMode?.let { click ->
                 RadioModeButton(Modifier.align(Alignment.TopStart), toggleMode, !isTransmitting,
-                    Res.drawable.ic_ptt_mode, stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
+                    if (toggleMode) Res.drawable.ic_ptt_mode_on else Res.drawable.ic_ptt_mode,
+                    stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
             }
             onToggleDnd?.let { click ->
                 RadioModeButton(Modifier.align(Alignment.TopEnd), dnd, !isTransmitting && dndChangeEnabled,
@@ -476,10 +484,15 @@ private fun TalkControl(
 private fun RadioModeButton(modifier: Modifier, active: Boolean, enabled: Boolean,
     glyph: org.jetbrains.compose.resources.DrawableResource, description: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // Amber must stay unmistakable in both light and dark themes, even when a busy radio
+    // temporarily prevents changes. Inactive buttons use the neutral surface and outline.
+    val fill = if (active) Color(0xFFFFC107) else colors.surfaceVariant
+    val ink = if (active) Color(0xFF302100) else colors.onSurfaceVariant
     IconButton(onClick = onClick, enabled = enabled,
-        modifier = modifier.size(48.dp).background(if (active) colors.primaryContainer else colors.surfaceVariant, CircleShape)) {
+        modifier = modifier.size(48.dp).background(fill, CircleShape)
+            .border(1.dp, if (active) Color(0xFFB88400) else colors.outline, CircleShape)) {
         Icon(painterResource(glyph), contentDescription = description,
-            tint = if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
+            tint = ink.copy(alpha = if (enabled || active) 1f else 0.55f))
     }
 }
 
