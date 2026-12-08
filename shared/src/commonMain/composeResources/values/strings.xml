@@ -336,4 +336,12 @@
     <string name="tenant_own_radio_registered">Desktop registered</string>
     <string name="tenant_own_radio_available">Direct activation available</string>
     <string name="tenant_own_radio_activate">Activate Desktop and use channel</string>
+    <string name="tenant_rx_primary">TX + RX · Main channel (always active)</string>
+    <string name="tenant_rx_no_permission">This device has no permission to listen to additional channels. Ask your tenant administrator.</string>
+    <string name="tenant_rx_loading">Channel list not available yet. Refresh to retry.</string>
+    <string name="tenant_rx_refresh">Refresh channels</string>
+    <string name="tenant_rx_not_active">Activate a radio access before configuring Multi-RX.</string>
+    <string name="tenant_rx_apply">Apply Multi-RX selection</string>
+    <string name="tenant_rx_saved">Multi-RX selection saved.</string>
+    <string name="tenant_rx_primary_group">Main channel</string>
 </resources>

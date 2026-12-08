@@ -19,6 +19,7 @@ import com.github.devapro.pttdroid.features.api.settings.SettingsScreenFactory
 import com.github.devapro.pttdroid.ui.LocalPttUiEffects
 import com.github.devapro.pttdroid.ui.rememberPttUiEvents
 import org.koin.compose.koinInject
+import com.github.devapro.pttdroid.shared.resources.tenant_rx_not_active
 
 /**
  * The Settings screen's root: seeding, the pop, and event collection all live here now, which is
@@ -94,8 +95,13 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
                     true
                 } else false
             } }) else null,
-            multiRxSettings = if (settings?.let { !it.childMode && it.tenantId == null && directory.supported(it) } == true) ({
-                MultiRxAuthorization(repository, directory, settings?.multiRxEnabled == true)
+            multiRxSettings = if (settings?.childMode == false) ({
+                val current = settings
+                when {
+                    current?.tenantId != null -> TenantMultiRxSettings(repository, directory, current)
+                    current != null && directory.supported(current) -> MultiRxAuthorization(repository, directory, current.multiRxEnabled)
+                    else -> androidx.compose.material3.Text(org.jetbrains.compose.resources.stringResource(com.github.devapro.pttdroid.shared.resources.Res.string.tenant_rx_not_active))
+                }
             }) else null,
             state = state,
             diagnostics = diagnostics,
