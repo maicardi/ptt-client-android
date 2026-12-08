@@ -11,4 +11,12 @@
     <!-- Referenced from res/xml/ptt_widget_info.xml (android:description), which is Android XML
          and cannot reach a CMP resource. Not used from Kotlin, so it lives only here. -->
     <string name="widget_description">Push-to-talk status and transmit toggle</string>
+    <string name="update_available">Walkie Talkie update</string>
+    <string name="update_message">Version %1$s (build %2$d) is available.</string>
+    <string name="update_downloading">Downloading and verifying the signed APK…</string>
+    <string name="update_failed">Update failed. Try again later.</string>
+    <string name="update_ready">Update verified. Tap Install and confirm in Android. If Android asks for permission, enable installation from this app, return and tap Install again.</string>
+    <string name="update_install">Install</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
 </resources>

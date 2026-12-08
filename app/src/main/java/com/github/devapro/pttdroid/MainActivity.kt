@@ -263,6 +263,10 @@ class MainActivity : ComponentActivity() {
                 // models; the only thing threaded through here is this Activity's effects host.
                 CompositionLocalProvider(LocalPttUiEffects provides uiEffects) {
                     Navigator(MainScreen)
+                    val radio by pttController.state.collectAsState()
+                    val rx by multiRxCoordinator.state.collectAsState()
+                    AndroidUpdatePrompt(this@MainActivity, settings.childMode,
+                        radio.isTransmitting || radio.isRequestingFloor || radio.isReceiving || rx.busy || radio.historyPlayingId != null)
                 }
             }
         }

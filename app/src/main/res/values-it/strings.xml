@@ -1,3 +1,11 @@
 <resources>
     <string name="widget_description">Stato del push-to-talk e comando di trasmissione</string>
+    <string name="update_available">Aggiornamento Walkie Talkie</string>
+    <string name="update_message">È disponibile la versione %1$s (build %2$d).</string>
+    <string name="update_downloading">Download e verifica della firma APK…</string>
+    <string name="update_failed">Aggiornamento non riuscito. Riprova più tardi.</string>
+    <string name="update_ready">Aggiornamento verificato. Premi Installa e conferma in Android. Se Android richiede un permesso, consenti l\'installazione da questa app, torna indietro e premi nuovamente Installa.</string>
+    <string name="update_install">Installa</string>
+    <string name="update_download">Scarica</string>
+    <string name="update_later">Più tardi</string>
 </resources>

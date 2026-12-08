@@ -1,6 +1,11 @@
 name: CI
 on:
   workflow_dispatch:
+    inputs:
+      publish_update:
+        description: 'Publish tested universal Android APK to the update channel'
+        type: boolean
+        default: false
   push:
     branches: [main, 'feature/multitenant']
 
@@ -31,6 +36,8 @@ jobs:
     needs: multitenant-preview
     runs-on: ubuntu-latest
     environment: PTT_FAMILY_TOKEN
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,6 +88,29 @@ jobs:
           echo "Verified release signing certificate SHA-256: $fingerprint"
           echo "Android versionCode: $PTT_ANDROID_VERSION_CODE"
           cp desktopApp/build/compose/binaries/main/deb/*.deb "$RUNNER_TEMP/multitenant-private/"
+      - name: Prepare explicitly approved public universal APK
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_update
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/public-update"
+          cp "$RUNNER_TEMP/multitenant-private/Walkie-Talkie-multitenant-preview.apk" "$RUNNER_TEMP/public-update/Walkie-Talkie.apk"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
+          aapt="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          "$aapt" dump badging "$RUNNER_TEMP/public-update/Walkie-Talkie.apk" > "$RUNNER_TEMP/public-update/badging.txt"
+          python3 - "$RUNNER_TEMP/public-update" "$((1000000 + GITHUB_RUN_NUMBER))" <<'PY'
+          import hashlib, json, pathlib, re, sys
+          root = pathlib.Path(sys.argv[1])
+          code = int(sys.argv[2])
+          apk = root / 'Walkie-Talkie.apk'
+          badging = (root / 'badging.txt').read_text()
+          package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.M)
+          assert package and package[1] == 'com.github.maicardi.walkietalkie.family' and int(package[2]) == code
+          assert 0 < apk.stat().st_size <= 200 * 1024 * 1024
+          (root / 'release.json').write_text(json.dumps({
+              'packageName': package[1], 'versionCode': code, 'versionName': package[3],
+              'sha256': hashlib.sha256(apk.read_bytes()).hexdigest(), 'size': apk.stat().st_size
+          }))
+          PY
       - name: Encrypt preview archive separately from compilation
         env:
           ARCHIVE_PASSPHRASE: ${{ secrets.PTT_FAMILY_TOKEN }}
@@ -97,9 +127,25 @@ jobs:
           path: dist/walkie-talkie-multitenant-preview.tar.gz.gpg
           if-no-files-found: error
           retention-days: 7
+      - name: Publish approved signed universal Android update
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          code=$((1000000 + GITHUB_RUN_NUMBER))
+          tag="walkie-talkie-update-$code"
+          root="$RUNNER_TEMP/public-update"
+          # Each version is immutable. A draft is invisible to update clients until the APK is uploaded.
+          if gh release view "$tag" --json isDraft --jq .isDraft > "$root/draft.txt" 2>/dev/null; then
+            [[ "$(cat "$root/draft.txt")" == true ]] || { echo "::error::This version was already published"; exit 1; }
+            gh release delete "$tag" --yes
+          fi
+          gh release create "$tag" "$root/Walkie-Talkie.apk" --target "$GITHUB_SHA" --title "Walkie Talkie $code" --notes-file "$root/release.json" --draft
+          gh release edit "$tag" --draft=false --latest
       - name: Clean up private build files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/multitenant-private" "$RUNNER_TEMP/multitenant-signing.jks"
+        run: rm -rf "$RUNNER_TEMP/multitenant-private" "$RUNNER_TEMP/multitenant-signing.jks" "$RUNNER_TEMP/public-update"
 
   family:
     if: github.ref == 'refs/heads/main'
