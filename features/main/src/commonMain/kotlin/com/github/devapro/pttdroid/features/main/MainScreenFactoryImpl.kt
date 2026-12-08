@@ -148,7 +148,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         if (!settings.childMode && settings.tenantId != null && showRx) {
             val allPresence = com.github.devapro.pttdroid.ui.rememberTenantRxPresence(directory, settings, memberships)
             val primary = TenantChannel(settings.tenantId!!, settings.channel)
-            val primaryPresence = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId) mapOf(primary to state.ptt.listeners) else emptyMap()
+            val primaryPresence = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId && state.ptt.channel == primary.channel) mapOf(primary to state.ptt.listeners) else emptyMap()
             TenantMultiRxDialog(memberships, tenantCatalogs, primary, settings.tenantRx, rxState,
                 onDismiss = { showRx = false }, onSave = { selected -> showRx = false; scope.launch { settingsRepository.setTenantRx(selected) } },
                 onPin = { access -> showRx = false; rxPin = access }, presence = allPresence + primaryPresence)

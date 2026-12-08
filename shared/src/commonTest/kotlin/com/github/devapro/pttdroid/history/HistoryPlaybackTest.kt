@@ -119,6 +119,23 @@ class HistoryPlaybackTest {
     }
 
     @Test
+    fun `interrupted DND playback stays unheard until a complete replay`() = runTest(UnconfinedTestDispatcher()) {
+        val (store, original) = storeWith(frames = 3)
+        val record = original.copy(unheard = true)
+        store.deleteRecord(original.id)
+        store.addRecord(record, Wav.toWav(ByteArray(3 * AudioConfig.FRAME_BYTES)))
+        val playback = HistoryPlayback(RecordingPlayer(), store, this)
+        playback.play(record)
+        advanceTimeBy(40)
+        playback.stop()
+        assertTrue(store.recordsNow().single().unheard)
+        playback.play(record)
+        advanceTimeBy(200)
+        testScheduler.runCurrent()
+        assertFalse(store.recordsNow().single().unheard)
+    }
+
+    @Test
     fun `starting a second record cuts over from the first`() {
         runTest(UnconfinedTestDispatcher()) {
             val (store, first) = storeWith(frames = 4)

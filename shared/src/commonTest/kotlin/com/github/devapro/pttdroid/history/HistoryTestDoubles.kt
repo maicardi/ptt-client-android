@@ -45,6 +45,10 @@ class FakeHistoryStore : HistoryStore {
         if (nowMs > _lastViewedAt.value) _lastViewedAt.value = nowMs
     }
 
+    override suspend fun markListened(id: String) {
+        _records.update { list -> list.map { if (it.id == id) it.copy(unheard = false) else it } }
+    }
+
     override suspend fun wavOf(record: VoiceRecord): ByteArray? = files[record.fileName]
 
     override suspend fun pruneOrphans() = Unit
