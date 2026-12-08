@@ -501,7 +501,7 @@ private fun AudioLevelMeter(sample: RadioAudioSample?, status: PttUiStatus, modi
     val tx = status == PttUiStatus.TRANSMITTING
     val active = tx || status == PttUiStatus.RECEIVING || (fresh && status == PttUiStatus.READY)
     val level = if (fresh && active) sample?.level ?: 0f else 0f
-    val color = if (tx) PttUiStatus.TRANSMITTING.color else PttUiStatus.RECEIVING.color
+    val color = Color(if (tx) PttUiStatus.TRANSMITTING.argb else PttUiStatus.RECEIVING.argb)
     val neutral = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)) {
