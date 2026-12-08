@@ -24,6 +24,10 @@ internal fun TenantMultiRxSettings(repository: SettingsRepository, directory: Ch
     val catalogs by directory.tenantCatalogs.collectAsState()
     val coordinator = koinInject<MultiRxCoordinator>()
     val state by coordinator.state.collectAsState()
+    val controller = koinInject<com.github.devapro.pttdroid.domain.PttController>()
+    val radio by controller.state.collectAsState()
+    val presence = com.github.devapro.pttdroid.ui.rememberTenantRxPresence(directory, settings, memberships)
+    val primaryPresence = if (radio.isConnected && radio.tenantId == primary.tenantId && radio.channel == primary.channel) mapOf(primary to radio.listeners) else emptyMap()
     val scope = rememberCoroutineScope()
     var draft by remember(settings.tenantRx, primary) { mutableStateOf(settings.tenantRx - primary) }
     var busy by remember { mutableStateOf(false) }
@@ -63,7 +67,7 @@ internal fun TenantMultiRxSettings(repository: SettingsRepository, directory: Ch
             if (!busy) { draft = it; saved = false }
         }, onPin = { access ->
             pin = ""; rememberPin = false; issue = access
-        })
+        }, presence = presence + primaryPresence)
     }
     issue?.let { access ->
         AlertDialog(onDismissRequest = { issue = null; pin = "" },

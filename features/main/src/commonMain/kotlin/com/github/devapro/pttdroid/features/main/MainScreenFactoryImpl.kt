@@ -68,6 +68,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val loadedSettings by settingsRepository.settings.collectAsState(initial = null)
         val settings = loadedSettings ?: return
         val historyUnread by historyBadge.unread.collectAsState()
+        val unheardCount by historyBadge.unheardCount.collectAsState()
 
         rememberPttUiEvents(viewModel.event, effects)
 
@@ -127,6 +128,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             })
         }
         val currentIssue = issue?.takeIf { it.tenantId == settings.tenantId }
+        com.github.devapro.pttdroid.ui.ReleaseNotesOnLaunch(settingsRepository, !settings.childMode && !showPin && !unlock)
         if (showPin && currentIssue != null) {
             ChannelPinDialog(currentIssue, catalog?.channels?.firstOrNull { it.id == currentIssue.channel },
                 onDismiss = { showPin = false }, onSubmit = { pin, remember ->
@@ -144,15 +146,19 @@ class MainScreenFactoryImpl : MainScreenFactory {
             if (settings.childMode || showPin || (settings.tenantId == null && !settings.multiRxEnabled)) { showRx = false; rxPin = null }
         }
         if (!settings.childMode && settings.tenantId != null && showRx) {
-            TenantMultiRxDialog(memberships, tenantCatalogs, TenantChannel(settings.tenantId!!, settings.channel), settings.tenantRx, rxState,
+            val allPresence = com.github.devapro.pttdroid.ui.rememberTenantRxPresence(directory, settings, memberships)
+            val primary = TenantChannel(settings.tenantId!!, settings.channel)
+            val primaryPresence = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId) mapOf(primary to state.ptt.listeners) else emptyMap()
+            TenantMultiRxDialog(memberships, tenantCatalogs, primary, settings.tenantRx, rxState,
                 onDismiss = { showRx = false }, onSave = { selected -> showRx = false; scope.launch { settingsRepository.setTenantRx(selected) } },
-                onPin = { access -> showRx = false; rxPin = access })
+                onPin = { access -> showRx = false; rxPin = access }, presence = allPresence + primaryPresence)
         } else if (!settings.childMode && settings.multiRxEnabled && showRx) {
             MultiRxDialog(currentCatalog?.channels.orEmpty(), settings.channel, settings.rxChannels, rxState,
                 onDismiss = { showRx = false }, onSave = { selected ->
                     showRx = false
                     scope.launch { settingsRepository.setRxChannels(selected) }
-                }, onPin = { access -> showRx = false; rxPin = access })
+                }, onPin = { access -> showRx = false; rxPin = access },
+                presence = presence + (if (state.ptt.isConnected) mapOf(state.ptt.channel to state.ptt.listeners) else emptyMap()))
         }
         if (!settings.childMode && (settings.multiRxEnabled || settings.tenantId != null)) rxPin?.let { access ->
             ChannelPinDialog(access, (if (access.tenantId == null) currentCatalog else tenantCatalogs[access.tenantId])?.channels?.firstOrNull { it.id == access.channel },
@@ -215,6 +221,19 @@ class MainScreenFactoryImpl : MainScreenFactory {
             availableChannels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id } ?: if (settings.tenantId != null) (1..20).toList() else null,
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
             pttToggle = settings.pttToggle,
+            unheardCount = unheardCount,
+            dnd = settings.doNotDisturb,
+            dndChangeEnabled = !state.ptt.isReceiving && !rxState.busy && state.ptt.historyPlayingId == null,
+            onTogglePttMode = if (settings.childMode) null else ({
+                val live = controller.state.value
+                if (!live.isTransmitting && !live.isRequestingFloor) scope.launch { settingsRepository.setPttToggle(!settings.pttToggle) }
+            }),
+            onToggleDnd = if (settings.childMode) null else ({
+                val live = controller.state.value
+                if (!live.isTransmitting && !live.isRequestingFloor && !live.isReceiving && !rxState.busy && live.historyPlayingId == null) {
+                    scope.launch { settingsRepository.setDoNotDisturb(!settings.doNotDisturb) }
+                }
+            }),
             rxPanel = if (settings.childMode || !directory.supported(settings)) null else if (settings.tenantId != null) {
                 if (tenantRxAvailable || settings.tenantRx.isNotEmpty()) ({ TenantMultiRxPanel(settings.tenantRx, rxState) { showRx = true } }) else null
             } else if (!settings.multiRxEnabled) null else ({

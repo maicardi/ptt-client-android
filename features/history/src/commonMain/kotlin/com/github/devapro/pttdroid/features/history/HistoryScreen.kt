@@ -166,6 +166,8 @@ private fun HistoryRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (record.unheard) Text(stringResource(Res.string.history_unheard),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "$stamp · ${formatDuration(record.durationMs)}",

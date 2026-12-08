@@ -1,5 +1,8 @@
 package com.github.devapro.pttdroid.features.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -109,6 +112,11 @@ fun MainScreen(
     occupiedChannels: Map<Int, List<String>> = emptyMap(),
     tenantSelector: (@Composable () -> Unit)? = null,
     childTenantName: String = "",
+    unheardCount: Int = 0,
+    dnd: Boolean = false,
+    dndChangeEnabled: Boolean = true,
+    onToggleDnd: (() -> Unit)? = null,
+    onTogglePttMode: (() -> Unit)? = null,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -155,7 +163,9 @@ fun MainScreen(
                     // record actually arrived: the badge is the whole cue — no notification.
                     BadgedBox(
                         badge = {
-                            if (historyUnread) {
+                            if (unheardCount > 0) {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) { Text(unheardCount.toString()) }
+                            } else if (historyUnread) {
                                 Badge(containerColor = MaterialTheme.colorScheme.error)
                             }
                         },
@@ -256,6 +266,10 @@ fun MainScreen(
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
                         toggleMode = pttToggle,
                         onAction = onAction,
+                        dnd = dnd,
+                        dndChangeEnabled = dndChangeEnabled,
+                        onToggleDnd = onToggleDnd,
+                        onTogglePttMode = onTogglePttMode,
                     )
                 }
             } else {
@@ -305,6 +319,10 @@ fun MainScreen(
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
                         toggleMode = pttToggle,
                         onAction = onAction,
+                        dnd = dnd,
+                        dndChangeEnabled = dndChangeEnabled,
+                        onToggleDnd = onToggleDnd,
+                        onTogglePttMode = onTogglePttMode,
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                 }
@@ -385,8 +403,13 @@ private fun TalkControl(
     onAction: (MainAction) -> Unit,
     toggleMode: Boolean = false,
     childMode: Boolean = false,
+    dnd: Boolean = false,
+    dndChangeEnabled: Boolean = true,
+    onToggleDnd: (() -> Unit)? = null,
+    onTogglePttMode: (() -> Unit)? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
         PTTButton(
             status = status,
             enabled = enabled,
@@ -398,6 +421,17 @@ private fun TalkControl(
             },
             toggleMode = toggleMode,
         )
+        if (!childMode) {
+            onTogglePttMode?.let { click ->
+                RadioModeButton(Modifier.align(Alignment.TopStart), toggleMode, !isTransmitting,
+                    Res.drawable.ic_ptt_mode, stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
+            }
+            onToggleDnd?.let { click ->
+                RadioModeButton(Modifier.align(Alignment.TopEnd), dnd, !isTransmitting && dndChangeEnabled,
+                    Res.drawable.ic_dnd, stringResource(if (dnd) Res.string.quick_dnd_on else Res.string.quick_dnd_off), click)
+            }
+        }
+        }
 
         Spacer(modifier = Modifier.height(18.dp))
 
@@ -435,6 +469,17 @@ private fun TalkControl(
                 Text(stringResource(Res.string.permission_grant))
             }
         }
+    }
+}
+
+@Composable
+private fun RadioModeButton(modifier: Modifier, active: Boolean, enabled: Boolean,
+    glyph: org.jetbrains.compose.resources.DrawableResource, description: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    IconButton(onClick = onClick, enabled = enabled,
+        modifier = modifier.size(48.dp).background(if (active) colors.primaryContainer else colors.surfaceVariant, CircleShape)) {
+        Icon(painterResource(glyph), contentDescription = description,
+            tint = if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
     }
 }
 

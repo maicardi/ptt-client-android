@@ -37,12 +37,13 @@ internal fun TenantMultiRxPanel(selected: Set<TenantChannel>, state: MultiRxStat
 
 @Composable
 internal fun TenantMultiRxDialog(memberships: List<TenantAccess>, catalogs: Map<String, ChannelCatalog>, primary: TenantChannel,
-    selected: Set<TenantChannel>, state: MultiRxState, onDismiss: () -> Unit, onSave: (Set<TenantChannel>) -> Unit, onPin: (ChannelAccessIssue) -> Unit) {
+    selected: Set<TenantChannel>, state: MultiRxState, onDismiss: () -> Unit, onSave: (Set<TenantChannel>) -> Unit, onPin: (ChannelAccessIssue) -> Unit,
+    presence: Map<TenantChannel, List<String>> = emptyMap()) {
     var draft by remember(selected) { mutableStateOf(selected) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(Res.string.tenant_rx)) }, text = {
         Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
             TenantRxSelection(memberships, catalogs, primary, draft, state,
-                onChange = { draft = it }, onPin = onPin)
+                onChange = { draft = it }, onPin = onPin, presence = presence)
         }
     }, confirmButton = { TextButton(onClick = { onSave(draft - primary) }) { Text(stringResource(Res.string.desktop_apply)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.desktop_cancel)) } })

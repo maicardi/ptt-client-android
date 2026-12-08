@@ -342,4 +342,18 @@
     <string name="updater_unsupported">Aggiornamenti automatici non disponibili</string>
     <string name="updater_idle">Aggiornamenti non ancora verificati</string>
     <string name="updater_check_now">Verifica aggiornamenti</string>
+    <string name="quick_ptt_hold">PTT: tieni premuto</string>
+    <string name="quick_ptt_toggle">PTT: tocca per parlare o terminare</string>
+    <string name="quick_dnd_on">Non disturbare: attivo</string>
+    <string name="quick_dnd_off">Non disturbare: disattivo</string>
+    <string name="history_unheard">Non ascoltato</string>
+    <string name="rx_presence_unknown">Presenza non disponibile</string>
+    <string name="rx_presence_empty">Nessun utente</string>
+    <string name="rx_presence_names">Utenti: %1$s</string>
+    <string name="release_notes_title">Novità</string>
+    <string name="release_notes_dnd">Non disturbare con segnale di ricezione e messaggi vocali non ascoltati nella cronologia.</string>
+    <string name="release_notes_ptt">Cambio rapido tra PTT a pressione e a tocco.</string>
+    <string name="release_notes_presence">Utenti connessi visibili negli elenchi dei canali Multi-RX.</string>
+    <string name="release_notes_updates">Verifica automatica degli aggiornamenti e diagnostica Desktop.</string>
+    <string name="release_notes_continue">Continua</string>
 </resources>

@@ -362,4 +362,18 @@
     <string name="updater_unsupported">Automatic updates unavailable</string>
     <string name="updater_idle">Updates not checked yet</string>
     <string name="updater_check_now">Check for updates</string>
+    <string name="quick_ptt_hold">PTT: hold to talk</string>
+    <string name="quick_ptt_toggle">PTT: tap to talk or stop</string>
+    <string name="quick_dnd_on">Do not disturb: on</string>
+    <string name="quick_dnd_off">Do not disturb: off</string>
+    <string name="history_unheard">Not listened to</string>
+    <string name="rx_presence_unknown">Presence unavailable</string>
+    <string name="rx_presence_empty">No users</string>
+    <string name="rx_presence_names">Users: %1$s</string>
+    <string name="release_notes_title">What’s new</string>
+    <string name="release_notes_dnd">Do not disturb with a receive tone and unheard voice messages in history.</string>
+    <string name="release_notes_ptt">Quick switch between hold-to-talk and toggle PTT.</string>
+    <string name="release_notes_presence">Connected users shown in Multi-RX channel lists.</string>
+    <string name="release_notes_updates">Automatic update checks and Desktop diagnostics.</string>
+    <string name="release_notes_continue">Continue</string>
 </resources>

@@ -49,7 +49,8 @@ internal fun MultiRxPanel(active: Int, selected: Set<Int>, catalog: List<Channel
 
 @Composable
 internal fun MultiRxDialog(catalog: List<ChannelInfo>, active: Int, initial: Set<Int>, rx: MultiRxState,
-    onDismiss: () -> Unit, onSave: (Set<Int>) -> Unit, onPin: (ChannelAccessIssue) -> Unit) {
+    onDismiss: () -> Unit, onSave: (Set<Int>) -> Unit, onPin: (ChannelAccessIssue) -> Unit,
+    presence: Map<Int, List<String>> = emptyMap()) {
     var selected by remember(initial, active) { mutableStateOf(initial + active) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -71,6 +72,8 @@ internal fun MultiRxDialog(catalog: List<ChannelInfo>, active: Int, initial: Set
                                 channel.id in initial -> stringResource(Res.string.rx_connecting)
                                 else -> ""
                             }, style = MaterialTheme.typography.labelSmall)
+                            val names = if (channel.id in rx.connected) rx.listeners[channel.id] ?: presence[channel.id] else presence[channel.id]
+                            com.github.devapro.pttdroid.ui.ChannelPresenceText(names)
                         }
                         if (issue != null && issue.code != "channel_disabled" && issue.code != "channel_pin_rate_limited") {
                             TextButton(onClick = { onPin(issue) }) { Text("PIN") }

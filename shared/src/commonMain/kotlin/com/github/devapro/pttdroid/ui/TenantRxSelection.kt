@@ -15,7 +15,8 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun TenantRxSelection(memberships: List<TenantAccess>, catalogs: Map<String, ChannelCatalog>,
     primary: TenantChannel, selected: Set<TenantChannel>, state: MultiRxState,
-    onChange: (Set<TenantChannel>) -> Unit, onPin: (ChannelAccessIssue) -> Unit) {
+    onChange: (Set<TenantChannel>) -> Unit, onPin: (ChannelAccessIssue) -> Unit,
+    presence: Map<TenantChannel, List<String>> = emptyMap()) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (memberships.isNotEmpty() && memberships.none { it.mayMultiRx && !it.tenant.suspended }) {
             Text(stringResource(Res.string.tenant_rx_no_permission), style = MaterialTheme.typography.bodySmall)
@@ -38,6 +39,8 @@ fun TenantRxSelection(memberships: List<TenantAccess>, catalogs: Map<String, Cha
                         if (isPrimary) Text(stringResource(Res.string.tenant_rx_primary), style = MaterialTheme.typography.labelSmall)
                         else if (issue != null) Text(stringResource(Res.string.rx_attention), style = MaterialTheme.typography.labelSmall)
                         else if (key in state.tenantConnected) Text(stringResource(Res.string.rx_connected), style = MaterialTheme.typography.labelSmall)
+                        val names = if (key in state.tenantConnected) state.tenantListeners[key] ?: presence[key] else presence[key]
+                        ChannelPresenceText(names)
                     }
                     if (!isPrimary && issue?.code in setOf("channel_pin_required", "channel_pin_invalid")) {
                         TextButton(onClick = { issue?.let(onPin) }) { Text("PIN") }

@@ -106,6 +106,17 @@ class DataStoreHistoryStoreTest {
     }
 
     @Test
+    fun `DND records remain unheard until explicitly listened to`() = runTest {
+        val deferred = record("dnd", endedAtMs = 300).copy(unheard = true)
+        store.addRecord(deferred, wav())
+        store.markAllSeen(400)
+        assertTrue(store.records.first().single().unheard)
+        assertTrue(store.deleteEndedAfter(200).isEmpty())
+        store.markListened(deferred.id)
+        assertFalse(store.records.first().single().unheard)
+    }
+
+    @Test
     fun `the seen-mark only moves forward`() = runTest {
         assertEquals(0L, store.lastViewedAt.first())
 
