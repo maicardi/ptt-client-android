@@ -42,6 +42,7 @@ import com.github.devapro.pttdroid.shared.resources.ic_stop
 import com.github.devapro.pttdroid.shared.resources.history
 import com.github.devapro.pttdroid.shared.resources.history_empty
 import com.github.devapro.pttdroid.shared.resources.history_unknown_sender
+import com.github.devapro.pttdroid.shared.resources.history_unheard
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
