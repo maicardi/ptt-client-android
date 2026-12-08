@@ -43,3 +43,7 @@ without weakening other environment protections. Do not copy secrets into source
 ## Invite-first setup and settings
 
 Android universal builds start in an invitation wizard for the managed relay; name and invite only, with optional QR scanning. A local/custom relay remains available through settings. Primary and legacy managed RX connections are blocked before enrollment. An existing secure device credential can be used to retry selection without consuming another invitation. Parental PIN enrollment takes place on first activation of child mode in Settings. Desktop Access, Super Admin, Tenants and Channels are distinct pages; administrative pages appear only while elevated and write immediately. A delegated or tenant administrator can enroll a separate server PIN on first administration.
+
+### Direct desktop radio enrollment
+
+While logged in as Super Admin, Access lists all non-suspended tenants. Select a tenant and channel and activate the Desktop directly, without generating or consuming an invitation. The client stores a separate radio credential in the secure vault, reuses it across tenant memberships, and preserves existing memberships. The ordinary radio remains usable after administrative logout. Android and ordinary devices still activate by invitation.

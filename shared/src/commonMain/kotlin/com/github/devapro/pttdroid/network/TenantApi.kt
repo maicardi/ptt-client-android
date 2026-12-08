@@ -33,6 +33,9 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable data class TenantConfiguration(val name: String, val maxDevices: Int, val memberInvites: Boolean, val suspended: Boolean)
 @Serializable private data class PinRequest(val pin: String)
 @Serializable private data class PinStatus(val configured: Boolean)
+@Serializable private data class OwnRadioRequest(val name: String, val deviceToken: String? = null) {
+    override fun toString() = "OwnRadioRequest(credentials=<redacted>)"
+}
 @Serializable private data class MemberInviteRequest(val allowed: Boolean)
 @Serializable private data class NameRequest(val name: String)
 @Serializable private data class InviteRequest(val role: TenantRole, val mayInvite: Boolean)
@@ -106,6 +109,9 @@ class TenantApi {
     private inline fun <reified T> decode(raw: String): T = json.decodeFromString<T>(raw)
     suspend fun activate(code: String, name: String, pin: String = "", existing: TenantCredential? = null): TenantCredential =
         decode(call(HttpMethod.Post, "/activate", existing?.token, body = json.encodeToString(ActivateRequest.serializer(), ActivateRequest(code, name, pin))))
+    suspend fun enrollOwnRadio(token: String, session: TenantAdminSession, tenant: String, name: String, existing: TenantCredential?): TenantCredential =
+        decode(call(HttpMethod.Post, "/super" + path(tenant) + "/own-radio", token, session,
+            json.encodeToString(OwnRadioRequest.serializer(), OwnRadioRequest(name, existing?.token))))
     suspend fun memberships(token: String): List<TenantAccess> = decode(call(HttpMethod.Get, "/tenants", token))
     suspend fun adminPinConfigured(token: String): Boolean = decode<PinStatus>(call(HttpMethod.Get, "/admin/pin", token)).configured
     suspend fun enrollAdminPin(token: String, pin: String) { call(HttpMethod.Post, "/admin/pin", token, body = json.encodeToString(PinRequest.serializer(), PinRequest(pin))) }
