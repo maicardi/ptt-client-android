@@ -407,9 +407,14 @@ private fun SettingsScreenContent(
                 HorizontalDivider()
                 ToggleRow(stringResource(Res.string.ptt_mode_toggle), stringResource(Res.string.ptt_mode_summary), form.pttToggle, { onAction(SettingsAction.EditSettings(SettingsEdit.PttToggle(it))) })
             }
+            if (!desktop && com.github.devapro.pttdroid.ui.LocalUpdateControls.current != null) SectionCard(stringResource(Res.string.desktop_about)) {
+                Text("Walkie Talkie " + com.github.devapro.pttdroid.shared.generated.AppVersion.NAME)
+                com.github.devapro.pttdroid.ui.UpdateControlsContent()
+            }
             if (desktop && section == 5) SectionCard(stringResource(Res.string.desktop_about)) {
                 Text("Walkie Talkie")
                 Text(com.github.devapro.pttdroid.shared.generated.AppVersion.NAME)
+                com.github.devapro.pttdroid.ui.UpdateControlsContent()
                 val codec = if (radio.isConnected) radio.activeEncoding ?: radio.nextEncoding else null
                 Text("Protocol: " + if (radio.isConnected && radio.protocolVersion > 0) "v${radio.protocolVersion}" else "—")
                 Text("Codec: " + when(codec) { "opus" -> "OPUS"; "pcm16le" -> "PCM"; else -> "—" })

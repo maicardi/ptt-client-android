@@ -81,6 +81,7 @@ fun main() {
         val repository = koinInject<SettingsRepository>()
         val settings by repository.settings.collectAsState(initial = AppSettings())
         val settingsViewModel = koinInject<SettingsViewModel>()
+        val updateControls = remember { com.github.devapro.pttdroid.ui.UpdateControls() }
         var showSettings by remember { mutableStateOf(false) }
         var settingsFrame by remember { mutableStateOf<java.awt.Frame?>(null) }
         var globalShortcut by remember { mutableStateOf<GlobalPttShortcut?>(null) }
@@ -144,7 +145,7 @@ fun main() {
                         val multiRx = koinInject<com.github.devapro.pttdroid.domain.MultiRxCoordinator>()
                         val radio by controller.state.collectAsState()
                         val rx by multiRx.state.collectAsState()
-                        DesktopUpdatePrompt(repository, settings.childMode,
+                        DesktopUpdatePrompt(repository, updateControls, settings.childMode,
                             radio.isTransmitting || radio.isRequestingFloor || radio.isReceiving || rx.busy || radio.historyPlayingId != null,
                             { exitApplication() })
                     }
@@ -170,6 +171,7 @@ fun main() {
                             LocalPttUiEffects provides effects,
                             LocalCloseSettingsWindow provides { closeSettings() },
                             LocalDesktopShortcutSettings provides { shortcut.Settings() },
+                            com.github.devapro.pttdroid.ui.LocalUpdateControls provides updateControls,
                         ) { SettingsScreen.Content() }
                     }
                 }

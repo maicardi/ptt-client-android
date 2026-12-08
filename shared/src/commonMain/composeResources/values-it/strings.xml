@@ -333,4 +333,13 @@
     <string name="tenant_device_unknown">Modello non ancora comunicato</string>
     <string name="tenant_self_protected">Super Admin · protetto da revoca accidentale</string>
     <string name="tenant_undo_remove_pin">Annulla rimozione</string>
+    <string name="updater_installed">Installata: %1$s</string>
+    <string name="updater_available">Disponibile: %1$s</string>
+    <string name="updater_checking">Verifica aggiornamenti…</string>
+    <string name="updater_current">Nessuna versione più recente disponibile</string>
+    <string name="updater_found">Nuovo aggiornamento disponibile</string>
+    <string name="updater_error">Verifica aggiornamenti non riuscita</string>
+    <string name="updater_unsupported">Aggiornamenti automatici non disponibili</string>
+    <string name="updater_idle">Aggiornamenti non ancora verificati</string>
+    <string name="updater_check_now">Verifica aggiornamenti</string>
 </resources>

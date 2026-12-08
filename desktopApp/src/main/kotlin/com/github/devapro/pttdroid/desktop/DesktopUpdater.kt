@@ -7,6 +7,9 @@ import androidx.compose.runtime.*
 import com.github.devapro.pttdroid.data.settings.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import com.github.devapro.pttdroid.ui.UpdateControls
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,21 +62,21 @@ private object DesktopUpdater {
     private fun newer(candidate: String, current: String): Boolean =
         command("/usr/bin/dpkg", "--compare-versions", candidate, "gt", current) != null
 
-    fun installed(): DesktopInstall? = runCatching {
-        if (!System.getProperty("os.name").startsWith("Linux", true) || System.getProperty("user.name") == "root") return null
-        if (command("/usr/bin/dpkg", "--print-architecture") != "amd64") return null
-        if (!File("/usr/bin/pkexec").canExecute() || !File("/usr/bin/openssl").canExecute()) return null
-        val launcher = File(ProcessHandle.current().info().command().orElseThrow()).canonicalFile
-        if (!launcher.path.startsWith("/opt/") || !launcher.canExecute()) return null
-        if (command("/usr/bin/dpkg-query", "-S", launcher.path)?.substringBefore(':') != PACKAGE) return null
-        val version = command("/usr/bin/dpkg-query", "-W", "-f=\${Version}", PACKAGE) ?: return null
+    fun installed(): DesktopInstall {
+        require(System.getProperty("os.name").startsWith("Linux", true) && System.getProperty("user.name") != "root") { "Requires Linux and a non-root session" }
+        require(command("/usr/bin/dpkg", "--print-architecture") == "amd64") { "Unsupported architecture" }
+        val version = requireNotNull(command("/usr/bin/dpkg-query", "-W", "-f=\${Version}", PACKAGE)) { "DEB not installed" }
+        val launchers = command("/usr/bin/dpkg-query", "-L", PACKAGE).orEmpty().lineSequence()
+            .filter { it.startsWith("/opt/") && it.contains("/bin/") }
+            .map(::File).filter { it.isFile && it.canExecute() && it.name.equals("WalkieTalkie", true) }.toList()
+        val launcher = launchers.firstOrNull() ?: error("Installed WalkieTalkie launcher not found")
         val props = Properties()
-        DesktopUpdater::class.java.getResourceAsStream("/desktop-update.properties")?.use { props.load(it) } ?: return null
+        requireNotNull(DesktopUpdater::class.java.getResourceAsStream("/desktop-update.properties")) { "Release certificate missing from this build" }.use { props.load(it) }
         val bytes = Base64.getDecoder().decode(props.getProperty("certificate"))
         val cert = CertificateFactory.getInstance("X.509").generateCertificate(bytes.inputStream())
-        if (cert.publicKey.algorithm != "RSA") return null
-        DesktopInstall(launcher, version, cert)
-    }.getOrNull()
+        require(cert.publicKey.algorithm == "RSA") { "Invalid release certificate" }
+        return DesktopInstall(launcher, version, cert)
+    }
 
     private fun connect(url: String): HttpURLConnection {
         var next = URL(url)
@@ -81,6 +84,8 @@ private object DesktopUpdater {
             require(next.protocol == "https" && next.host in hosts && next.port in setOf(-1, 443) && next.userInfo == null)
             val conn = next.openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.setRequestProperty("Cache-Control", "no-cache")
             conn.connectTimeout = 12_000
             conn.readTimeout = 20_000
             conn.setRequestProperty("User-Agent", "Walkie-Talkie-Desktop-Updater")
@@ -108,10 +113,12 @@ private object DesktopUpdater {
         } finally { conn.disconnect() }
     }
 
-    fun check(installed: DesktopInstall): DesktopRelease? {
+    fun check(installed: DesktopInstall, controls: UpdateControls): DesktopRelease? {
         val json = read("https://api.github.com/repos/$REPO/releases?per_page=100", 4 * 1024 * 1024)
-        return Json.parseToJsonElement(json.toString(Charsets.UTF_8)).jsonArray.mapNotNull(::parseDesktopRelease)
-            .filter { newer(it.version, installed.version) }.maxByOrNull { it.build }
+        val latest = Json.parseToJsonElement(json.toString(Charsets.UTF_8)).jsonArray.mapNotNull(::parseDesktopRelease)
+            .maxByOrNull { it.build } ?: error("No valid Desktop release found")
+        controls.available.value = latest.version
+        return latest.takeIf { newer(it.version, installed.version) }
     }
 
     fun download(installed: DesktopInstall, release: DesktopRelease): Downloaded {
@@ -171,6 +178,7 @@ private object DesktopUpdater {
     """.trimIndent().replace('§', '$')
 
     fun install(installed: DesktopInstall, files: Downloaded, release: DesktopRelease): Boolean {
+        require(File("/usr/bin/pkexec").canExecute() && File("/usr/bin/openssl").canExecute()) { "pkexec or openssl missing" }
         val key = Base64.getEncoder().encodeToString(installed.certificate.publicKey.encoded)
         val process = ProcessBuilder("/usr/bin/pkexec", "/bin/sh", "-c", installScript, "walkietalkie-update",
             files.deb.absolutePath, files.sig.absolutePath, key, release.version)
@@ -189,7 +197,7 @@ private object DesktopUpdater {
 }
 
 @Composable
-internal fun DesktopUpdatePrompt(repository: SettingsRepository, childMode: Boolean, busy: Boolean, exit: () -> Unit) {
+internal fun DesktopUpdatePrompt(repository: SettingsRepository, controls: UpdateControls, childMode: Boolean, busy: Boolean, exit: () -> Unit) {
     val scope = rememberCoroutineScope()
     var installed by remember { mutableStateOf<DesktopInstall?>(null) }
     var release by remember { mutableStateOf<DesktopRelease?>(null) }
@@ -201,16 +209,32 @@ internal fun DesktopUpdatePrompt(repository: SettingsRepository, childMode: Bool
     val italian = java.util.Locale.getDefault().language == "it"
     fun tr(it: String, en: String) = if (italian) it else en
     LaunchedEffect(childMode) {
-        if (childMode || repository.settings.first().childMode || release != null) return@LaunchedEffect
-        try {
-            val result = withContext(Dispatchers.IO) {
-                val local = DesktopUpdater.installed() ?: return@withContext null
-                local to DesktopUpdater.check(local)
+        if (childMode || repository.settings.first().childMode) return@LaunchedEffect
+        controls.request.collectLatest { request ->
+            if (request != 0) dismissed = false
+            while (true) {
+                controls.status.value = "checking"
+                controls.detail.value = ""
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val local = DesktopUpdater.installed()
+                        controls.installed.value = local.version
+                        local to DesktopUpdater.check(local, controls)
+                    }
+                    installed = result.first
+                    val found = result.second
+                    if (found != null && found.build != release?.build) dismissed = false
+                    if (!running && files == null) release = found
+                    controls.status.value = if (found == null) "current" else "available"
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    controls.status.value = "error"
+                    controls.detail.value = e.javaClass.simpleName + ": " + e.message.orEmpty().take(180)
+                    System.err.println("WalkieUpdate: " + controls.detail.value)
+                }
+                delay(300_000)
             }
-            installed = result?.first
-            release = result?.second
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* GitHub failures must never interrupt the radio. */ }
+        }
     }
     val local = installed ?: return
     val candidate = release ?: return

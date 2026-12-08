@@ -18,6 +18,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import com.github.devapro.pttdroid.ui.UpdateControls
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -58,6 +61,8 @@ private object AndroidUpdater {
             require(next.protocol == "https" && next.host in allowedHosts && next.port in setOf(-1, 443) && next.userInfo == null)
             val conn = next.openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.setRequestProperty("Cache-Control", "no-cache")
             conn.connectTimeout = 12_000
             conn.readTimeout = 20_000
             conn.setRequestProperty("User-Agent", "Walkie-Talkie-Android-Updater")
@@ -92,8 +97,9 @@ private object AndroidUpdater {
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Suppress("DEPRECATION")
-    suspend fun check(context: Context): AndroidRelease? = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, controls: UpdateControls): AndroidRelease? = withContext(Dispatchers.IO) {
         val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+        controls.installed.value = "${installed.versionName} (${code(installed)})"
         val conn = connect("https://api.github.com/repos/$REPO/releases/latest")
         try {
             val raw = conn.inputStream.use { stream ->
@@ -107,7 +113,9 @@ private object AndroidUpdater {
                 }
                 out.toString("UTF-8")
             }
-            parseAndroidRelease(raw, code(installed), context.packageName)
+            val candidate = parseAndroidRelease(raw, 0, context.packageName) ?: error("Invalid Android release metadata")
+            controls.available.value = "${candidate.name} (${candidate.code})"
+            candidate.takeIf { it.code > code(installed) }
         } finally { conn.disconnect() }
     }
 
@@ -160,23 +168,35 @@ private object AndroidUpdater {
 
 /** Foreground-only check, no credentials sent and no silent install. Never interrupt child mode or radio activity. */
 @Composable
-internal fun AndroidUpdatePrompt(activity: ComponentActivity, childMode: Boolean, radioBusy: Boolean) {
+internal fun AndroidUpdatePrompt(activity: ComponentActivity, controls: UpdateControls, childMode: Boolean, radioBusy: Boolean) {
     if (BuildConfig.DEBUG) return
     val scope = rememberCoroutineScope()
-    var checked by remember { mutableStateOf(false) }
     var release by remember { mutableStateOf<AndroidRelease?>(null) }
     var dismissed by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var file by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(childMode) {
-        if (childMode || checked) return@LaunchedEffect
+        if (childMode) return@LaunchedEffect
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (!checked) {
-                try { release = AndroidUpdater.check(activity) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* unavailable update feed must not affect radio */ }
-                checked = true
+            controls.request.collectLatest { request ->
+                if (request != 0) dismissed = false
+                while (true) {
+                    controls.status.value = "checking"
+                    controls.detail.value = ""
+                    try {
+                        val found = AndroidUpdater.check(activity, controls)
+                        if (found != null && found.code != release?.code) { dismissed = false; file = null }
+                        if (!downloading && file == null) release = found
+                        controls.status.value = if (found == null) "current" else "available"
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) {
+                        controls.status.value = "error"
+                        controls.detail.value = e.javaClass.simpleName + ": " + e.message.orEmpty().take(180)
+                        android.util.Log.w("WalkieUpdate", "Update check failed", e)
+                    }
+                    delay(300_000)
+                }
             }
         }
     }

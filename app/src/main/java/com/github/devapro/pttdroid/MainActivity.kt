@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     private val settingsRepository: SettingsRepository by inject()
     private val overlayController: OverlayController by inject()
     private val snackbarHostState = SnackbarHostState()
+    private val updateControls = com.github.devapro.pttdroid.ui.UpdateControls()
     private val pttController: com.github.devapro.pttdroid.domain.PttController by inject()
     private val multiRxCoordinator: com.github.devapro.pttdroid.domain.MultiRxCoordinator by inject()
     private val screenIdle by lazy { ScreenIdleController(window) }
@@ -261,11 +262,12 @@ class MainActivity : ComponentActivity() {
                 // language path above) starts a fresh stack on Main — the same landing point the
                 // old router's composition state had. The screen roots resolve their own view
                 // models; the only thing threaded through here is this Activity's effects host.
-                CompositionLocalProvider(LocalPttUiEffects provides uiEffects) {
+                CompositionLocalProvider(LocalPttUiEffects provides uiEffects,
+                    com.github.devapro.pttdroid.ui.LocalUpdateControls provides updateControls) {
                     Navigator(MainScreen)
                     val radio by pttController.state.collectAsState()
                     val rx by multiRxCoordinator.state.collectAsState()
-                    AndroidUpdatePrompt(this@MainActivity, settings.childMode,
+                    AndroidUpdatePrompt(this@MainActivity, updateControls, settings.childMode,
                         radio.isTransmitting || radio.isRequestingFloor || radio.isReceiving || rx.busy || radio.historyPlayingId != null)
                 }
             }
