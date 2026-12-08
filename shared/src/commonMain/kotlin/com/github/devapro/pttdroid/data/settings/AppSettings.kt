@@ -76,6 +76,7 @@ data class AppSettings(
     val screenDimPercent: Int = 15,
     val tenantId: String? = null,
     val tenantRx: Set<com.github.devapro.pttdroid.network.TenantChannel> = emptySet(),
+    val doNotDisturb: Boolean = false,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 

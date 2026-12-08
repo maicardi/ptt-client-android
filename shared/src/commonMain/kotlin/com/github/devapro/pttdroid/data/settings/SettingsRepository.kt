@@ -70,6 +70,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             tenantId = active?.tenantId,
             tenantRx = if (active != null) profile.rx else emptySet(),
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
+            doNotDisturb = prefs[KEY_CHILD_MODE] != true && prefs[KEY_DND] == true,
             ignoreSameName = prefs[KEY_IGNORE_SAME_NAME] ?: false,
             screenTimeoutMinutes = (prefs[KEY_SCREEN_TIMEOUT] ?: 0).takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0,
             screenDimEnabled = prefs[KEY_SCREEN_DIM] ?: true,
@@ -188,6 +189,17 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun setVoxSensitivity(value: Int) = edit { prefs ->
         if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_VOX_SENSITIVITY] = value.coerceIn(0, 100)
     }
+
+    suspend fun setPttToggle(enabled: Boolean) = edit { prefs ->
+        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_PTT_TOGGLE] = enabled
+    }
+
+    suspend fun setDoNotDisturb(enabled: Boolean) = edit { prefs ->
+        if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_DND] = enabled
+    }
+
+    val lastReleaseNotes: Flow<String> = dataStore.data.map { it[KEY_RELEASE_NOTES].orEmpty() }
+    suspend fun markReleaseNotes(version: String) = edit { it[KEY_RELEASE_NOTES] = version }
 
     suspend fun setVoxEnabled(enabled: Boolean) = edit { prefs ->
         prefs[KEY_VOX] = enabled
@@ -337,6 +349,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_FEEDBACK_HOLD = intPreferencesKey("feedback_hold_ms")
         val KEY_MULTI_RX_ENABLED = booleanPreferencesKey("multi_rx_enabled")
         val KEY_PTT_TOGGLE = booleanPreferencesKey("ptt_toggle")
+        val KEY_DND = booleanPreferencesKey("do_not_disturb")
+        val KEY_RELEASE_NOTES = stringPreferencesKey("last_release_notes")
         val KEY_IGNORE_SAME_NAME = booleanPreferencesKey("ignore_same_name")
         val KEY_SCREEN_TIMEOUT = intPreferencesKey("screen_timeout_minutes")
         val KEY_SCREEN_DIM = booleanPreferencesKey("screen_dim_enabled")

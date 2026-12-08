@@ -34,6 +34,7 @@ class BackgroundRecordCapture(
         val startedAtMs: Long,
         val tenantId: String? = null,
         val channel: Int? = null,
+        val unheard: Boolean = false,
         val frames: MutableList<ByteArray> = mutableListOf(),
     )
 
@@ -43,24 +44,25 @@ class BackgroundRecordCapture(
      * Forward every `floor` message. The capture decides by itself whether one starts, re-names
      * or ends a record, so the controller keeps only a single call in its floor handling.
      */
-    fun onFloor(holderId: String?, holderName: String?, isSelf: Boolean, tenantId: String? = null, channel: Int? = null) {
+    fun onFloor(holderId: String?, holderName: String?, isSelf: Boolean, tenantId: String? = null, channel: Int? = null, deferred: Boolean = false): Boolean {
         val remoteSpeaker = if (isSelf || holderId == null) null else holderId
         if (remoteSpeaker == null) {
             finish()
-            return
+            return false
         }
         val active = inProgress
         if (active != null && active.holderId == remoteSpeaker && active.tenantId == tenantId && active.channel == channel) {
             // A re-announcement of the same holder (e.g. with a name that arrived late) — not a
             // new transmission.
             if (active.senderName == null) active.senderName = holderName
-            return
+            return false
         }
         // The previous speaker's hold ended without a release, or the floor switched hands
         // directly: close the old record before opening the new one.
         finish()
-        if (isForeground.isForeground()) return
-        inProgress = InProgress(remoteSpeaker, holderName, clock.nowMs(), tenantId, channel)
+        if (!deferred && isForeground.isForeground()) return false
+        inProgress = InProgress(remoteSpeaker, holderName, clock.nowMs(), tenantId, channel, deferred)
+        return deferred
     }
 
     /** Forward every inbound audio frame; cheap no-op whenever nothing is being captured. */
@@ -71,6 +73,7 @@ class BackgroundRecordCapture(
             // The cap is a runaway guard, not an edit: the record is kept, it just ends here.
             // Playback keeps hearing the rest of the transmission live.
             finish()
+            if (active.unheard) inProgress = InProgress(active.holderId, active.senderName, clock.nowMs(), active.tenantId, active.channel, true)
         }
     }
 
@@ -113,6 +116,7 @@ class BackgroundRecordCapture(
             senderName = active.senderName,
             tenantId = active.tenantId,
             channel = active.channel,
+            unheard = active.unheard,
         )
         scope.launch {
             if (!store.addRecord(record, Wav.toWav(pcm))) {

@@ -2,6 +2,7 @@ package com.github.devapro.pttdroid.domain
 
 import com.github.devapro.pttdroid.PttLog
 import com.github.devapro.pttdroid.audio.VoicePlayerContract
+import com.github.devapro.pttdroid.audio.AudioConfig
 import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.history.HistoryStore
 import com.github.devapro.pttdroid.history.VoiceRecord
@@ -59,6 +60,10 @@ class MultiRxCoordinator(
         val queue = RxQueue(clock::nowMs, ::archive)
         val desired = MutableStateFlow<Set<RxSource>>(emptySet())
         var job: Job? = null
+        var dnd = false
+        suspend fun receiveCue() {
+            if (canPlay() && player.prepare()) AudioConfig.broadcastStartBipFrames().forEach { player.play(it) }
+        }
         fun publish() {
             if (running.value !== this) return
             _state.update { it.copy(current = queue.current, waiting = queue.waiting, busy = queue.busy) }
@@ -75,7 +80,7 @@ class MultiRxCoordinator(
             if (floor.isSelf || floor.holderId == null) queue.finish(source)
             else {
                 onIncoming()
-                queue.begin(source, floor.holderId, speaker(source, floor.holderName))
+                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd)) receiveCue()
             }
             publish()
         }
@@ -83,7 +88,7 @@ class MultiRxCoordinator(
             if (running.value !== this || !state.value.enabled ||
                 (!source.primary && source !in desired.value)) return@withLock
             onIncoming()
-            queue.audio(source, speaker(source, null), pcm)
+            if (queue.audio(source, speaker(source, null), pcm, dnd)) receiveCue()
             publish()
         }
         fun speaker(source: RxSource, sender: String?): RxSpeaker {
@@ -122,9 +127,11 @@ class MultiRxCoordinator(
                     Snapshot(cfg, legacy, catalogs, memberships)
                 }.collect { snapshot ->
                     val cfg = snapshot.cfg
-                    val enabled = !cfg.childMode && directory.supported(cfg) &&
+                    val multiEnabled = !cfg.childMode && directory.supported(cfg) &&
                         (if (cfg.tenantId == null) cfg.multiRxEnabled && cfg.rxChannels.isNotEmpty() else cfg.tenantRx.isNotEmpty())
-                    val wanted = if (!enabled) emptySet() else if (cfg.tenantId == null) {
+                    val enabled = multiEnabled || (!cfg.childMode && cfg.doNotDisturb)
+                    run.lock.withLock { run.dnd = !cfg.childMode && cfg.doNotDisturb }
+                    val wanted = if (!multiEnabled) emptySet() else if (cfg.tenantId == null) {
                         cfg.rxChannels.filter { id -> id != cfg.channel && snapshot.legacy?.channels?.any { it.id == id && it.enabled } == true }
                             .map { RxSource(it, false) }.toSet()
                     } else {
@@ -196,7 +203,7 @@ class MultiRxCoordinator(
     private suspend fun playback(run: Run) {
         while (currentCoroutineContext().isActive) {
             run.lock.withLock {
-                if (running.value === run && state.value.enabled && run.canPlay() &&
+                if (running.value === run && state.value.enabled && !run.dnd && run.canPlay() &&
                     run.queue.current != null && player.prepare()) {
                     run.queue.next()?.let { player.play(it.pcm) }
                     run.publish()
@@ -297,7 +304,7 @@ class MultiRxCoordinator(
                 (if (speaker.channelName.isBlank()) "" else " – " + speaker.channelName) +
                 (speaker.sender?.let { " · $it" } ?: "")
             val item = VoiceRecord(id, "$id.wav", record.startedAt, clock.nowMs(),
-                pcm.size * 1000L / 32_000L, pcm.size.toLong(), label, speaker.tenantId, speaker.channel.takeIf { speaker.tenantId != null })
+                pcm.size * 1000L / 32_000L, pcm.size.toLong(), label, speaker.tenantId, speaker.channel.takeIf { speaker.tenantId != null }, unheard = record.unheard)
             if (!history.addRecord(item, Wav.toWav(pcm))) PttLog.w { "Could not archive RX message $id" }
         }
     }

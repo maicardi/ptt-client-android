@@ -29,6 +29,9 @@ interface HistoryStore {
 
     suspend fun markAllSeen(nowMs: Long)
 
+    /** Independent of opening the list. */
+    suspend fun markListened(id: String) {}
+
     /** The record's WAV bytes, or null when the file has gone missing. */
     suspend fun wavOf(record: VoiceRecord): ByteArray?
 

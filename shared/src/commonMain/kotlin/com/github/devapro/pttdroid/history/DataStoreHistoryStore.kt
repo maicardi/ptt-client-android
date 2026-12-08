@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -34,7 +35,7 @@ class DataStoreHistoryStore(
 ) : HistoryStore {
 
     override val records: Flow<List<VoiceRecord>> = dataStore.data.map { prefs ->
-        prefs[KEY_INDEX]?.let { decode(it) }.orEmpty()
+        readRecords(prefs)
     }
 
     override val lastViewedAt: Flow<Long> = dataStore.data.map { prefs ->
@@ -45,12 +46,12 @@ class DataStoreHistoryStore(
         if (!fileStorage.write(record.fileName, wav)) return false
         var evicted: List<VoiceRecord> = emptyList()
         edit { prefs ->
-            val current = prefs[KEY_INDEX]?.let { decode(it) }.orEmpty()
+            val current = readRecords(prefs)
             val kept = (listOf(record) + current).take(MAX_RECORDS)
             // The record just written always survives; only what fell off the tail of the old
             // list goes, and only when the new list is actually full.
             evicted = if (kept.size == MAX_RECORDS) current.drop(MAX_RECORDS - 1) else emptyList()
-            prefs[KEY_INDEX] = encode(kept)
+            writeRecords(prefs, kept)
         }
         evicted.forEach { fileStorage.delete(it.fileName) }
         return true
@@ -59,10 +60,10 @@ class DataStoreHistoryStore(
     override suspend fun deleteRecord(id: String) {
         var fileName: String? = null
         edit { prefs ->
-            val current = prefs[KEY_INDEX]?.let { decode(it) }.orEmpty()
+            val current = readRecords(prefs)
             fileName = current.firstOrNull { it.id == id }?.fileName
             val kept = current.filterNot { it.id == id }
-            if (kept.isEmpty()) prefs.remove(KEY_INDEX) else prefs[KEY_INDEX] = encode(kept)
+            writeRecords(prefs, kept)
         }
         fileName?.let { fileStorage.delete(it) }
     }
@@ -70,10 +71,10 @@ class DataStoreHistoryStore(
     override suspend fun deleteEndedAfter(cutoffMs: Long): List<VoiceRecord> {
         var removed: List<VoiceRecord> = emptyList()
         edit { prefs ->
-            val current = prefs[KEY_INDEX]?.let { decode(it) }.orEmpty()
-            removed = current.filter { it.endedAtMs >= cutoffMs }
-            val kept = current.filter { it.endedAtMs < cutoffMs }
-            if (kept.isEmpty()) prefs.remove(KEY_INDEX) else prefs[KEY_INDEX] = encode(kept)
+            val current = readRecords(prefs)
+            removed = current.filter { !it.unheard && it.endedAtMs >= cutoffMs }
+            val kept = current.filter { it.unheard || it.endedAtMs < cutoffMs }
+            writeRecords(prefs, kept)
         }
         removed.forEach { fileStorage.delete(it.fileName) }
         return removed
@@ -82,6 +83,10 @@ class DataStoreHistoryStore(
     override suspend fun markAllSeen(nowMs: Long) = edit { prefs ->
         // Monotonic: a clock that jumped backwards must not resurrect records as unread.
         if (nowMs > (prefs[KEY_LAST_VIEWED] ?: 0L)) prefs[KEY_LAST_VIEWED] = nowMs
+    }
+
+    override suspend fun markListened(id: String) = edit { prefs ->
+        prefs[KEY_UNHEARD] = prefs[KEY_UNHEARD].orEmpty() - id
     }
 
     override suspend fun wavOf(record: VoiceRecord): ByteArray? = fileStorage.read(record.fileName)
@@ -97,7 +102,17 @@ class DataStoreHistoryStore(
         dataStore.edit(block)
     }
 
-    private fun encode(records: List<VoiceRecord>): String = Json.encodeToString(records)
+    // Keep the index compatible with v2.0; unread DND state is separate metadata.
+    private fun readRecords(prefs: Preferences): List<VoiceRecord> {
+        val unheard = prefs[KEY_UNHEARD].orEmpty()
+        return prefs[KEY_INDEX]?.let { decode(it) }.orEmpty().map { it.copy(unheard = it.id in unheard) }
+    }
+
+    private fun writeRecords(prefs: MutablePreferences, records: List<VoiceRecord>) {
+        if (records.isEmpty()) prefs.remove(KEY_INDEX)
+        else prefs[KEY_INDEX] = Json.encodeToString(records.map { it.copy(unheard = false) })
+        prefs[KEY_UNHEARD] = records.filter { it.unheard }.map { it.id }.toSet()
+    }
 
     private fun decode(text: String): List<VoiceRecord>? = try {
         Json.decodeFromString<List<VoiceRecord>>(text)
@@ -113,6 +128,7 @@ class DataStoreHistoryStore(
         const val MAX_RECORDS = 50
 
         private val KEY_INDEX = stringPreferencesKey("history_index")
+        private val KEY_UNHEARD = stringSetPreferencesKey("history_unheard_dnd")
         private val KEY_LAST_VIEWED = longPreferencesKey("history_last_viewed")
     }
 }

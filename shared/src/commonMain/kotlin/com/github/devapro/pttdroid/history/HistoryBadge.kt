@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
@@ -38,6 +39,9 @@ class HistoryBadge(private val store: HistoryStore, private val clock: UtcClock)
             started = SharingStarted.Eagerly,
             initialValue = false,
         )
+
+    val unheardCount: StateFlow<Int> = store.records.map { records -> records.count { it.unheard } }
+        .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined), SharingStarted.Eagerly, 0)
 
     /** Records "the list was opened now" — monotonic in the store, so re-entrant safe. */
     suspend fun markSeen() = store.markAllSeen(clock.nowMs())

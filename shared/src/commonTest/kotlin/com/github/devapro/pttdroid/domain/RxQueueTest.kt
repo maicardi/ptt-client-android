@@ -60,6 +60,21 @@ class RxQueueTest {
         assertFalse(q.busy)
     }
 
+    @Test fun dnd_archives_without_playing_even_after_mode_changes() {
+        val records = mutableListOf<RxArchive>()
+        val q = RxQueue({ 0L }, { records.add(it) }, archiveFrames = 2)
+        assertTrue(q.begin(a, "a", sa, deferred = true))
+        assertFalse(q.begin(a, "a", sa, deferred = true))
+        q.audio(a, sa, pcm(1), deferred = true)
+        q.audio(a, sa, pcm(2), deferred = true)
+        q.audio(a, sa, pcm(3), deferred = false)
+        q.finish(a)
+        assertNull(q.next())
+        assertFalse(q.busy)
+        assertEquals(3, records.sumOf { it.frames.size })
+        assertTrue(records.all { it.unheard })
+    }
+
     @Test fun disconnect_keeps_partial_history() {
         val records = mutableListOf<RxArchive>()
         val q = RxQueue({ 0L }, { records.add(it) })

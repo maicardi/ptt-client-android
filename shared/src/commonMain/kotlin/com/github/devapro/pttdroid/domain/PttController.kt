@@ -466,7 +466,7 @@ class PttController(
                     stopHistoryPlayback()
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
                         historyCapture.onAudioFrame(event.pcm)
-                        player.play(event.pcm)
+                        if (!audioSettings.value.doNotDisturb) player.play(event.pcm)
                     }
                 }
 
@@ -615,13 +615,19 @@ class PttController(
         val muted = !heldByUs && floor.holderId != null && cfg.ignoreSameName && floor.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
         val audioFloor = if (muted) floor.copy(holderId = null, holderName = null) else floor
         val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor, _state.value.tenantId) == true
-        if (!queuedRx) historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId, _state.value.channel.takeIf { _state.value.tenantId != null })
-        else historyCapture.onSessionClosed()
+        if (!queuedRx) {
+            val cue = historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId,
+                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb)
+            if (cue && !_state.value.isTransmitting && !_state.value.isRequestingFloor && player.prepare()) {
+                stopHistoryPlayback()
+                AudioConfig.broadcastStartBipFrames().forEach { player.play(it) }
+            }
+        } else historyCapture.onSessionClosed()
 
         if (heldByUs && _state.value.isRequestingFloor) {
             // Taking the floor is also "answering" for the history's purposes: messages the user
             // replies to within the window leave the list — they were handled, not missed.
-            if (!queuedRx && _state.value.tenantId == null) historyCapture.onAnsweredBySelf()
+            if (!queuedRx && !cfg.doNotDisturb && _state.value.tenantId == null) historyCapture.onAnsweredBySelf()
             stopHistoryPlayback()
             // Accept only the outstanding request. A repeated or late grant after release must
             // not reopen the microphone or start another broadcast.

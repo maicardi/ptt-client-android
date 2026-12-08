@@ -22,4 +22,6 @@ data class VoiceRecord(
     /** Optional for backwards-compatible decoding of recordings created before tenants. */
     val tenantId: String? = null,
     val channel: Int? = null,
+    /** Deferred by DND; cleared only after manual playback completes. */
+    val unheard: Boolean = false,
 )
