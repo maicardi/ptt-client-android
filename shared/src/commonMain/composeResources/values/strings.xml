@@ -344,4 +344,9 @@
     <string name="tenant_rx_apply">Apply Multi-RX selection</string>
     <string name="tenant_rx_saved">Multi-RX selection saved.</string>
     <string name="tenant_rx_primary_group">Main channel</string>
+    <string name="tenant_demote_short">Remove admin</string>
+    <string name="tenant_promote_short">Make admin</string>
+    <string name="tenant_enabled_short">Enabled</string>
+    <string name="tenant_channel_compact_hint">Leave PIN empty to keep it unchanged. Enter 4 digits to set it, or select Remove PIN to clear it.</string>
+    <string name="desktop_close">Close</string>
 </resources>

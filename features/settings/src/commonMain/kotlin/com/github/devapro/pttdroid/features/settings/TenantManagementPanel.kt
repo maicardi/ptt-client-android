@@ -3,6 +3,12 @@ package com.github.devapro.pttdroid.features.settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,13 +47,15 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     var loaded by remember { mutableStateOf(false) }
     val sessions = koinInject<TenantAdminSessions>()
     val lease by sessions.lease.collectAsState()
-    var accesses by remember { mutableStateOf<List<TenantAccess>>(emptyList()) }
-    var tenants by remember { mutableStateOf<List<TenantInfo>>(emptyList()) }
+    // Keep the successful snapshot during ordinary refreshes. Clear it on identity/session
+    // change, so another principal can never inherit administrative data.
+    var accesses by remember(credential, lease) { mutableStateOf<List<TenantAccess>>(emptyList()) }
+    var tenants by remember(credential, lease) { mutableStateOf<List<TenantInfo>>(emptyList()) }
     var selected by remember { mutableStateOf<String?>(null) }
-    var catalog by remember { mutableStateOf<ChannelCatalog?>(null) }
-    var devices by remember { mutableStateOf<List<TenantDevice>>(emptyList()) }
-    var invites by remember { mutableStateOf<List<TenantInviteInfo>>(emptyList()) }
-    var audit by remember { mutableStateOf<List<TenantAudit>>(emptyList()) }
+    var catalog by remember(selected, credential, lease) { mutableStateOf<ChannelCatalog?>(null) }
+    var devices by remember(selected, credential, lease) { mutableStateOf<List<TenantDevice>>(emptyList()) }
+    var invites by remember(selected, credential, lease) { mutableStateOf<List<TenantInviteInfo>>(emptyList()) }
+    var audit by remember(selected, credential, lease) { mutableStateOf<List<TenantAudit>>(emptyList()) }
     var issued by remember { mutableStateOf<TenantInvite?>(null) }
     var error by remember { mutableStateOf<StringResource?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -103,8 +111,6 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         if (lease == null) { issued = null; confirm = null }
     }
     LaunchedEffect(credential, lease, revision) {
-        accesses = emptyList()
-        tenants = emptyList()
         val active = lease
         try {
             if (adminPage) return@LaunchedEffect
@@ -123,10 +129,12 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         catch (_: Exception) { error = Res.string.tenant_unavailable }
     }
     LaunchedEffect(selected, credential, lease, revision, tenants) {
-        catalog = null; devices = emptyList(); invites = emptyList(); audit = emptyList()
         val id = selected ?: return@LaunchedEffect
         val t = tenants.firstOrNull { it.id == id } ?: return@LaunchedEffect
-        if (t.suspended) return@LaunchedEffect
+        if (t.suspended) {
+            catalog = null; devices = emptyList(); invites = emptyList(); audit = emptyList()
+            return@LaunchedEffect
+        }
         val active = lease
         val token = if (accessPage && section != TenantPanelSection.ALL) {
             if (desktop && active?.superAdmin == true && accesses.none { it.tenant.id == id }) active.token
@@ -135,9 +143,10 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         try {
             if (accessPage || channelsPage) catalog = api.catalog(token, id)
             if (tenantsPage && active != null && (active.superAdmin || accesses.any { it.tenant.id == id && it.role == TenantRole.ADMIN })) {
-                devices = api.devices(active.token, active.session, id)
-                invites = api.invites(active.token, active.session, id)
-                audit = api.audit(active.token, active.session, id)
+                val refreshedDevices = api.devices(active.token, active.session, id)
+                val refreshedInvites = api.invites(active.token, active.session, id)
+                val refreshedAudit = api.audit(active.token, active.session, id)
+                devices = refreshedDevices; invites = refreshedInvites; audit = refreshedAudit
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = Res.string.tenant_failed }
@@ -151,10 +160,13 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     val canInvite = active != null && current != null && !current.suspended &&
         (active.superAdmin || (current.id != "family" && (canAdmin || access?.mayInvite == true)))
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 10.dp)) {
         if (section == TenantPanelSection.ALL) Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleLarge)
         if (accessPage) Text(stringResource(if (directRadio) Res.string.tenant_own_radio_hint else Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
-        if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        // A fixed slot avoids moving the entire page when an operation starts/finishes.
+        Box(Modifier.fillMaxWidth().height(4.dp)) {
+            if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         if (directRadio && credential == null) {
             OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
@@ -195,9 +207,9 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     }
                 }
                 val newPin = !superLogin && adminPinConfigured == false
-                TenantPinField(adminPin, { adminPin = it }, if (newPin) Res.string.tenant_new_pin else Res.string.tenant_admin_pin)
-                if (newPin) TenantPinField(pinConfirm, { pinConfirm = it }, Res.string.tenant_pin_confirm)
-                Button(enabled = loaded && !busy && adminPin.length == 6 && (if (superLogin && desktop) (savedSuperToken ?: superToken).matches(Regex("[0-9a-fA-F]{64,128}")) else credential != null && adminPinConfigured != null && (!newPin || pinConfirm == adminPin)), onClick = {
+                val canSubmit = loaded && !busy && adminPin.length == 6 && (if (superLogin && desktop) (savedSuperToken ?: superToken).matches(Regex("[0-9a-fA-F]{64,128}")) else credential != null && adminPinConfigured != null && (!newPin || pinConfirm == adminPin))
+                fun submit() {
+                    if (!canSubmit || busy) return
                     val isSuper = desktop && superLogin
                     val token = if (isSuper) savedSuperToken ?: superToken else credential?.token.orEmpty()
                     val pin = adminPin
@@ -211,7 +223,11 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                             else error = Res.string.tenant_super_save_failed
                         }
                     }
-                }) { Text(stringResource(Res.string.tenant_admin_login)) }
+                }
+                TenantPinField(adminPin, { adminPin = it }, if (newPin) Res.string.tenant_new_pin else Res.string.tenant_admin_pin,
+                    enabled = !busy, onSubmit = ::submit)
+                if (newPin) TenantPinField(pinConfirm, { pinConfirm = it }, Res.string.tenant_pin_confirm, enabled = !busy, onSubmit = ::submit)
+                Button(enabled = canSubmit, onClick = ::submit) { Text(stringResource(Res.string.tenant_admin_login)) }
         } else if (active != null && (adminPage || (accessPage && !active.superAdmin))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (active.superAdmin) Res.string.tenant_super_admin else Res.string.tenant_admin_session), Modifier.weight(1f))
@@ -220,8 +236,8 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         }
         if (!adminPage) {
         HorizontalDivider()
-        Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleMedium)
-        tenants.forEach { tenant ->
+        Text(stringResource(if (desktop) Res.string.tenant_tenants_section else Res.string.tenant_groups), style = MaterialTheme.typography.titleMedium)
+        tenants.forEach { tenant -> key(tenant.id) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected == tenant.id, { selected = tenant.id; issued = null; confirm = null }, enabled = !busy)
                 Column(Modifier.weight(1f)) {
@@ -231,7 +247,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     } else if (tenant.id == "family") Res.string.tenant_primary else Res.string.tenant_group), style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }
+        } }
         if (tenantsPage && active?.superAdmin == true && tenants.size < 4) {
             OutlinedTextField(newTenantName, { newTenantName = it.take(64) }, label = { Text(stringResource(Res.string.tenant_new_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(enabled = !busy && newTenantName.isNotBlank(), onClick = {
@@ -240,7 +256,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             }) { Text(stringResource(Res.string.tenant_create)) }
         }
         if (current != null) {
-            Text(current.name, style = MaterialTheme.typography.headlineSmall)
+            if (section != TenantPanelSection.CHANNELS) Text(current.name, style = MaterialTheme.typography.titleLarge)
             if (tenantsPage && active?.superAdmin == true) {
                 TenantConfigEditor(current, busy) { cfg -> perform { api.configureTenant(active.token, active.session, current.id, cfg) } }
                 if (current.id != "family") OutlinedButton(enabled = !busy, onClick = {
@@ -290,8 +306,8 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     }) { Text(stringResource(if (needsEnrollment) Res.string.tenant_own_radio_activate else Res.string.tenant_use_radio)) }
                 }
                 if (channelsPage && active != null && canAdmin) {
-                    Text(stringResource(Res.string.desktop_channels), style = MaterialTheme.typography.titleMedium)
-                    TenantChannelEditor(current.id, data, busy) { update ->
+                    if (!desktop) Text(stringResource(Res.string.desktop_channels), style = MaterialTheme.typography.titleMedium)
+                    TenantChannelEditor(current.id, data, busy, desktop) { update ->
                         perform { api.updateChannels(active.token, active.session, current.id, update) }
                     }
                 }
@@ -335,33 +351,26 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 }
                 HorizontalDivider()
                 Text(stringResource(Res.string.tenant_devices), style = MaterialTheme.typography.titleMedium)
-                devices.forEach { device ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(device.name + " · " + stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_role_admin else Res.string.tenant_role_member))
-                        if (active.superAdmin) {
-                            TextButton(enabled = !busy, onClick = { perform {
-                                api.setRole(active.token, active.session, current.id, device.id, if (device.role == TenantRole.ADMIN) TenantRole.MEMBER else TenantRole.ADMIN, false)
-                            } }) { Text(stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_demote else Res.string.tenant_promote)) }
-                        }
-                        if (device.role == TenantRole.MEMBER && current.id != "family" && current.memberInvites) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(device.mayInvite, { allowed -> perform { api.setMemberInvite(active.token, active.session, current.id, device.id, allowed) } }, enabled = !busy)
-                                Text(stringResource(Res.string.tenant_allow_invites))
-                            }
-                        }
-                        if (active.superAdmin || device.role == TenantRole.MEMBER) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(device.mayMultiRx, { allowed -> perform { api.setMultiRx(active.token, active.session, current.id, device.id, allowed) } }, enabled = !busy)
-                                Text(stringResource(Res.string.tenant_rx))
-                            }
-                            TextButton(enabled = !busy, onClick = { perform { api.disconnectDevice(active.token, active.session, current.id, device.id) } }) { Text(stringResource(Res.string.tenant_disconnect)) }
-                            if (active.superAdmin || current.id != "family") TextButton(enabled = !busy, onClick = {
-                                confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
-                            }) { Text(stringResource(Res.string.tenant_revoke)) }
-                        }
-                        HorizontalDivider()
-                    }
-                }
+                devices.forEach { device -> key(device.id) {
+                    TenantDeviceRow(device, busy, desktop,
+                        onRole = if (active.superAdmin) ({
+                            perform { api.setRole(active.token, active.session, current.id, device.id,
+                                if (device.role == TenantRole.ADMIN) TenantRole.MEMBER else TenantRole.ADMIN, false) }
+                        }) else null,
+                        onInvites = if (device.role == TenantRole.MEMBER && current.id != "family" && current.memberInvites) ({ allowed ->
+                            perform { api.setMemberInvite(active.token, active.session, current.id, device.id, allowed) }
+                        }) else null,
+                        onMultiRx = if (active.superAdmin || device.role == TenantRole.MEMBER) ({ allowed ->
+                            perform { api.setMultiRx(active.token, active.session, current.id, device.id, allowed) }
+                        }) else null,
+                        onDisconnect = if (active.superAdmin || device.role == TenantRole.MEMBER) ({
+                            perform { api.disconnectDevice(active.token, active.session, current.id, device.id) }
+                        }) else null,
+                        onRevoke = if (active.superAdmin || (device.role == TenantRole.MEMBER && current.id != "family")) ({
+                            confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
+                        }) else null)
+                    HorizontalDivider()
+                } }
                 Text(stringResource(Res.string.tenant_audit), style = MaterialTheme.typography.titleMedium)
                 audit.takeLast(20).asReversed().forEach { Text(it.action + " · " + it.actor.take(8), style = MaterialTheme.typography.bodySmall) }
             }
@@ -376,9 +385,77 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
 }
 
 @Composable
-private fun TenantPinField(value: String, onChange: (String) -> Unit, label: StringResource) {
-    OutlinedTextField(value, { onChange(it.filter { c -> c in '0'..'9' }.take(6)) }, label = { Text(stringResource(label)) },
-        visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+private fun TenantPinField(value: String, onChange: (String) -> Unit, label: StringResource,
+    enabled: Boolean = true, onSubmit: () -> Unit) {
+    OutlinedTextField(value, { onChange(it.filter { c -> c in '0'..'9' }.take(6)) },
+        label = { Text(stringResource(label)) }, enabled = enabled,
+        visualTransformation = PasswordVisualTransformation(), singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+        modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth().onPreviewKeyEvent { event ->
+            if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                if (event.type == KeyEventType.KeyUp) onSubmit()
+                true
+            } else false
+        })
+}
+
+@Composable
+private fun TenantDeviceRow(device: TenantDevice, busy: Boolean, desktop: Boolean,
+    onRole: (() -> Unit)?, onInvites: ((Boolean) -> Unit)?, onMultiRx: ((Boolean) -> Unit)?,
+    onDisconnect: (() -> Unit)?, onRevoke: (() -> Unit)?) {
+    val role = stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_role_admin else Res.string.tenant_role_member)
+    val identity: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier) {
+            Text(device.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(role + " · " + device.id.take(8), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        if (onRole != null) TextButton(enabled = !busy, onClick = onRole,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+            Text(stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_demote_short else Res.string.tenant_promote_short))
+        }
+        if (onMultiRx != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(device.mayMultiRx, onMultiRx, enabled = !busy)
+            Text(stringResource(Res.string.tenant_rx), style = MaterialTheme.typography.bodySmall)
+        }
+        if (onDisconnect != null) TextButton(enabled = !busy, onClick = onDisconnect,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+            Text(stringResource(Res.string.tenant_disconnect))
+        }
+        if (onRevoke != null) TextButton(enabled = !busy, onClick = onRevoke,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+            Text(stringResource(Res.string.tenant_revoke), color = if (busy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Column {
+            if (desktop && maxWidth >= 600.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    identity(Modifier.weight(1f))
+                    actions()
+                }
+            } else {
+                identity(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // On narrower screens use a wrap-capable compact action group below the identity.
+                    TenantDeviceActionsWrapped(actions)
+                }
+            }
+            if (onInvites != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(device.mayInvite, onInvites, enabled = !busy)
+                Text(stringResource(Res.string.tenant_allow_invites), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TenantDeviceActionsWrapped(actions: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) { actions() }
 }
 
 @Composable
@@ -398,26 +475,60 @@ private fun TenantConfigEditor(tenant: TenantInfo, busy: Boolean, save: (TenantC
 }
 
 @Composable
-private fun TenantChannelEditor(tenant: String, catalog: ChannelCatalog, busy: Boolean, save: (ChannelUpdate) -> Unit) {
+private fun TenantChannelEditor(tenant: String, catalog: ChannelCatalog, busy: Boolean, desktop: Boolean, save: (ChannelUpdate) -> Unit) {
     var edits by remember(tenant, catalog) { mutableStateOf(catalog.channels.map { ChannelEdit(it.id, it.name, it.enabled, null) }) }
-    edits.forEachIndexed { index, edit ->
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(edit.name, { value -> edits = edits.toMutableList().also { it[index] = edit.copy(name = value.take(64)) } },
-                label = { Text(edit.id.toString().padStart(2, '0')) }, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(edit.enabled, { value -> edits = edits.toMutableList().also { it[index] = edit.copy(enabled = value) } })
-                Text(stringResource(Res.string.tenant_channel_enabled))
-            }
-            OutlinedTextField(edit.pin.orEmpty(), { value ->
-                edits = edits.toMutableList().also { it[index] = edit.copy(pin = value.filter { c -> c in '0'..'9' }.take(4).ifEmpty { null }) }
-            }, label = { Text(stringResource(Res.string.tenant_channel_pin)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(edit.pin == "", { clear -> edits = edits.toMutableList().also { it[index] = edit.copy(pin = if (clear) "" else null) } })
-                Text(stringResource(Res.string.tenant_remove_pin))
-            }
-            HorizontalDivider()
+    if (desktop) Text(stringResource(Res.string.tenant_channel_compact_hint), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    edits.forEachIndexed { index, edit -> key(edit.id) {
+        val original = catalog.channels.firstOrNull { it.id == edit.id }
+        fun update(next: ChannelEdit) { edits = edits.toMutableList().also { it[index] = next } }
+        val channelName: @Composable (Modifier) -> Unit = { modifier ->
+            OutlinedTextField(edit.name, { update(edit.copy(name = it.take(64))) }, singleLine = true,
+                label = { Text(edit.id.toString().padStart(2, '0')) }, enabled = !busy, modifier = modifier)
         }
-    }
+        val enabledControl: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(edit.enabled, { update(edit.copy(enabled = it)) }, enabled = !busy)
+                Text(stringResource(if (desktop) Res.string.tenant_enabled_short else Res.string.tenant_channel_enabled), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        val pinControl: @Composable () -> Unit = {
+            OutlinedTextField(edit.pin.orEmpty(), { value ->
+                update(edit.copy(pin = value.filter { c -> c in '0'..'9' }.take(4).ifEmpty { null }))
+            }, label = { Text("PIN") }, placeholder = {
+                if (original?.requiresPin == true) Text("••••")
+            }, visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                enabled = !busy && edit.pin != "", modifier = Modifier.width(92.dp))
+        }
+        val removeControl: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(edit.pin == "", { clear -> update(edit.copy(pin = if (clear) "" else null)) },
+                    enabled = !busy && original?.requiresPin == true)
+                Text(stringResource(Res.string.tenant_remove_pin), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (desktop && maxWidth >= 520.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    channelName(Modifier.weight(1f))
+                    enabledControl()
+                    pinControl()
+                    removeControl()
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    channelName(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        enabledControl()
+                        pinControl()
+                        removeControl()
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+    } }
     Button(enabled = !busy && edits.all { it.pin == null || it.pin == "" || it.pin?.length == 4 },
         onClick = { save(ChannelUpdate(catalog.revision, edits)) }) { Text(stringResource(Res.string.desktop_apply)) }
 }

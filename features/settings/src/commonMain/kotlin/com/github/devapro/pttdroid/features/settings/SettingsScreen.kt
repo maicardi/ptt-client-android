@@ -24,6 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
@@ -202,6 +209,8 @@ private fun SettingsScreenContent(
     val shortcuts = LocalDesktopShortcutSettings.current
     val desktop = shortcuts != null
     var section by remember { mutableStateOf(0) }
+    // One stable scroll state per desktop page; server refreshes never recreate it.
+    val pageScrolls = remember { List(10) { ScrollState(0) } }
     val sectionLabels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.tenant_rx, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about) +
         if (tenantPanel != null) listOf(Res.string.tenant_access_section, Res.string.tenant_super_section) +
             if (tenantAdminActive) listOf(Res.string.tenant_tenants_section, Res.string.desktop_channels) else emptyList()
@@ -248,9 +257,10 @@ private fun SettingsScreenContent(
                 if (desktop) {
                     Column {
                         HorizontalDivider()
-                        Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(onClick = { onAction(SettingsAction.Close) }) { Text(stringResource(Res.string.desktop_cancel)) }
-                            if (section < 6) Button(onClick = { onAction(SettingsAction.SaveSettings) }, enabled = !form.hasError) { Text(stringResource(Res.string.desktop_apply)) }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                            val hasLocalEdits = section in setOf(0, 1, 3, 4)
+                            OutlinedButton(onClick = { onAction(SettingsAction.Close) }) { Text(stringResource(if (hasLocalEdits) Res.string.desktop_cancel else Res.string.desktop_close)) }
+                            if (hasLocalEdits) Button(onClick = { onAction(SettingsAction.SaveSettings) }, enabled = !form.hasError) { Text(stringResource(Res.string.desktop_apply)) }
                         }
                     }
                 } else Box(modifier = Modifier.fillMaxWidth()) {
@@ -272,11 +282,22 @@ private fun SettingsScreenContent(
         Row(modifier = Modifier.fillMaxSize().padding(insets)) {
         if (desktop) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.width(224.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.width(184.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val labels = sectionLabels
                     val icons = listOf(Res.drawable.ic_settings, Res.drawable.ic_volume_up, Res.drawable.ic_desktop_channels, Res.drawable.ic_mic, Res.drawable.ic_desktop_keyboard, Res.drawable.ic_desktop_info, Res.drawable.ic_desktop_channels, Res.drawable.ic_settings, Res.drawable.ic_desktop_channels, Res.drawable.ic_desktop_channels)
                     labels.forEachIndexed { index, label ->
-                        NavigationDrawerItem(label = { Text(stringResource(label)) }, selected = index == section, onClick = { section = index }, icon = { Icon(painterResource(icons[index]), null, Modifier.size(24.dp)) }, modifier = Modifier.padding(start = if (index >= 8) 16.dp else 0.dp))
+                        val selected = index == section
+                        Row(Modifier.fillMaxWidth().padding(start = if (index >= 8) 12.dp else 0.dp)
+                            .height(38.dp).clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(selected = selected, onClick = { section = index }, role = Role.Tab)
+                            .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(painterResource(icons[index]), null, Modifier.size(18.dp),
+                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(label), style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
             }
@@ -291,9 +312,9 @@ private fun SettingsScreenContent(
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .align(Alignment.TopCenter)
-                .verticalScroll(key(section) { rememberScrollState() })
-                .padding(horizontal = 20.dp, vertical = if (desktop) 20.dp else 0.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(pageScrolls[section.coerceIn(pageScrolls.indices)])
+                .padding(horizontal = if (desktop) 16.dp else 20.dp, vertical = if (desktop) 12.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(if (desktop) 8.dp else 16.dp),
         ) {
             if (desktop) {
                 Text(stringResource(sectionLabels[section.coerceIn(sectionLabels.indices)]), style = MaterialTheme.typography.headlineSmall)

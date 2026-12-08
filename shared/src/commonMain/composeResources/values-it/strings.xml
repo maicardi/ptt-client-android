@@ -324,4 +324,9 @@
     <string name="tenant_rx_apply">Applica selezione Multi-RX</string>
     <string name="tenant_rx_saved">Selezione Multi-RX salvata.</string>
     <string name="tenant_rx_primary_group">Canale principale</string>
+    <string name="tenant_demote_short">Rimuovi admin</string>
+    <string name="tenant_promote_short">Rendi admin</string>
+    <string name="tenant_enabled_short">Abilitato</string>
+    <string name="tenant_channel_compact_hint">Lascia il PIN vuoto per mantenerlo invariato. Inserisci 4 cifre per impostarlo oppure seleziona Rimuovi PIN.</string>
+    <string name="desktop_close">Chiudi</string>
 </resources>
