@@ -162,6 +162,10 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
 
     Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 10.dp)) {
         if (section == TenantPanelSection.ALL) Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleLarge)
+        if (accessPage) credential?.let { own ->
+            Text(stringResource(Res.string.tenant_this_device) + " · " + own.deviceId.take(8), style = MaterialTheme.typography.titleSmall)
+            Text(remember { localDeviceDescription().label() }, style = MaterialTheme.typography.bodySmall)
+        }
         if (accessPage) Text(stringResource(if (directRadio) Res.string.tenant_own_radio_hint else Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
         // A fixed slot avoids moving the entire page when an operation starts/finishes.
         Box(Modifier.fillMaxWidth().height(4.dp)) {
@@ -352,21 +356,23 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 HorizontalDivider()
                 Text(stringResource(Res.string.tenant_devices), style = MaterialTheme.typography.titleMedium)
                 devices.forEach { device -> key(device.id) {
-                    TenantDeviceRow(device, busy, desktop,
-                        onRole = if (active.superAdmin) ({
+                    val self = device.id == credential?.deviceId
+                    val protectedSelf = self && active.superAdmin
+                    TenantDeviceRow(device, busy, desktop, self, protectedSelf,
+                        onRole = if (active.superAdmin && (!protectedSelf || device.role != TenantRole.ADMIN)) ({
                             perform { api.setRole(active.token, active.session, current.id, device.id,
                                 if (device.role == TenantRole.ADMIN) TenantRole.MEMBER else TenantRole.ADMIN, false) }
                         }) else null,
-                        onInvites = if (device.role == TenantRole.MEMBER && current.id != "family" && current.memberInvites) ({ allowed ->
+                        onInvites = if (device.role == TenantRole.MEMBER && current.id != "family" && current.memberInvites && (!protectedSelf || !device.mayInvite)) ({ allowed ->
                             perform { api.setMemberInvite(active.token, active.session, current.id, device.id, allowed) }
                         }) else null,
-                        onMultiRx = if (active.superAdmin || device.role == TenantRole.MEMBER) ({ allowed ->
+                        onMultiRx = if ((active.superAdmin || device.role == TenantRole.MEMBER) && (!protectedSelf || !device.mayMultiRx)) ({ allowed ->
                             perform { api.setMultiRx(active.token, active.session, current.id, device.id, allowed) }
                         }) else null,
-                        onDisconnect = if (active.superAdmin || device.role == TenantRole.MEMBER) ({
+                        onDisconnect = if (!protectedSelf && (active.superAdmin || device.role == TenantRole.MEMBER)) ({
                             perform { api.disconnectDevice(active.token, active.session, current.id, device.id) }
                         }) else null,
-                        onRevoke = if (active.superAdmin || (device.role == TenantRole.MEMBER && current.id != "family")) ({
+                        onRevoke = if (!protectedSelf && (active.superAdmin || (device.role == TenantRole.MEMBER && current.id != "family"))) ({
                             confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
                         }) else null)
                     HorizontalDivider()
@@ -401,15 +407,21 @@ private fun TenantPinField(value: String, onChange: (String) -> Unit, label: Str
 }
 
 @Composable
-private fun TenantDeviceRow(device: TenantDevice, busy: Boolean, desktop: Boolean,
+private fun TenantDeviceRow(device: TenantDevice, busy: Boolean, desktop: Boolean, self: Boolean, protectedSelf: Boolean,
     onRole: (() -> Unit)?, onInvites: ((Boolean) -> Unit)?, onMultiRx: ((Boolean) -> Unit)?,
     onDisconnect: (() -> Unit)?, onRevoke: (() -> Unit)?) {
     val role = stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_role_admin else Res.string.tenant_role_member)
     val identity: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier) {
-            Text(device.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(device.name + if (self) " (" + stringResource(Res.string.tenant_this_device) + ")" else "",
+                style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(role + " · " + device.id.take(8), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val description = if (self) remember { localDeviceDescription() } else device.description
+            Text(description?.label() ?: stringResource(Res.string.tenant_device_unknown),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (protectedSelf) Text(stringResource(Res.string.tenant_self_protected), style = MaterialTheme.typography.labelSmall)
         }
     }
     val actions: @Composable () -> Unit = {
@@ -417,8 +429,8 @@ private fun TenantDeviceRow(device: TenantDevice, busy: Boolean, desktop: Boolea
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
             Text(stringResource(if (device.role == TenantRole.ADMIN) Res.string.tenant_demote_short else Res.string.tenant_promote_short))
         }
-        if (onMultiRx != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(device.mayMultiRx, onMultiRx, enabled = !busy)
+        if (onMultiRx != null || protectedSelf) Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(device.mayMultiRx, onMultiRx, enabled = !busy && onMultiRx != null)
             Text(stringResource(Res.string.tenant_rx), style = MaterialTheme.typography.bodySmall)
         }
         if (onDisconnect != null) TextButton(enabled = !busy, onClick = onDisconnect,
@@ -445,8 +457,8 @@ private fun TenantDeviceRow(device: TenantDevice, busy: Boolean, desktop: Boolea
                     TenantDeviceActionsWrapped(actions)
                 }
             }
-            if (onInvites != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(device.mayInvite, onInvites, enabled = !busy)
+            if (onInvites != null || (protectedSelf && device.mayInvite)) Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(device.mayInvite, onInvites, enabled = !busy && onInvites != null)
                 Text(stringResource(Res.string.tenant_allow_invites), style = MaterialTheme.typography.bodySmall)
             }
         }

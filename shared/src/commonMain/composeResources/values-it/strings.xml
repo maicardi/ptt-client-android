@@ -329,4 +329,7 @@
     <string name="tenant_enabled_short">Abilitato</string>
     <string name="tenant_channel_compact_hint">Lascia il PIN vuoto per mantenerlo invariato. Inserisci 4 cifre per impostarlo oppure seleziona Rimuovi PIN.</string>
     <string name="desktop_close">Chiudi</string>
+    <string name="tenant_this_device">Questo dispositivo</string>
+    <string name="tenant_device_unknown">Modello non ancora comunicato</string>
+    <string name="tenant_self_protected">Super Admin · protetto da revoca accidentale</string>
 </resources>

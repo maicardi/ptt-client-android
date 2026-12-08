@@ -349,4 +349,7 @@
     <string name="tenant_enabled_short">Enabled</string>
     <string name="tenant_channel_compact_hint">Leave PIN empty to keep it unchanged. Enter 4 digits to set it, or select Remove PIN to clear it.</string>
     <string name="desktop_close">Close</string>
+    <string name="tenant_this_device">This device</string>
+    <string name="tenant_device_unknown">Device details not reported</string>
+    <string name="tenant_self_protected">Super Admin · protected from accidental self-revocation</string>
 </resources>

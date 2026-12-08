@@ -18,7 +18,10 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable data class TenantInfo(val id: String, val name: String, val maxDevices: Int = 50, val memberInvites: Boolean = false, val suspended: Boolean = false)
 @Serializable enum class TenantRole { MEMBER, ADMIN }
 @Serializable data class TenantAccess(val tenant: TenantInfo, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false)
-@Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false)
+@Serializable data class DeviceDescription(val platform: String, val manufacturer: String = "", val model: String = "") {
+    fun label(): String = listOf(listOf(manufacturer, model).filter { it.isNotBlank() }.distinct().joinToString(" "), platform).filter { it.isNotBlank() }.joinToString(" · ")
+}
+@Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false, val description: DeviceDescription? = null)
 @Serializable data class TenantInviteInfo(val id: String, val expiresAt: Long)
 @Serializable data class TenantInvite(val id: String, val code: String, val expiresAt: Long) {
     override fun toString() = "TenantInvite(id=$id, code=<redacted>, expiresAt=$expiresAt)"
@@ -112,6 +115,9 @@ class TenantApi {
     suspend fun enrollOwnRadio(token: String, session: TenantAdminSession, tenant: String, name: String, existing: TenantCredential?): TenantCredential =
         decode(call(HttpMethod.Post, "/super" + path(tenant) + "/own-radio", token, session,
             json.encodeToString(OwnRadioRequest.serializer(), OwnRadioRequest(name, existing?.token))))
+    suspend fun describeDevice(token: String, description: DeviceDescription) {
+        call(HttpMethod.Put, "/device/description", token, body = json.encodeToString(DeviceDescription.serializer(), description))
+    }
     suspend fun memberships(token: String): List<TenantAccess> = decode(call(HttpMethod.Get, "/tenants", token))
     suspend fun adminPinConfigured(token: String): Boolean = decode<PinStatus>(call(HttpMethod.Get, "/admin/pin", token)).configured
     suspend fun enrollAdminPin(token: String, pin: String) { call(HttpMethod.Post, "/admin/pin", token, body = json.encodeToString(PinRequest.serializer(), PinRequest(pin))) }

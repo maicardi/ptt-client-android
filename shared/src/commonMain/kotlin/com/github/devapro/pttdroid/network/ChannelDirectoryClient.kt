@@ -38,6 +38,8 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     val catalog = _catalog.asStateFlow()
     private val tenantApi = TenantApi()
     private val credentials = TenantCredentials(repository)
+    private var describedDevice: String? = null
+    private var descriptionUnsupported = false
     private val tenantPins = TenantPins(repository)
     private val scopedPins = mutableMapOf<TenantChannel, String>()
     private val scopedLoaded = mutableSetOf<TenantChannel>()
@@ -173,8 +175,9 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
     suspend fun refresh(settings: AppSettings): ChannelCatalog? = apiMutex.withLock {
         settings.tenantId?.let { id ->
             _catalog.value = null
-            val token = credentials.read()?.token
-            if (!supported(settings) || token == null) {
+            val credential = credentials.read()
+            val token = credential?.token
+            if (!supported(settings) || credential == null || token == null) {
                 _tenantMemberships.value = emptyList(); _tenantCatalogs.value = emptyMap(); return@withLock null
             }
             try {
@@ -187,6 +190,15 @@ class ChannelDirectoryClient(private val repository: SettingsRepository) {
                     try { val value = tenantApi.catalog(token, key); _tenantCatalogs.update { it + (key to value) } }
                     catch (e: CancellationException) { throw e }
                     catch (e: TenantApiException) { if (e.status == 403) _tenantCatalogs.update { it - key } else throw e }
+                }
+                // Best effort, after normal membership/catalog retrieval. Old servers remain usable.
+                if (!descriptionUnsupported && credential.deviceId != describedDevice) {
+                    try {
+                        tenantApi.describeDevice(token, localDeviceDescription())
+                        describedDevice = credential.deviceId
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: TenantApiException) { if (e.status == 404 || e.status == 405) descriptionUnsupported = true }
+                    catch (_: Exception) { /* retry on next catalog refresh */ }
                 }
                 return@withLock _tenantCatalogs.value[id]
             } catch (e: TenantApiException) {
