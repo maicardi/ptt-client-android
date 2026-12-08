@@ -6,6 +6,10 @@ on:
         description: 'Publish tested universal Android APK to the update channel'
         type: boolean
         default: false
+      publish_desktop_update:
+        description: 'Publish tested universal Linux DEB to the separate desktop update channel'
+        type: boolean
+        default: false
   push:
     branches: [main, 'feature/multitenant']
 
@@ -57,6 +61,7 @@ jobs:
           fi
       - name: Build signed preview packages without embedded relay credentials
         env:
+          PUBLISH_DESKTOP_UPDATE: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_desktop_update }}
           PTT_FAMILY_TOKEN: ''
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           PTT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -74,6 +79,10 @@ jobs:
           export PTT_KEYSTORE_PATH="$RUNNER_TEMP/multitenant-signing.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
           export PTT_ANDROID_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          export PTT_DESKTOP_UPDATE_PROPERTIES="$RUNNER_TEMP/desktop-update.properties"
+          public_cert="$(keytool -exportcert -keystore "$PTT_KEYSTORE_PATH" -alias "$PTT_KEY_ALIAS" -storepass:env PTT_KEYSTORE_PASSWORD | base64 -w0)"
+          printf 'certificate=%s\n' "$public_cert" > "$PTT_DESKTOP_UPDATE_PROPERTIES"
+          export PTT_DESKTOP_PACKAGE_VERSION="$(sed -n 's/^versionName=//p' version.properties | tr -d '[:space:]').$PTT_ANDROID_VERSION_CODE"
           ./gradlew --no-daemon --no-build-cache --no-configuration-cache assembleRelease :desktopApp:packageDeb
           # Refuse to publish if the generated relay defaults contain a token.
           grep -Fxq '    const val FAMILY_TOKEN: String = ""' shared/build/generated/pttDefaults/kotlin/com/github/devapro/pttdroid/shared/generated/RelayDefaults.kt
@@ -88,6 +97,26 @@ jobs:
           echo "Verified release signing certificate SHA-256: $fingerprint"
           echo "Android versionCode: $PTT_ANDROID_VERSION_CODE"
           cp desktopApp/build/compose/binaries/main/deb/*.deb "$RUNNER_TEMP/multitenant-private/"
+          if [[ "${PUBLISH_DESKTOP_UPDATE:-false}" == true ]]; then
+            root="$RUNNER_TEMP/public-desktop"
+            mkdir -p "$root"
+            cp "$RUNNER_TEMP/multitenant-private/"*.deb "$root/Walkie-Talkie.deb"
+            test "$(dpkg-deb -f "$root/Walkie-Talkie.deb" Package)" = walkietalkie
+            test "$(dpkg-deb -f "$root/Walkie-Talkie.deb" Version)" = "$PTT_DESKTOP_PACKAGE_VERSION"
+            test "$(dpkg-deb -f "$root/Walkie-Talkie.deb" Architecture)" = amd64
+            java scripts/SignDesktopPackage.java "$root/Walkie-Talkie.deb" "$root/Walkie-Talkie.deb.sig"
+            python3 - "$root" "$PTT_DESKTOP_PACKAGE_VERSION" "$PTT_ANDROID_VERSION_CODE" <<'PY'
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          deb = root / 'Walkie-Talkie.deb'
+          assert 0 < deb.stat().st_size <= 512 * 1024 * 1024
+          (root / 'release.json').write_text(json.dumps({
+              'packageName': 'walkietalkie', 'version': sys.argv[2], 'build': int(sys.argv[3]),
+              'architecture': 'amd64', 'size': deb.stat().st_size,
+              'sha256': hashlib.file_digest(deb.open('rb'), 'sha256').hexdigest()
+          }))
+          PY
+          fi
       - name: Prepare explicitly approved public universal APK
         if: github.event_name == 'workflow_dispatch' && inputs.publish_update
         run: |
@@ -143,9 +172,24 @@ jobs:
           fi
           gh release create "$tag" "$root/Walkie-Talkie.apk" --target "$GITHUB_SHA" --title "Walkie Talkie $code" --notes-file "$root/release.json" --draft
           gh release edit "$tag" --draft=false --latest
+      - name: Publish approved signed Linux DEB
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_desktop_update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          code=$((1000000 + GITHUB_RUN_NUMBER))
+          tag="walkie-talkie-desktop-$code"
+          root="$RUNNER_TEMP/public-desktop"
+          if gh release view "$tag" --json isDraft --jq .isDraft > "$root/draft.txt" 2>/dev/null; then
+            [[ "$(cat "$root/draft.txt")" == true ]] || { echo "::error::This version was already published"; exit 1; }
+            gh release delete "$tag" --yes
+          fi
+          gh release create "$tag" "$root/Walkie-Talkie.deb" "$root/Walkie-Talkie.deb.sig" --target "$GITHUB_SHA" --title "Walkie Talkie Desktop $code" --notes-file "$root/release.json" --draft --prerelease
+          gh release edit "$tag" --draft=false --latest=false
       - name: Clean up private build files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/multitenant-private" "$RUNNER_TEMP/multitenant-signing.jks" "$RUNNER_TEMP/public-update"
+        run: rm -rf "$RUNNER_TEMP/multitenant-private" "$RUNNER_TEMP/multitenant-signing.jks" "$RUNNER_TEMP/public-update" "$RUNNER_TEMP/public-desktop" "$RUNNER_TEMP/desktop-update.properties"
 
   family:
     if: github.ref == 'refs/heads/main'

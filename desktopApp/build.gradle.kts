@@ -48,6 +48,7 @@ dependencies {
     implementation(libs.di.koin.compose)
     implementation(compose.components.resources)
     implementation(compose.material3)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.lifecycle.viewmodel.compose.multiplatform)
 }
 
@@ -70,10 +71,16 @@ compose.desktop {
                 TargetFormat.Dmg,
             )
             packageName = "WalkieTalkie"
-            packageVersion = appVersionName
+            packageVersion = System.getenv("PTT_DESKTOP_PACKAGE_VERSION") ?: appVersionName
             linux {
                 iconFile.set(rootProject.file("shared/src/commonMain/composeResources/drawable/family_app_icon.png"))
             }
         }
     }
+}
+
+// The only embedded updater credential is the public release certificate. Local/debug builds
+// without the certificate cannot install updates.
+tasks.processResources {
+    System.getenv("PTT_DESKTOP_UPDATE_PROPERTIES")?.let { from(file(it)) }
 }

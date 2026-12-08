@@ -140,6 +140,13 @@ fun main() {
                         },
                     ) {
                         Navigator(MainScreen)
+                        val controller = koinInject<com.github.devapro.pttdroid.domain.PttController>()
+                        val multiRx = koinInject<com.github.devapro.pttdroid.domain.MultiRxCoordinator>()
+                        val radio by controller.state.collectAsState()
+                        val rx by multiRx.state.collectAsState()
+                        DesktopUpdatePrompt(repository, settings.childMode,
+                            radio.isTransmitting || radio.isRequestingFloor || radio.isReceiving || rx.busy || radio.historyPlayingId != null,
+                            { exitApplication() })
                     }
                 }
             }
