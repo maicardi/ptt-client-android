@@ -82,6 +82,10 @@ class PttController(
     private val _state = MutableStateFlow(PttState())
     val state: StateFlow<PttState> = _state.asStateFlow()
     val audioDiagnostics get() = connection.audioDiagnostics
+    private val _txMeter = MutableStateFlow<RadioAudioSample?>(null)
+    val txMeter = _txMeter.asStateFlow()
+    private val _rxMeter = MutableStateFlow<RadioAudioSample?>(null)
+    val rxMeter = _rxMeter.asStateFlow()
 
     private var sessionJob: Job? = null
     private var eventJob: Job? = null
@@ -465,6 +469,7 @@ class PttController(
                     // silenced rather than ducked, and the rest of the transmission is heard.
                     stopHistoryPlayback()
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
+                        _rxMeter.value = RadioAudioSample(event.pcm)
                         historyCapture.onAudioFrame(event.pcm)
                         if (!audioSettings.value.doNotDisturb) player.play(event.pcm)
                     }
@@ -686,12 +691,14 @@ class PttController(
                     // Manual PTT is authoritative: no tonal gate, attenuation, muting
                     // or feedback-triggered floor release for the entire transmission.
                     if (!isActive || !connection.sendAudio(chunk)) break
+                    _txMeter.value = RadioAudioSample(chunk)
                 }
             }
         }
     }
 
     private fun stopTransmit() {
+        _txMeter.value = null
         audioPumpJob?.cancel()
         audioPumpJob = null
         if (_state.value.isTransmitting) lastLocalTx.value = TimeSource.Monotonic.markNow()
@@ -801,6 +808,7 @@ class PttController(
                 val outgoing = buffer.next() ?: continue
                 if (!voxAllowed() || !voxOwnsFloor.value || !_state.value.isTransmitting) break
                 if (!connection.sendAudio(outgoing)) break
+                _txMeter.value = RadioAudioSample(outgoing)
                 // Allow the buffered end of the sentence to reach the receiver before release.
                 if (!voxManualHold.value && detector.quietMs >= cfg.voxHangMs + buffer.delayMs) break
             }

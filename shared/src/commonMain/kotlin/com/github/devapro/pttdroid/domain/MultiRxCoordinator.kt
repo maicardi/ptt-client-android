@@ -48,6 +48,8 @@ class MultiRxCoordinator(
 ) {
     private val _state = MutableStateFlow(MultiRxState())
     val state = _state.asStateFlow()
+    private val _rxMeter = MutableStateFlow<RadioAudioSample?>(null)
+    val rxMeter = _rxMeter.asStateFlow()
     private val running = MutableStateFlow<Run?>(null)
     private data class Monitor(val endpoint: PttEndpoint, val job: Job)
     private data class Snapshot(val cfg: AppSettings, val legacy: ChannelCatalog?, val catalogs: Map<String,ChannelCatalog>, val memberships: List<TenantAccess>)
@@ -88,6 +90,7 @@ class MultiRxCoordinator(
             if (running.value !== this || !state.value.enabled ||
                 (!source.primary && source !in desired.value)) return@withLock
             onIncoming()
+            _rxMeter.value = RadioAudioSample(pcm)
             if (queue.audio(source, speaker(source, null), pcm, dnd)) receiveCue()
             publish()
         }
@@ -175,6 +178,7 @@ class MultiRxCoordinator(
         val run = running.getAndUpdate { null } ?: return
         run.job?.cancel()
         _state.value = MultiRxState()
+        _rxMeter.value = null
         // Persist partial messages on explicit disconnect; never touch a new run's state.
         scope.launch { run.lock.withLock { run.queue.clear() } }
     }

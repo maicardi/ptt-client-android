@@ -377,4 +377,5 @@
     <string name="release_notes_updates">Automatic update checks and Desktop diagnostics.</string>
     <string name="release_notes_continue">Continue</string>
     <string name="release_notes_mode_buttons">More room around the PTT button and yellow indicators for active DND and toggle modes.</string>
+    <string name="release_notes_radio_meter">Fixed-height status card, radio shortcuts below PTT and live TX/RX audio meter.</string>
 </resources>

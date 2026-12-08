@@ -14,7 +14,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 // Change with each feature release, not with CI build numbers.
-private const val NOTES_VERSION = "2.1.1"
+private const val NOTES_VERSION = "2.2.0"
 
 @Composable
 fun ReleaseNotesOnLaunch(repository: SettingsRepository, enabled: Boolean) {
@@ -41,7 +41,7 @@ private fun ReleaseNotesDialog(onClose: () -> Unit) {
         title = { Text(stringResource(Res.string.release_notes_title) + " · " + NOTES_VERSION) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("• " + stringResource(Res.string.release_notes_mode_buttons))
+                Text("• " + stringResource(Res.string.release_notes_radio_meter))
                 Text("• " + stringResource(Res.string.release_notes_dnd))
                 Text("• " + stringResource(Res.string.release_notes_ptt))
                 Text("• " + stringResource(Res.string.release_notes_presence))

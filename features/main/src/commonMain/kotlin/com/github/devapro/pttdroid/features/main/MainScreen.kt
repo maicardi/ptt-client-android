@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.github.devapro.pttdroid.domain.RadioAudioSample
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,10 +126,13 @@ fun MainScreen(
     dndChangeEnabled: Boolean = true,
     onToggleDnd: (() -> Unit)? = null,
     onTogglePttMode: (() -> Unit)? = null,
+    txMeter: RadioAudioSample? = null,
+    rxMeter: RadioAudioSample? = null,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
     val canPress = status.isControlLive && state.micPermissionGranted
+    val meterSample = if (ptt.isTransmitting) txMeter else rxMeter
 
     Box(modifier = modifier.fillMaxSize()) {
     if (childMode) ChildRadioBody(Modifier.fillMaxSize())
@@ -221,6 +231,7 @@ fun MainScreen(
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
                         toggleMode = pttToggle, onAction = onAction, childMode = true,
+                        meterSample = meterSample,
                     )
                 }
             } else if (availableWidth > availableHeight) {
@@ -263,7 +274,7 @@ fun MainScreen(
                     TalkControl(
                         status = status,
                         enabled = canPress,
-                        diameter = discDiameter(availableWidth * 0.40f, availableHeight * 0.78f),
+                        diameter = discDiameter(availableWidth * 0.40f, (availableHeight - 130.dp)),
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
                         toggleMode = pttToggle,
@@ -272,6 +283,7 @@ fun MainScreen(
                         dndChangeEnabled = dndChangeEnabled,
                         onToggleDnd = onToggleDnd,
                         onTogglePttMode = onTogglePttMode,
+                        meterSample = meterSample,
                     )
                 }
             } else {
@@ -316,7 +328,7 @@ fun MainScreen(
                     TalkControl(
                         status = status,
                         enabled = canPress,
-                        diameter = discDiameter(availableWidth * 0.86f, availableHeight * if (rxPanel == null) 0.46f else 0.36f),
+                        diameter = discDiameter(availableWidth * 0.86f, availableHeight * if (rxPanel == null) 0.38f else 0.30f),
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
                         toggleMode = pttToggle,
@@ -325,6 +337,7 @@ fun MainScreen(
                         dndChangeEnabled = dndChangeEnabled,
                         onToggleDnd = onToggleDnd,
                         onTogglePttMode = onTogglePttMode,
+                        meterSample = meterSample,
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                 }
@@ -409,39 +422,37 @@ private fun TalkControl(
     dndChangeEnabled: Boolean = true,
     onToggleDnd: (() -> Unit)? = null,
     onTogglePttMode: (() -> Unit)? = null,
+    meterSample: RadioAudioSample? = null,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         val showModes = !childMode && (onTogglePttMode != null || onToggleDnd != null)
-        // Reserve lateral space outside the disc's gesture target. The parent still clamps
-        // this width on narrow screens, while the central PTT keeps its existing diameter.
-        Box(Modifier.width(diameter + if (showModes) 64.dp else 0.dp)
-            .height(diameter + if (showModes) 12.dp else 0.dp)) {
         PTTButton(
             status = status,
             enabled = enabled,
             diameter = diameter,
             onPressStart = { onAction(MainAction.Speak) },
             onPressStop = { onAction(MainAction.StopSpeak) },
-            onToggle = {
-                onAction(if (isTransmitting) MainAction.StopSpeak else MainAction.Speak)
-            },
+            onToggle = { onAction(if (isTransmitting) MainAction.StopSpeak else MainAction.Speak) },
             toggleMode = toggleMode,
-            modifier = Modifier.align(Alignment.BottomCenter),
         )
-        if (!childMode) {
-            onTogglePttMode?.let { click ->
-                RadioModeButton(Modifier.align(Alignment.TopStart), toggleMode, !isTransmitting,
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.width(diameter + if (showModes) 64.dp else 0.dp).height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            if (showModes) onTogglePttMode?.let { click ->
+                RadioModeButton(Modifier, toggleMode, !isTransmitting,
                     if (toggleMode) Res.drawable.ic_ptt_mode_on else Res.drawable.ic_ptt_mode,
                     stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
             }
-            onToggleDnd?.let { click ->
-                RadioModeButton(Modifier.align(Alignment.TopEnd), dnd, !isTransmitting && dndChangeEnabled,
+            AudioLevelMeter(meterSample, status, Modifier.weight(1f).padding(horizontal = 8.dp))
+            if (showModes) onToggleDnd?.let { click ->
+                RadioModeButton(Modifier, dnd, !isTransmitting && dndChangeEnabled,
                     Res.drawable.ic_dnd, stringResource(if (dnd) Res.string.quick_dnd_on else Res.string.quick_dnd_off), click)
             }
         }
-        }
-
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(Modifier.height(6.dp))
 
         // Say why the control is unusable rather than hiding the interface, which is what the
         // original build did whenever the socket was down.
@@ -477,6 +488,38 @@ private fun TalkControl(
                 Text(stringResource(Res.string.permission_grant))
             }
         }
+    }
+}
+
+@Composable
+private fun AudioLevelMeter(sample: RadioAudioSample?, status: PttUiStatus, modifier: Modifier = Modifier) {
+    var fresh by remember(sample) { mutableStateOf(sample?.fresh() == true) }
+    LaunchedEffect(sample) {
+        delay(250)
+        fresh = false
+    }
+    val tx = status == PttUiStatus.TRANSMITTING
+    val active = tx || status == PttUiStatus.RECEIVING || (fresh && status == PttUiStatus.READY)
+    val level = if (fresh && active) sample?.level ?: 0f else 0f
+    val color = if (tx) PttUiStatus.TRANSMITTING.color else PttUiStatus.RECEIVING.color
+    val neutral = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+            val count = 16
+            val step = size.width / count
+            for (i in 0 until count) {
+                val h = size.height * (0.25f + 0.75f * (i + 1) / count)
+                drawRoundRect(
+                    color = if (level * count >= i + 1) color else neutral,
+                    topLeft = androidx.compose.ui.geometry.Offset(i * step, (size.height - h) / 2),
+                    size = androidx.compose.ui.geometry.Size(step * 0.65f, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(step * 0.25f),
+                )
+            }
+        }
+        Text(if (tx) "TX" else if (active) "RX" else "–",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) color else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

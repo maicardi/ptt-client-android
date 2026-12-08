@@ -140,6 +140,9 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val currentCatalog = catalog.takeIf { directory.supported(settings) }
         val multiRx = koinInject<MultiRxCoordinator>()
         val rxState by multiRx.state.collectAsState()
+        val txMeter by controller.txMeter.collectAsState()
+        val primaryMeter by controller.rxMeter.collectAsState()
+        val multiMeter by multiRx.rxMeter.collectAsState()
         var showRx by remember { mutableStateOf(false) }
         var rxPin by remember { mutableStateOf<ChannelAccessIssue?>(null) }
         LaunchedEffect(settings.childMode, showPin, settings.multiRxEnabled, settings.tenantId) {
@@ -195,6 +198,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
         )
         MainScreen(
             state = state,
+            txMeter = txMeter,
+            rxMeter = if (rxState.enabled) multiMeter else primaryMeter,
             endpoint = "${settings.serverHost}:${settings.serverPort}",
             snackbarHostState = effects.snackbarHostState,
             onAction = viewModel::onAction,
