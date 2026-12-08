@@ -431,8 +431,9 @@ private fun TenantDeviceRow(device: TenantDevice, busy: Boolean, desktop: Boolea
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compactSingleRow = desktop && maxWidth >= 600.dp
         Column {
-            if (desktop && maxWidth >= 600.dp) {
+            if (compactSingleRow) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     identity(Modifier.weight(1f))
                     actions()
