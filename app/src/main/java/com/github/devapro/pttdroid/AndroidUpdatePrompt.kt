@@ -20,7 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.json.*
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -33,23 +33,23 @@ private val allowedHosts = setOf("api.github.com", "github.com", "release-assets
 internal data class AndroidRelease(val code: Long, val name: String, val sha: String, val size: Long, val tag: String)
 
 /** Only the dedicated, published universal release channel is accepted. */
-internal fun parseAndroidRelease(json: String, installed: Long, packageName: String): AndroidRelease? {
-    val release = JSONObject(json)
-    if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
-    val tag = release.optString("tag_name")
-    val manifest = JSONObject(release.optString("body"))
-    val code = manifest.getLong("versionCode")
-    val size = manifest.getLong("size")
-    val sha = manifest.getString("sha256")
-    if (manifest.getString("packageName") != packageName || tag != "walkie-talkie-update-$code" ||
+internal fun parseAndroidRelease(json: String, installed: Long, packageName: String): AndroidRelease? = runCatching {
+    val release = Json.parseToJsonElement(json).jsonObject
+    if (release["draft"]?.jsonPrimitive?.booleanOrNull == true ||
+        release["prerelease"]?.jsonPrimitive?.booleanOrNull == true) return null
+    val tag = release.getValue("tag_name").jsonPrimitive.content
+    val manifest = Json.parseToJsonElement(release.getValue("body").jsonPrimitive.content).jsonObject
+    val code = manifest.getValue("versionCode").jsonPrimitive.long
+    val size = manifest.getValue("size").jsonPrimitive.long
+    val sha = manifest.getValue("sha256").jsonPrimitive.content
+    if (manifest.getValue("packageName").jsonPrimitive.content != packageName || tag != "walkie-talkie-update-$code" ||
         code <= installed || code !in 1..2100000000L || size !in 1..MAX_APK || !sha.matches(Regex("[0-9a-f]{64}"))) return null
-    val assets = release.getJSONArray("assets")
-    if ((0 until assets.length()).none { i ->
-        val asset = assets.getJSONObject(i)
-        asset.optString("name") == APK_NAME && asset.optLong("size") == size
-    }) return null
-    return AndroidRelease(code, manifest.getString("versionName").take(64), sha, size, tag)
-}
+    if (release.getValue("assets").jsonArray.count { element ->
+        val asset = element.jsonObject
+        asset["name"]?.jsonPrimitive?.content == APK_NAME && asset["size"]?.jsonPrimitive?.longOrNull == size
+    } != 1) return null
+    AndroidRelease(code, manifest.getValue("versionName").jsonPrimitive.content.take(64), sha, size, tag)
+}.getOrNull()
 
 private object AndroidUpdater {
     private fun connect(url: String): HttpURLConnection {
@@ -114,7 +114,7 @@ private object AndroidUpdater {
     @Suppress("DEPRECATION")
     suspend fun download(context: Context, release: AndroidRelease): File = withContext(Dispatchers.IO) {
         val folder = File(context.cacheDir, "updates").apply { mkdirs() }
-        val tmp = File.createTempFile("update-", ".part", folder)
+        val tmp = File.createTempFile("update-", ".apk", folder)
         val apk = File(folder, APK_NAME)
         try {
             val conn = connect("https://github.com/$REPO/releases/download/${release.tag}/$APK_NAME")
