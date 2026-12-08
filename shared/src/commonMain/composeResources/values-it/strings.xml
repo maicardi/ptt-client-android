@@ -332,4 +332,5 @@
     <string name="tenant_this_device">Questo dispositivo</string>
     <string name="tenant_device_unknown">Modello non ancora comunicato</string>
     <string name="tenant_self_protected">Super Admin · protetto da revoca accidentale</string>
+    <string name="tenant_undo_remove_pin">Annulla rimozione</string>
 </resources>

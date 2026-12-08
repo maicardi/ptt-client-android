@@ -352,4 +352,5 @@
     <string name="tenant_this_device">This device</string>
     <string name="tenant_device_unknown">Device details not reported</string>
     <string name="tenant_self_protected">Super Admin · protected from accidental self-revocation</string>
+    <string name="tenant_undo_remove_pin">Undo removal</string>
 </resources>

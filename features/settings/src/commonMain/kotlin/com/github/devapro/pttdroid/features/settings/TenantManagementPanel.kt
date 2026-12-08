@@ -487,6 +487,7 @@ private fun TenantConfigEditor(tenant: TenantInfo, busy: Boolean, save: (TenantC
         onClick = { save(TenantConfiguration(name, limit.toInt(), invites, suspended)) }) { Text(stringResource(Res.string.desktop_apply)) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TenantChannelEditor(tenant: String, catalog: ChannelCatalog, busy: Boolean, desktop: Boolean, save: (ChannelUpdate) -> Unit) {
     var edits by remember(tenant, catalog) { mutableStateOf(catalog.channels.map { ChannelEdit(it.id, it.name, it.enabled, null) }) }
@@ -515,10 +516,20 @@ private fun TenantChannelEditor(tenant: String, catalog: ChannelCatalog, busy: B
                 enabled = !busy && edit.pin != "", modifier = Modifier.width(92.dp))
         }
         val removeControl: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(edit.pin == "", { clear -> update(edit.copy(pin = if (clear) "" else null)) },
-                    enabled = !busy && original?.requiresPin == true)
-                Text(stringResource(Res.string.tenant_remove_pin), style = MaterialTheme.typography.bodySmall)
+            // Only a PIN already stored on the server can be removed. Keep an undo action
+            // until Apply commits the change; the API uses an empty string for removal.
+            Box(modifier = if (desktop) Modifier.width(144.dp) else Modifier,
+                contentAlignment = Alignment.CenterEnd) {
+                if (original?.requiresPin == true) {
+                    val pendingRemoval = edit.pin == ""
+                    OutlinedButton(enabled = !busy,
+                        onClick = { update(edit.copy(pin = if (pendingRemoval) null else "")) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text(stringResource(if (pendingRemoval) Res.string.tenant_undo_remove_pin else Res.string.tenant_remove_pin),
+                            color = if (!pendingRemoval && !busy) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -532,7 +543,8 @@ private fun TenantChannelEditor(tenant: String, catalog: ChannelCatalog, busy: B
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     channelName(Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         enabledControl()
                         pinControl()
                         removeControl()
