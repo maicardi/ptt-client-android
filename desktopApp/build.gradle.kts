@@ -49,6 +49,8 @@ dependencies {
     implementation(compose.components.resources)
     implementation(compose.material3)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.junit)
     implementation(libs.lifecycle.viewmodel.compose.multiplatform)
 }
 

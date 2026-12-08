@@ -33,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Test preview without credentials or distributable packages
-        run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache testDebugUnitTest desktopTest lintDebug
+        run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache testDebugUnitTest desktopTest :desktopApp:test lintDebug
 
   multitenant-packages:
     if: github.ref == 'refs/heads/feature/multitenant'

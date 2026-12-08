@@ -165,14 +165,15 @@ private object DesktopUpdater {
         test "§(/usr/bin/dpkg-deb -f "§work/update.deb" Architecture)" = "§(/usr/bin/dpkg --print-architecture)"
         version=§(/usr/bin/dpkg-deb -f "§work/update.deb" Version)
         current=§(/usr/bin/dpkg-query -W -f='§{Version}' walkietalkie)
+        test "§version" = "§4"
         /usr/bin/dpkg --compare-versions "§version" gt "§current"
         /usr/bin/dpkg -i "§work/update.deb"
     """.trimIndent().replace('§', '$')
 
-    fun install(installed: DesktopInstall, files: Downloaded): Boolean {
+    fun install(installed: DesktopInstall, files: Downloaded, release: DesktopRelease): Boolean {
         val key = Base64.getEncoder().encodeToString(installed.certificate.publicKey.encoded)
         val process = ProcessBuilder("/usr/bin/pkexec", "/bin/sh", "-c", installScript, "walkietalkie-update",
-            files.deb.absolutePath, files.sig.absolutePath, key)
+            files.deb.absolutePath, files.sig.absolutePath, key, release.version)
             .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         return process.waitFor() == 0
     }
@@ -215,7 +216,11 @@ internal fun DesktopUpdatePrompt(repository: SettingsRepository, childMode: Bool
     val candidate = release ?: return
     if (childMode || dismissed || (busy && !installing)) return
     AlertDialog(
-        onDismissRequest = { if (!running) dismissed = true },
+        onDismissRequest = { if (!running) {
+            files?.dir?.deleteRecursively()
+            files = null
+            dismissed = true
+        } },
         title = { Text(tr("Aggiornamento Walkie Talkie", "Walkie Talkie update")) },
         text = { Text(when {
             installing -> tr("Autenticazione amministratore e installazione in corso…", "Administrator authentication and installation…")
@@ -236,7 +241,7 @@ internal fun DesktopUpdatePrompt(repository: SettingsRepository, childMode: Bool
                         if (verified == null) {
                             files = withContext(Dispatchers.IO) { DesktopUpdater.download(local, candidate) }
                         } else {
-                            val success = withContext(Dispatchers.IO) { DesktopUpdater.install(local, verified) }
+                            val success = withContext(Dispatchers.IO) { DesktopUpdater.install(local, verified, candidate) }
                             if (!success) { failed = true; return@launch }
                             verified.dir.deleteRecursively()
                             files = null
