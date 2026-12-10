@@ -32,7 +32,7 @@ data class QueuedVoice(val message: OutgoingVoice, val pcmBytes: Long, val sha25
 class PersistentVoiceOutbox(
     private val directory: File,
     private val maxBytes: Long = 100L * 1024 * 1024,
-    private val maxDurationMs: Long = 5L * 60 * 1000,
+    private val maxDurationMs: Long = 60L * 60 * 1000,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val active = mutableSetOf<String>()

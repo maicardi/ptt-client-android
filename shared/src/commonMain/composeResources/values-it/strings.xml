@@ -358,4 +358,14 @@
     <string name="release_notes_continue">Continua</string>
     <string name="release_notes_mode_buttons">Pulsanti DND e toggle più distanziati dal PTT e di colore giallo quando attivi.</string>
     <string name="release_notes_radio_meter">Riquadro di stato ad altezza fissa, comandi sotto il PTT e indicatore audio TX/RX in tempo reale.</string>
+    <string name="direct_ready">Radio diretta</string>
+    <string name="direct_recording">Registrazione locale</string>
+    <string name="direct_record_caption">REGISTRA</string>
+    <string name="direct_recording_caption">REC</string>
+    <string name="direct_hold">Tieni premuto per registrare; invio differito</string>
+    <string name="direct_release">Rilascia per accodare il messaggio</string>
+    <string name="direct_group">Radio di gruppo</string>
+    <string name="direct_target">Diretta: %1$s</string>
+    <string name="direct_select">Seleziona destinatario</string>
+    <string name="direct_close">Chiudi</string>
 </resources>

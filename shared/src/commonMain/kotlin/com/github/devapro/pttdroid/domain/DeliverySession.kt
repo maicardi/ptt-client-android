@@ -4,6 +4,15 @@ import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.history.VoiceRecord
 
 /** Optional managed-relay delivery service; legacy/custom relays remain unchanged. */
+data class DirectTarget(val tenantId: String, val nickname: String)
+
+interface LocalVoiceDraft {
+    suspend fun append(pcm: ByteArray): Boolean
+    suspend fun finish(): Boolean
+}
+
 interface DeliverySession {
     suspend fun sync(settings: AppSettings): List<VoiceRecord>
+    val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>
+    suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft
 }

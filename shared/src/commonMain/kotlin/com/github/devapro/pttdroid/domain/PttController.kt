@@ -46,6 +46,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.time.TimeSource
 
 /**
@@ -89,6 +91,8 @@ class PttController(
     val rxMeter = _rxMeter.asStateFlow()
 
     private var deliveryJob: Job? = null
+    private var directCaptureJob: Job? = null
+    val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
     private var automaticHistoryId: String? = null
     private var sessionJob: Job? = null
     private var eventJob: Job? = null
@@ -166,7 +170,7 @@ class PttController(
     fun start() {
         if (sessionJob?.isActive == true) return
         if (settingsChanges != null) multiRx?.start(settingsChanges,
-            canPlay = { !_state.value.isTransmitting && !_state.value.isRequestingFloor && !historyPlayback.isPlaying },
+            canPlay = { !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !historyPlayback.isPlaying },
             onIncoming = {
                 if (voxOwnsFloor.value && !voxManualHold.value) releaseTalk()
                 stopHistoryPlayback()
@@ -181,7 +185,7 @@ class PttController(
                     val settings=settingsProvider()
                     val current=_state.value
                     if(settings.tenantId!=null && !settings.doNotDisturb && !current.isTransmitting &&
-                        !current.isRequestingFloor && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
+                        !current.isRequestingFloor && !current.isRecordingDirect && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
                         multiRx?.state?.value?.busy!=true) {
                         ready.firstOrNull()?.let { record ->
                             automaticHistoryId=record.id
@@ -225,6 +229,8 @@ class PttController(
     fun stop() = stopInternal(false)
 
     private fun stopInternal(preserveRx: Boolean) {
+        stopDirectCapture()
+        _state.update { it.copy(directTarget=null) }
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
         deliveryJob?.cancel()
@@ -317,6 +323,8 @@ class PttController(
      * confirming it is ours, so two people pressing at once cannot both transmit.
      */
     fun requestTalk() {
+        val direct = _state.value.directTarget
+        if(direct!=null) { startDirectCapture(direct); return }
         // A manual hold can take over a VOX transmission; release then ends it normally.
         if (voxOwnsFloor.value && (_state.value.isTransmitting || _state.value.isRequestingFloor)) {
             voxManualHold.value = true
@@ -330,7 +338,7 @@ class PttController(
     private fun requestFloor(automatic: Boolean): Boolean {
         while (true) {
             val current = _state.value
-            if (!current.canTalk || current.isTransmitting || current.isRequestingFloor) return false
+            if (current.directTarget!=null || current.isRecordingDirect || !current.canTalk || current.isTransmitting || current.isRequestingFloor) return false
             if (_state.compareAndSet(current, current.copy(isRequestingFloor = true))) break
         }
         voxOwnsFloor.value = automatic
@@ -355,6 +363,7 @@ class PttController(
     }
 
     fun releaseTalk() {
+        if(_state.value.isRecordingDirect) { stopDirectCapture(); return }
         val current = _state.value
         if (!current.isTransmitting && !current.isRequestingFloor) return
         if (current.isTransmitting) lastLocalTx.value = TimeSource.Monotonic.markNow()
@@ -364,8 +373,83 @@ class PttController(
     }
 
     fun toggleTalk() {
-        if (_state.value.isTransmitting || _state.value.isRequestingFloor) releaseTalk() else requestTalk()
+        if (_state.value.isTransmitting || _state.value.isRequestingFloor || _state.value.isRecordingDirect) releaseTalk() else requestTalk()
     }
+
+    /** Select a cached, authorized contact, without changing the group tuning. */
+    fun selectDirect(target: DirectTarget?) {
+        while(true) {
+            val current=_state.value
+            if(current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect) return
+            if(target!=null && target !in directContacts.value[target.tenantId].orEmpty()) return
+            if(_state.compareAndSet(current,current.copy(directTarget=target))) return
+        }
+    }
+
+    private fun startDirectCapture(target: DirectTarget) {
+        val service=deliverySession ?: return
+        if(directCaptureJob?.isActive==true) return
+        while(true) {
+            val current=_state.value
+            if(current.directTarget!=target || current.isRecordingDirect || current.isTransmitting ||
+                current.isRequestingFloor || current.isFloorHeldByOther || multiRx?.state?.value?.busy==true) return
+            if(_state.compareAndSet(current,current.copy(isRecordingDirect=true))) break
+        }
+        stopHistoryPlayback()
+        val job=scope.launch(start=CoroutineStart.LAZY) {
+            var draft: LocalVoiceDraft?=null
+            var microphone=false
+            try {
+                captureMutex.withLock {
+                    if(!_state.value.isRecordingDirect) return@withLock
+                    draft=withContext(NonCancellable) { service.beginDirect(target) }
+                    currentCoroutineContext().ensureActive()
+                    if(!_state.value.isRecordingDirect) return@withLock
+                    while(recorder.frames.tryReceive().isSuccess) Unit
+                    recorder.setEchoCancellation(false)
+                    resetMicLevel()
+                    recorder.start()
+                    microphone=true
+                    try {
+                        for(frame in recorder.frames) {
+                            if(!_state.value.isRecordingDirect) break
+                            if(frame.size!=AudioConfig.FRAME_BYTES) continue
+                            if(draft?.append(frame)!=true) {
+                                _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
+                                break
+                            }
+                            updateMicLevel(frame)
+                            _txMeter.value=RadioAudioSample(frame)
+                        }
+                    } finally {
+                        if(microphone) recorder.stop()
+                        microphone=false
+                    }
+                }
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) {
+                PttLog.w(e) { "Local direct recording failed" }
+                _state.update { it.copy(lastError="Local recording failed") }
+            } finally {
+                withContext(NonCancellable) {
+                    if(microphone) recorder.stop()
+                    try { draft?.finish() }
+                    catch(e: Exception) {
+                        PttLog.w(e) { "Local recording finalization failed" }
+                        _state.update { it.copy(lastError="Local recording could not be finalized") }
+                    }
+                    resetMicLevel()
+                    _txMeter.value=null
+                    _state.update { it.copy(isRecordingDirect=false) }
+                }
+            }
+        }
+        directCaptureJob=job
+        job.invokeOnCompletion { _state.update { it.copy(isRecordingDirect=false) } }
+        job.start()
+    }
+
+    private fun stopDirectCapture() { directCaptureJob?.cancel() }
 
     /**
      * Drops the last error. It is only ever a record of something that already happened, and
@@ -383,7 +467,7 @@ class PttController(
      */
     fun playHistory(record: VoiceRecord) {
         val current = _state.value
-        if (current.isTransmitting || current.isRequestingFloor || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
+        if (current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
         automaticHistoryId = null
         historyPlayback.play(record)
     }
@@ -499,7 +583,7 @@ class PttController(
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
                         _rxMeter.value = RadioAudioSample(event.pcm)
                         historyCapture.onAudioFrame(event.pcm)
-                        if (!audioSettings.value.doNotDisturb) player.play(event.pcm)
+                        if (!audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect) player.play(event.pcm)
                     }
                 }
 
@@ -574,6 +658,10 @@ class PttController(
      */
     private fun onKeepaliveTimeout() {
         _state.update { it.copy(lastError = RELAY_SILENT) }
+        if(_state.value.isRecordingDirect) {
+            scope.launch { connection.disconnect() }
+            return
+        }
         if (multiRx?.state?.value?.enabled == true) {
             stopInternal(true)
             reconnectPolicy.reset()
@@ -650,8 +738,8 @@ class PttController(
         val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor, _state.value.tenantId) == true
         if (!queuedRx) {
             val cue = historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId,
-                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb)
-            if (cue && !_state.value.isTransmitting && !_state.value.isRequestingFloor && player.prepare()) {
+                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb || _state.value.isRecordingDirect)
+            if (cue && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && player.prepare()) {
                 stopHistoryPlayback()
                 AudioConfig.broadcastStartBipFrames().forEach { player.play(it) }
             }
@@ -734,7 +822,7 @@ class PttController(
         voxOwnsFloor.value = false
         voxManualHold.value = false
         // The VOX loop closes its own microphone in finally, before another path can open it.
-        if (!voxCapturing.value) recorder.stop()
+        if (!voxCapturing.value && !_state.value.isRecordingDirect) recorder.stop()
     }
 
     private fun markFeedback() {
@@ -746,6 +834,7 @@ class PttController(
     private fun voxAllowed(): Boolean {
         val s = _state.value
         val cfg = audioSettings.value
+        if(s.directTarget!=null || s.isRecordingDirect) return false
         // A manually held VOX floor must not be stopped by any acoustic gate.
         if (voxOwnsFloor.value && voxManualHold.value) return s.canTalk
         val blocked = cfg.antiFeedback && (feedbackAt.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
@@ -760,7 +849,7 @@ class PttController(
     }
 
     private fun manualFloorInUse(): Boolean =
-        !voxOwnsFloor.value && (_state.value.isTransmitting || _state.value.isRequestingFloor)
+        !voxOwnsFloor.value && (_state.value.isTransmitting || _state.value.isRequestingFloor || _state.value.isRecordingDirect)
 
     private suspend fun runVox() {
         while (kotlinx.coroutines.currentCoroutineContext().isActive && audioSettings.value.voxEnabled) {

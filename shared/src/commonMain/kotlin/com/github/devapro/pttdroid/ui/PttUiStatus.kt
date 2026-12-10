@@ -42,15 +42,18 @@ enum class PttUiStatus(
     /** The server granted us the floor; the microphone is open. */
     TRANSMITTING(0xFFEF4444, Res.string.status_transmitting, Res.string.ptt_cap_on_air),
 
+    DIRECT_READY(0xFFF59E0B, Res.string.direct_ready, Res.string.direct_record_caption),
+    DIRECT_RECORDING(0xFFF59E0B, Res.string.direct_recording, Res.string.direct_recording_caption),
+
     /** Somebody else holds the floor. Our button is inert until they release it. */
     RECEIVING(0xFF38BDF8, Res.string.status_receiving, Res.string.ptt_cap_busy),
     ;
 
     /** True while audio is moving in either direction — the states worth animating. */
-    val isOnAir: Boolean get() = this == TRANSMITTING || this == RECEIVING
+    val isOnAir: Boolean get() = this == TRANSMITTING || this == RECEIVING || this == DIRECT_RECORDING
 
     /** True when pressing the PTT control can actually start a transmission. */
-    val canTalk: Boolean get() = this == READY
+    val canTalk: Boolean get() = this == READY || this == DIRECT_READY
 
     /**
      * True when the control is live — it can start a transmission, or is already holding one.
@@ -62,7 +65,7 @@ enum class PttUiStatus(
      * live button to let go of.
      */
     val isControlLive: Boolean
-        get() = this == READY || this == REQUESTING || this == TRANSMITTING
+        get() = this == READY || this == REQUESTING || this == TRANSMITTING || this == DIRECT_READY || this == DIRECT_RECORDING
 
     companion object {
 
@@ -72,7 +75,9 @@ enum class PttUiStatus(
          * outranks any floor bookkeeping left over from before it dropped.
          */
         fun of(state: PttState): PttUiStatus = when {
+            state.isRecordingDirect -> DIRECT_RECORDING
             state.isTransmitting -> TRANSMITTING
+            state.directTarget != null && !state.isFloorHeldByOther -> DIRECT_READY
             !state.isConnected && state.status is ConnectionStatus.Connecting -> CONNECTING
             !state.isConnected -> OFFLINE
             state.isRequestingFloor -> REQUESTING

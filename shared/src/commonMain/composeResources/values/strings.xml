@@ -378,4 +378,14 @@
     <string name="release_notes_continue">Continue</string>
     <string name="release_notes_mode_buttons">More room around the PTT button and yellow indicators for active DND and toggle modes.</string>
     <string name="release_notes_radio_meter">Fixed-height status card, radio shortcuts below PTT and live TX/RX audio meter.</string>
+    <string name="direct_ready">Direct radio</string>
+    <string name="direct_recording">Recording locally</string>
+    <string name="direct_record_caption">RECORD</string>
+    <string name="direct_recording_caption">REC</string>
+    <string name="direct_hold">Hold to record; delivery follows</string>
+    <string name="direct_release">Release to queue message</string>
+    <string name="direct_group">Group radio</string>
+    <string name="direct_target">Direct: %1$s</string>
+    <string name="direct_select">Select recipient</string>
+    <string name="direct_close">Close</string>
 </resources>

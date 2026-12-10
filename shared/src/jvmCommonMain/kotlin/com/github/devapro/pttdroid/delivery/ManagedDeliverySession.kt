@@ -2,6 +2,13 @@ package com.github.devapro.pttdroid.delivery
 
 import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.domain.DeliverySession
+import com.github.devapro.pttdroid.domain.DirectTarget
+import com.github.devapro.pttdroid.domain.LocalVoiceDraft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 import com.github.devapro.pttdroid.history.HistoryStore
 import com.github.devapro.pttdroid.history.VoiceRecord
 import com.github.devapro.pttdroid.network.TenantApi
@@ -24,24 +31,69 @@ class ManagedDeliverySession(
     private val history: HistoryStore,
     private val outgoing: OutgoingDeliveryPump,
     private val incoming: IncomingDeliveryPump,
+    private val outbox: PersistentVoiceOutbox,
 ) : DeliverySession {
     private val mutex=Mutex()
     private var nextCapabilityCheck=0L
     private var checkedDevice: String?=null
     private var enabledTenants=emptySet<String>()
+    private val _directContacts=MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap())
+    override val directContacts=_directContacts.asStateFlow()
+    private val captureLimits=MutableStateFlow<Map<String,Int>>(emptyMap())
+    private val contactOwner=MutableStateFlow<String?>(null)
+
+    override suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft = withContext(Dispatchers.IO) {
+        val credential=credentials.read() ?: error("No radio credential")
+        check(contactOwner.value==credential.deviceId && target in _directContacts.value[target.tenantId].orEmpty()) { "Unknown direct recipient" }
+        val seconds=captureLimits.value[target.tenantId] ?: 300
+        val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
+            target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis())
+        outbox.begin(message)
+        object : LocalVoiceDraft {
+            private var bytes=0L
+            override suspend fun append(pcm: ByteArray): Boolean = withContext(Dispatchers.IO) {
+                if(pcm.size.toLong()>seconds*32000L-bytes) false
+                else outbox.append(message.id,pcm).also { if(it) bytes+=pcm.size }
+            }
+            override suspend fun finish(): Boolean = withContext(Dispatchers.IO) { outbox.finish(message.id)!=null }
+        }
+    }
 
     override suspend fun sync(settings: AppSettings): List<VoiceRecord> = mutex.withLock {
         if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) return@withLock emptyList()
         val credential=credentials.read() ?: return@withLock emptyList()
         val now=System.currentTimeMillis()
         if(checkedDevice!=credential.deviceId || now>=nextCapabilityCheck) {
+            if(checkedDevice!=credential.deviceId) {
+                _directContacts.value=emptyMap()
+                captureLimits.value=emptyMap()
+                contactOwner.value=credential.deviceId
+            }
             checkedDevice=credential.deviceId
             enabledTenants=emptySet()
             nextCapabilityCheck=now+30_000
             try {
                 enabledTenants=tenants.memberships(credential.token).map { it.tenant.id }.filter { tenant ->
-                    try { api.capabilities(tenant,credential).let { it.version==1 && it.direct } }
+                    try {
+                        val caps=api.capabilities(tenant,credential)
+                        if(caps.version==1 && caps.direct) {
+                            captureLimits.value=captureLimits.value+(tenant to caps.maxSeconds.coerceIn(1,3600))
+                            _directContacts.value=_directContacts.value+(tenant to api.contacts(tenant,credential).map { DirectTarget(tenant,it.nickname) })
+                            true
+                        } else {
+                            _directContacts.value=_directContacts.value-tenant
+                            captureLimits.value=captureLimits.value-tenant
+                            false
+                        }
+                    }
                     catch(e: CancellationException) { throw e }
+                    catch(e: TenantApiException) {
+                        if(e.status==403 || e.status==404) {
+                            _directContacts.value=_directContacts.value-tenant
+                            captureLimits.value=captureLimits.value-tenant
+                        }
+                        false
+                    }
                     catch(_: Exception) { false }
                 }.toSet()
             } catch(e: CancellationException) { throw e }
