@@ -89,8 +89,8 @@ object PttNotifications {
 
         // A notification action is a discrete tap, so transmit is a toggle here — the same
         // constraint as the widget. Press-and-hold only works in the app and the overlay.
-        if (state.isConnected) {
-            val toggleLabel = if (state.isTransmitting) {
+        if (state.isConnected || state.directTarget!=null || state.isRecordingDirect) {
+            val toggleLabel = if (state.isTransmitting || state.isRecordingDirect) {
                 Res.string.action_stop_talking
             } else {
                 Res.string.action_start_talking

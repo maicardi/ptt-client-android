@@ -32,6 +32,7 @@ class ManagedDeliverySession(
     private val outgoing: OutgoingDeliveryPump,
     private val incoming: IncomingDeliveryPump,
     private val outbox: PersistentVoiceOutbox,
+    private val contactCache: DirectContactCache,
 ) : DeliverySession {
     private val mutex=Mutex()
     private var nextCapabilityCheck=0L
@@ -61,19 +62,31 @@ class ManagedDeliverySession(
 
     override suspend fun sync(settings: AppSettings): List<VoiceRecord> = mutex.withLock {
         if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) return@withLock emptyList()
-        val credential=credentials.read() ?: return@withLock emptyList()
+        val credential=credentials.read() ?: run {
+            _directContacts.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
+            checkedDevice=null; enabledTenants=emptySet()
+            return@withLock emptyList()
+        }
         val now=System.currentTimeMillis()
         if(checkedDevice!=credential.deviceId || now>=nextCapabilityCheck) {
             if(checkedDevice!=credential.deviceId) {
                 _directContacts.value=emptyMap()
                 captureLimits.value=emptyMap()
                 contactOwner.value=credential.deviceId
+                val cached=withContext(Dispatchers.IO) { contactCache.read(credential.deviceId) }
+                if(cached!=null) {
+                    _directContacts.value=cached.contacts.mapValues { (tenant,names) -> names.map { DirectTarget(tenant,it) } }
+                    captureLimits.value=cached.maxSeconds
+                }
             }
             checkedDevice=credential.deviceId
             enabledTenants=emptySet()
             nextCapabilityCheck=now+30_000
             try {
-                enabledTenants=tenants.memberships(credential.token).map { it.tenant.id }.filter { tenant ->
+                val memberIds=tenants.memberships(credential.token).map { it.tenant.id }.toSet()
+                _directContacts.value=_directContacts.value.filterKeys { it in memberIds }
+                captureLimits.value=captureLimits.value.filterKeys { it in memberIds }
+                enabledTenants=memberIds.filter { tenant ->
                     try {
                         val caps=api.capabilities(tenant,credential)
                         if(caps.version==1 && caps.direct) {
@@ -96,6 +109,7 @@ class ManagedDeliverySession(
                     }
                     catch(_: Exception) { false }
                 }.toSet()
+                withContext(Dispatchers.IO) { contactCache.write(credential.deviceId,_directContacts.value,captureLimits.value) }
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { return@withLock emptyList() }
         }
