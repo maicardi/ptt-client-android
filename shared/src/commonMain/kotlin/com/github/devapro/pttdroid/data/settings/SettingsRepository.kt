@@ -71,6 +71,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             tenantRx = if (active != null) profile.rx else emptySet(),
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
             doNotDisturb = prefs[KEY_CHILD_MODE] != true && prefs[KEY_DND] == true,
+            replayDirectAlreadyListened = prefs[KEY_REPLAY_DIRECT_LISTENED] ?: true,
             ignoreSameName = prefs[KEY_IGNORE_SAME_NAME] ?: false,
             screenTimeoutMinutes = (prefs[KEY_SCREEN_TIMEOUT] ?: 0).takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0,
             screenDimEnabled = prefs[KEY_SCREEN_DIM] ?: true,
@@ -122,6 +123,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         prefs[KEY_ANTI_FEEDBACK] = settings.antiFeedback
         if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_PTT_TOGGLE] = settings.pttToggle
         if (prefs[KEY_CHILD_MODE] != true) {
+            prefs[KEY_REPLAY_DIRECT_LISTENED] = settings.replayDirectAlreadyListened
             prefs[KEY_IGNORE_SAME_NAME] = settings.ignoreSameName
             prefs[KEY_SCREEN_TIMEOUT] = settings.screenTimeoutMinutes.takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0
             prefs[KEY_SCREEN_DIM] = settings.screenDimEnabled
@@ -350,6 +352,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_MULTI_RX_ENABLED = booleanPreferencesKey("multi_rx_enabled")
         val KEY_PTT_TOGGLE = booleanPreferencesKey("ptt_toggle")
         val KEY_DND = booleanPreferencesKey("do_not_disturb")
+        val KEY_REPLAY_DIRECT_LISTENED = booleanPreferencesKey("replay_direct_listened")
         val KEY_RELEASE_NOTES = stringPreferencesKey("last_release_notes")
         val KEY_IGNORE_SAME_NAME = booleanPreferencesKey("ignore_same_name")
         val KEY_SCREEN_TIMEOUT = intPreferencesKey("screen_timeout_minutes")

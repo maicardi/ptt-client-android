@@ -52,7 +52,7 @@ class DataStoreHistoryStore(
         // Reliable retries must not reset listened state, duplicate index rows or overwrite
         // a different message with the same ID. Restore a missing file only for a matching record.
         if (previous != null && record.delivery != null) {
-            if (previous.delivery != record.delivery || previous.fileName != record.fileName) return@withLock false
+            if (previous.delivery?.copy(listenedConfirmed = false) != record.delivery.copy(listenedConfirmed = false) || previous.fileName != record.fileName) return@withLock false
             val stored = fileStorage.read(previous.fileName)
             return@withLock if (stored != null) stored.contentEquals(wav) else fileStorage.write(previous.fileName,wav)
         }
@@ -104,6 +104,13 @@ class DataStoreHistoryStore(
 
     override suspend fun markListened(id: String) = edit { prefs ->
         prefs[KEY_UNHEARD] = prefs[KEY_UNHEARD].orEmpty() - id
+    }
+
+    override suspend fun markDeliveryListenedConfirmed(id: String) = edit { prefs ->
+        writeRecords(prefs,readRecords(prefs).map { record ->
+            if(record.id==id && !record.unheard && record.delivery?.direction=="IN")
+                record.copy(delivery=record.delivery.copy(listenedConfirmed=true)) else record
+        })
     }
 
     override suspend fun wavOf(record: VoiceRecord): ByteArray? = fileStorage.read(record.fileName)

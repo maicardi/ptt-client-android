@@ -120,6 +120,7 @@ private fun Module.domainDi() {
             channelDirectory = get(),
             multiRx = get(),
             enforceInviteActivation = true,
+            deliverySession = getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>(),
         )
     }
 }

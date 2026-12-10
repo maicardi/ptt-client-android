@@ -40,7 +40,7 @@ val sharedDesktopModule = module {
     single<UtcClock> { JvmUtcClock() }
     single<HistoryFileStorage> { JvmHistoryFileStorage(desktopHistoryDirectory()) }
     single<ForegroundProvider> { ForegroundProvider { true } }
-    jvmDi()
+    jvmDi { java.io.File(desktopHistoryDirectory().parentFile,"delivery") }
 
     single<VoiceRecorderContract> { DesktopVoiceRecorder(get(SESSION_SCOPE)) }
     single<VoicePlayerContract> { DesktopVoicePlayer(get(SESSION_SCOPE)) }

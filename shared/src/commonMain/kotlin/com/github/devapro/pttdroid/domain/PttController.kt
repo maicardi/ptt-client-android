@@ -78,6 +78,7 @@ class PttController(
     private val channelDirectory: ChannelDirectoryClient? = null,
     private val multiRx: MultiRxCoordinator? = null,
     private val enforceInviteActivation: Boolean = false,
+    private val deliverySession: DeliverySession? = null,
 ) {
     private val _state = MutableStateFlow(PttState())
     val state: StateFlow<PttState> = _state.asStateFlow()
@@ -87,6 +88,8 @@ class PttController(
     private val _rxMeter = MutableStateFlow<RadioAudioSample?>(null)
     val rxMeter = _rxMeter.asStateFlow()
 
+    private var deliveryJob: Job? = null
+    private var automaticHistoryId: String? = null
     private var sessionJob: Job? = null
     private var eventJob: Job? = null
     private var audioPumpJob: Job? = null
@@ -171,6 +174,25 @@ class PttController(
         )
         eventJob = eventJob ?: scope.launch { observeEvents() }
         sessionJob = scope.launch { runSessionLoop() }
+        deliveryJob = deliverySession?.let { service -> scope.launch {
+            while(isActive) {
+                try {
+                    val ready=service.sync(settingsProvider())
+                    val settings=settingsProvider()
+                    val current=_state.value
+                    if(settings.tenantId!=null && !settings.doNotDisturb && !current.isTransmitting &&
+                        !current.isRequestingFloor && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
+                        multiRx?.state?.value?.busy!=true) {
+                        ready.firstOrNull()?.let { record ->
+                            automaticHistoryId=record.id
+                            historyPlayback.play(record)
+                        }
+                    }
+                } catch(e: CancellationException) { throw e }
+                catch(_: Exception) { /* network or storage unavailable; retry next pass */ }
+                delay(5_000)
+            }
+        } }
         channelCatalogJob = channelDirectory?.let { directory -> scope.launch {
             while (isActive) {
                 try { directory.refresh(settingsProvider()) }
@@ -183,6 +205,7 @@ class PttController(
             scope.launch {
                 changes.collect { settings ->
                     audioSettings.value = settings
+                    if(settings.doNotDisturb && automaticHistoryId!=null && historyPlayback.playingId.value==automaticHistoryId) stopHistoryPlayback()
                     recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation &&
                         !manualFloorInUse() && !voxManualHold.value)
                     (player as? EnhancingVoicePlayer)?.configure(settings)
@@ -204,6 +227,8 @@ class PttController(
     private fun stopInternal(preserveRx: Boolean) {
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
+        deliveryJob?.cancel()
+        deliveryJob = null
         sessionJob?.cancel()
         sessionJob = null
         // A stopped session must not consume late Welcome/Floor events or arm a watchdog.
@@ -310,6 +335,7 @@ class PttController(
         }
         voxOwnsFloor.value = automatic
         voxManualHold.value = false
+        if(automaticHistoryId!=null && historyPlayback.isPlaying) stopHistoryPlayback()
         scope.launch {
             // The send reports whether the frame reached the wire. A null session used to fail
             // silently here, leaving `isRequestingFloor` set with no request outstanding — the
@@ -358,10 +384,12 @@ class PttController(
     fun playHistory(record: VoiceRecord) {
         val current = _state.value
         if (current.isTransmitting || current.isRequestingFloor || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
+        automaticHistoryId = null
         historyPlayback.play(record)
     }
 
     fun stopHistoryPlayback() {
+        automaticHistoryId = null
         if (historyPlayback.isPlaying) historyPlayback.stop()
     }
 

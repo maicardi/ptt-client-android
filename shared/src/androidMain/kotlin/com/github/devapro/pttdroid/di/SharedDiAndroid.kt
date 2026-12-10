@@ -32,5 +32,5 @@ val sharedAndroidModule = module {
     single(HISTORY_DATA_STORE) { createAndroidHistoryDataStore(androidContext()) }
     single<UtcClock> { JvmUtcClock() }
     single<HistoryFileStorage> { JvmHistoryFileStorage(File(androidContext().filesDir, "history")) }
-    jvmDi()
+    jvmDi { File(androidContext().filesDir,"delivery") }
 }

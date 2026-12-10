@@ -39,4 +39,5 @@ data class VoiceDeliveryMetadata(
     val slot: String? = null,
     val senderDeviceId: String? = null,
     val otherClassListened: Boolean = false,
+    val listenedConfirmed: Boolean = false,
 )
