@@ -468,8 +468,8 @@ private fun TalkControl(
                     status == PttUiStatus.CONNECTING -> Res.string.status_connecting
                     status == PttUiStatus.RECEIVING -> Res.string.ptt_blocked
                     status == PttUiStatus.REQUESTING -> Res.string.ptt_requesting
-                    status == PttUiStatus.DIRECT_READY && toggleMode -> Res.string.ptt_tap_to_talk
-                    status == PttUiStatus.DIRECT_READY -> Res.string.direct_hold
+                    (status == PttUiStatus.DIRECT_READY || status == PttUiStatus.GROUP_OFFLINE_READY) && toggleMode -> Res.string.ptt_tap_to_talk
+                    (status == PttUiStatus.DIRECT_READY || status == PttUiStatus.GROUP_OFFLINE_READY) -> Res.string.direct_hold
                     status == PttUiStatus.DIRECT_RECORDING && toggleMode -> Res.string.ptt_tap_to_stop
                     status == PttUiStatus.DIRECT_RECORDING -> Res.string.direct_release
                     status == PttUiStatus.TRANSMITTING && toggleMode -> Res.string.ptt_tap_to_stop

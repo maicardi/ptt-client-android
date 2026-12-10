@@ -26,14 +26,14 @@ class OutgoingDeliveryPump(
 ) {
     private val lock = Mutex()
 
-    suspend fun flush(credential: TenantCredential, authorizedTenants: Set<String>, limit: Int = 10): List<OutgoingAttempt> =
+    suspend fun flush(credential: TenantCredential, authorizedTenants: Set<String>, limit: Int = 10, groupTenants: Set<String> = emptySet()): List<OutgoingAttempt> =
         lock.withLock {
             withContext(Dispatchers.IO) {
                 val results = mutableListOf<OutgoingAttempt>()
                 val pending = outbox.pending().filter {
                     it.message.serverKey == DirectDeliveryApi.SERVER_KEY &&
                         it.message.senderDeviceId == credential.deviceId &&
-                        it.message.kind == RadioDestination.DIRECT &&
+                        (it.message.kind == RadioDestination.DIRECT || it.message.tenantId in groupTenants) &&
                         it.message.tenantId in authorizedTenants
                 }.take(limit.coerceIn(1,50))
                 for (queued in pending) {

@@ -43,6 +43,7 @@ enum class PttUiStatus(
     TRANSMITTING(0xFFEF4444, Res.string.status_transmitting, Res.string.ptt_cap_on_air),
 
     DIRECT_READY(0xFFFBBF24, Res.string.direct_ready, Res.string.direct_record_caption),
+    GROUP_OFFLINE_READY(0xFFFCD34D, Res.string.group_offline_ready, Res.string.direct_record_caption),
     DIRECT_RECORDING(0xFFF97316, Res.string.direct_recording, Res.string.direct_recording_caption),
 
     /** Somebody else holds the floor. Our button is inert until they release it. */
@@ -53,7 +54,7 @@ enum class PttUiStatus(
     val isOnAir: Boolean get() = this == TRANSMITTING || this == RECEIVING || this == DIRECT_RECORDING
 
     /** True when pressing the PTT control can actually start a transmission. */
-    val canTalk: Boolean get() = this == READY || this == DIRECT_READY
+    val canTalk: Boolean get() = this == READY || this == DIRECT_READY || this == GROUP_OFFLINE_READY
 
     /**
      * True when the control is live — it can start a transmission, or is already holding one.
@@ -65,7 +66,7 @@ enum class PttUiStatus(
      * live button to let go of.
      */
     val isControlLive: Boolean
-        get() = this == READY || this == REQUESTING || this == TRANSMITTING || this == DIRECT_READY || this == DIRECT_RECORDING
+        get() = this == READY || this == REQUESTING || this == TRANSMITTING || this == DIRECT_READY || this == DIRECT_RECORDING || this == GROUP_OFFLINE_READY
 
     companion object {
 
@@ -78,6 +79,7 @@ enum class PttUiStatus(
             state.isRecordingDirect -> DIRECT_RECORDING
             state.isTransmitting -> TRANSMITTING
             state.directTarget != null && !state.isFloorHeldByOther -> DIRECT_READY
+            !state.isConnected && state.offlineGroupReady && !state.isFloorHeldByOther -> GROUP_OFFLINE_READY
             !state.isConnected && state.status is ConnectionStatus.Connecting -> CONNECTING
             !state.isConnected -> OFFLINE
             state.isRequestingFloor -> REQUESTING

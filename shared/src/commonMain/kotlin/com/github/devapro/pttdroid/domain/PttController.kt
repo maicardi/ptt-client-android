@@ -92,6 +92,8 @@ class PttController(
 
     private var deliveryJob: Job? = null
     private var directCaptureJob: Job? = null
+    private val lastGroupAdmission=MutableStateFlow<com.github.devapro.pttdroid.network.TenantChannel?>(null)
+    private var groupCapabilityJob: Job? = null
     val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
     private var automaticHistoryId: String? = null
     private var sessionJob: Job? = null
@@ -178,6 +180,12 @@ class PttController(
         )
         eventJob = eventJob ?: scope.launch { observeEvents() }
         sessionJob = scope.launch { runSessionLoop() }
+        groupCapabilityJob=deliverySession?.let { service -> scope.launch {
+            service.groupEnabled.collect { enabled ->
+                val admitted=lastGroupAdmission.value
+                _state.update { it.copy(offlineGroupReady=admitted!=null && admitted.tenantId in enabled && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
+            }
+        } }
         deliveryJob = deliverySession?.let { service -> scope.launch {
             while(isActive) {
                 try {
@@ -230,7 +238,9 @@ class PttController(
 
     private fun stopInternal(preserveRx: Boolean) {
         stopDirectCapture()
-        _state.update { it.copy(directTarget=null) }
+        lastGroupAdmission.value=null
+        groupCapabilityJob?.cancel(); groupCapabilityJob=null
+        _state.update { it.copy(directTarget=null,offlineGroupReady=false) }
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
         deliveryJob?.cancel()
@@ -325,6 +335,10 @@ class PttController(
     fun requestTalk() {
         val direct = _state.value.directTarget
         if(direct!=null) { startDirectCapture(direct); return }
+        val current=_state.value
+        if(!current.isConnected && current.offlineGroupReady && current.tenantId!=null) {
+            startDirectCapture(null,com.github.devapro.pttdroid.network.TenantChannel(current.tenantId,current.channel)); return
+        }
         // A manual hold can take over a VOX transmission; release then ends it normally.
         if (voxOwnsFloor.value && (_state.value.isTransmitting || _state.value.isRequestingFloor)) {
             voxManualHold.value = true
@@ -338,7 +352,7 @@ class PttController(
     private fun requestFloor(automatic: Boolean): Boolean {
         while (true) {
             val current = _state.value
-            if (current.directTarget!=null || current.isRecordingDirect || !current.canTalk || current.isTransmitting || current.isRequestingFloor) return false
+            if (current.directTarget!=null || current.isRecordingDirect || !current.isConnected || !current.canTalk || current.isTransmitting || current.isRequestingFloor) return false
             if (_state.compareAndSet(current, current.copy(isRequestingFloor = true))) break
         }
         voxOwnsFloor.value = automatic
@@ -386,12 +400,12 @@ class PttController(
         }
     }
 
-    private fun startDirectCapture(target: DirectTarget) {
+    private fun startDirectCapture(target: DirectTarget?, group: com.github.devapro.pttdroid.network.TenantChannel? = null) {
         val service=deliverySession ?: return
         if(directCaptureJob?.isCompleted==false) return
         while(true) {
             val current=_state.value
-            if(current.directTarget!=target || current.isRecordingDirect || current.isTransmitting ||
+            if((target==null && (group==null || current.isConnected || !current.offlineGroupReady || current.tenantId!=group.tenantId || current.channel!=group.channel)) || current.directTarget!=target || current.isRecordingDirect || current.isTransmitting ||
                 current.isRequestingFloor || current.isFloorHeldByOther || multiRx?.state?.value?.busy==true) return
             if(_state.compareAndSet(current,current.copy(isRecordingDirect=true))) break
         }
@@ -402,7 +416,7 @@ class PttController(
             try {
                 captureMutex.withLock {
                     if(!_state.value.isRecordingDirect) return@withLock
-                    draft=withContext(NonCancellable) { service.beginDirect(target) }
+                    draft=withContext(NonCancellable) { if(target!=null) service.beginDirect(target) else service.beginGroup(requireNotNull(group).tenantId,group.channel) }
                     currentCoroutineContext().ensureActive()
                     if(!_state.value.isRecordingDirect) return@withLock
                     while(recorder.frames.tryReceive().isSuccess) Unit
@@ -515,6 +529,8 @@ class PttController(
             try {
                 connection.connect(endpoint)
             } catch (denied: ChannelAccessException) {
+                lastGroupAdmission.value=null
+                _state.update { it.copy(offlineGroupReady=false) }
                 val directory = channelDirectory ?: return
                 if (denied.code == "channel_pin_invalid") directory.reject(settings.channel, endpoint.channelPin, settings.tenantId)
                 _state.update { it.copy(status = ConnectionStatus.Disconnected, isTransmitting = false, isRequestingFloor = false) }
@@ -658,7 +674,7 @@ class PttController(
      */
     private fun onKeepaliveTimeout() {
         _state.update { it.copy(lastError = RELAY_SILENT) }
-        if(_state.value.isRecordingDirect) {
+        if(_state.value.isRecordingDirect || _state.value.offlineGroupReady) {
             scope.launch { connection.disconnect() }
             return
         }
@@ -674,6 +690,8 @@ class PttController(
             is Welcome -> {
                 _channelIssue.value = null
                 clientId = message.clientId
+                val tenant=_state.value.tenantId
+                lastGroupAdmission.value=tenant?.let { com.github.devapro.pttdroid.network.TenantChannel(it,message.channel) }
                 val playbackReady = player.prepare()
                 if (!playbackReady) {
                     PttLog.e { "Playback device setup failed on welcome; audio will not be heard" }
@@ -682,6 +700,7 @@ class PttController(
                     it.copy(
                         status = ConnectionStatus.Connected,
                         channel = message.channel,
+                        offlineGroupReady = tenant!=null && tenant in deliverySession?.groupEnabled?.value.orEmpty(),
                         peers = message.peers,
                         listeners = message.listeners.orEmpty(),
                         protocolVersion = message.protocolVersion,
@@ -840,7 +859,7 @@ class PttController(
         val blocked = cfg.antiFeedback && (feedbackAt.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
         _feedbackBlocked.value = blocked
         val remoteTail = cfg.antiFeedback && (lastLocalTx.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
-        return cfg.voxEnabled && s.canTalk && !blocked && !remoteTail &&
+        return cfg.voxEnabled && s.isConnected && s.canTalk && !blocked && !remoteTail &&
             (voxManualHold.value || multiRx?.state?.value?.busy != true) &&
             (cfg.voxBackground || foregroundProvider.isForeground()) &&
             !historyPlayback.isPlaying && s.historyPlayingId == null &&

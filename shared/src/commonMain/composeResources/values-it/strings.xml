@@ -368,4 +368,5 @@
     <string name="direct_target">Diretta: %1$s</string>
     <string name="direct_select">Seleziona destinatario</string>
     <string name="direct_close">Chiudi</string>
+    <string name="group_offline_ready">Radio di gruppo offline</string>
 </resources>

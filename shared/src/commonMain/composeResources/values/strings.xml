@@ -388,4 +388,5 @@
     <string name="direct_target">Direct: %1$s</string>
     <string name="direct_select">Select recipient</string>
     <string name="direct_close">Close</string>
+    <string name="group_offline_ready">Group radio offline</string>
 </resources>

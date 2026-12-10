@@ -68,7 +68,8 @@ class PttUiStatusTest {
     fun `ready states are the only ones that offer a press`() {
         assertTrue(PttUiStatus.READY.canTalk)
         assertTrue(PttUiStatus.DIRECT_READY.canTalk)
-        PttUiStatus.entries.filter { it != PttUiStatus.READY && it != PttUiStatus.DIRECT_READY }.forEach {
+        assertTrue(PttUiStatus.GROUP_OFFLINE_READY.canTalk)
+        PttUiStatus.entries.filter { it != PttUiStatus.READY && it != PttUiStatus.DIRECT_READY && it != PttUiStatus.GROUP_OFFLINE_READY }.forEach {
             assertFalse(it.canTalk, "$it must not offer a press")
         }
     }

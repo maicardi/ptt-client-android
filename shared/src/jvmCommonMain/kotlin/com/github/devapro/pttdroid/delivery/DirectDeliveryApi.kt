@@ -41,7 +41,7 @@ class DirectDeliveryApi {
         return id
     }
     private fun slot(value: String): String {
-        require(value == "MOBILE" || value == "DESKTOP")
+        require(value == "MOBILE" || value == "DESKTOP" || value.matches(Regex("device:[0-9a-f-]{36}")))
         return value
     }
     private suspend fun call(method: HttpMethod, url: String, credential: TenantCredential,
@@ -79,12 +79,22 @@ class DirectDeliveryApi {
         decode(call(HttpMethod.Get,path(tenant)+"/contacts",credential))
     suspend fun upload(queued: QueuedVoice, credential: TenantCredential, pcm: ByteArray): DeliveryUploadAck {
         val m=queued.message
-        require(m.serverKey==SERVER_KEY && m.senderDeviceId==credential.deviceId && m.kind==RadioDestination.DIRECT)
+        require(m.serverKey==SERVER_KEY && m.senderDeviceId==credential.deviceId)
         require(pcm.size.toLong()==queued.pcmBytes && deliveryDigest(pcm)==queued.sha256)
-        require(m.destination.length in 1..32 && m.destination.none { it.isISOControl() })
-        val result=decode<DeliveryUploadAck>(call(HttpMethod.Put,path(m.tenantId)+"/direct/"+item(m.id),credential,
-            mapOf("X-PTT-Recipient-Encoded" to m.destination.encodeURLParameter(),"X-PTT-Created-Ms" to m.createdAtMs.toString(),
-                "X-PTT-SHA256" to queued.sha256),pcm))
+        val headers=mutableMapOf("X-PTT-Created-Ms" to m.createdAtMs.toString(),"X-PTT-SHA256" to queued.sha256)
+        val route=when(m.kind) {
+            RadioDestination.DIRECT -> {
+                require(m.destination.length in 1..32 && m.destination.none { it.isISOControl() })
+                headers["X-PTT-Recipient-Encoded"]=m.destination.encodeURLParameter()
+                "/direct/"
+            }
+            RadioDestination.GROUP -> {
+                val channel=m.destination.toInt()
+                require(channel in 1..20 && channel.toString()==m.destination)
+                "/group/$channel/"
+            }
+        }
+        val result=decode<DeliveryUploadAck>(call(HttpMethod.Put,path(m.tenantId)+route+item(m.id),credential,headers,pcm))
         check(result.id==m.id && result.sha256==queued.sha256) { "Invalid server ACK" }
         return result
     }
@@ -93,7 +103,7 @@ class DirectDeliveryApi {
     private fun incomingPath(tenant: String, delivery: IncomingDelivery): String =
         path(tenant)+"/messages/"+item(delivery.id)+"/"+slot(delivery.slot)
     suspend fun audio(tenant: String, credential: TenantCredential, delivery: IncomingDelivery): ByteArray {
-        require(delivery.kind=="DIRECT" && delivery.bytes in 2..115200000 && delivery.bytes%2==0)
+        require(delivery.kind in setOf("DIRECT","GROUP") && delivery.bytes in 2..115200000 && delivery.bytes%2==0)
         val pcm=call(HttpMethod.Get,incomingPath(tenant,delivery)+"/audio",credential,maxResponse=delivery.bytes)
         check(pcm.size==delivery.bytes && deliveryDigest(pcm)==delivery.sha256) { "Incomplete or invalid audio" }
         return pcm

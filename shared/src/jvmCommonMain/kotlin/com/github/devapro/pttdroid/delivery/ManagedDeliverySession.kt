@@ -38,6 +38,8 @@ class ManagedDeliverySession(
     private var nextCapabilityCheck=0L
     private var checkedDevice: String?=null
     private var enabledTenants=emptySet<String>()
+    private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
+    override val groupEnabled=_groupEnabled.asStateFlow()
     private val _directContacts=MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap())
     override val directContacts=_directContacts.asStateFlow()
     private val captureLimits=MutableStateFlow<Map<String,Int>>(emptyMap())
@@ -49,8 +51,20 @@ class ManagedDeliverySession(
         val seconds=captureLimits.value[target.tenantId] ?: 300
         val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
             target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis())
+        localDraft(message,seconds)
+    }
+
+    override suspend fun beginGroup(tenant: String, channel: Int): LocalVoiceDraft = withContext(Dispatchers.IO) {
+        val credential=credentials.read() ?: error("No radio credential")
+        check(channel in 1..20 && contactOwner.value==credential.deviceId && tenant in _groupEnabled.value)
+        val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
+            tenant,RadioDestination.GROUP,channel.toString(),System.currentTimeMillis())
+        localDraft(message,captureLimits.value[tenant] ?: 300)
+    }
+
+    private fun localDraft(message: OutgoingVoice, seconds: Int): LocalVoiceDraft {
         outbox.begin(message)
-        object : LocalVoiceDraft {
+        return object : LocalVoiceDraft {
             private var bytes=0L
             override suspend fun append(pcm: ByteArray): Boolean = withContext(Dispatchers.IO) {
                 if(pcm.size.toLong()>seconds*32000L-bytes) false
@@ -64,13 +78,14 @@ class ManagedDeliverySession(
         if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) return@withLock emptyList()
         val credential=credentials.read() ?: run {
             _directContacts.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
-            checkedDevice=null; enabledTenants=emptySet()
+            checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet()
             return@withLock emptyList()
         }
         val now=System.currentTimeMillis()
         if(checkedDevice!=credential.deviceId || now>=nextCapabilityCheck) {
             if(checkedDevice!=credential.deviceId) {
                 _directContacts.value=emptyMap()
+                _groupEnabled.value=emptySet()
                 captureLimits.value=emptyMap()
                 contactOwner.value=credential.deviceId
                 val cached=withContext(Dispatchers.IO) { contactCache.read(credential.deviceId) }
@@ -84,11 +99,14 @@ class ManagedDeliverySession(
             nextCapabilityCheck=now+30_000
             try {
                 val memberIds=tenants.memberships(credential.token).map { it.tenant.id }.toSet()
+                _groupEnabled.value=_groupEnabled.value.intersect(memberIds)
                 _directContacts.value=_directContacts.value.filterKeys { it in memberIds }
                 captureLimits.value=captureLimits.value.filterKeys { it in memberIds }
                 enabledTenants=memberIds.filter { tenant ->
                     try {
                         val caps=api.capabilities(tenant,credential)
+                        if(caps.version==1 && caps.group) _groupEnabled.value=_groupEnabled.value+tenant
+                        else _groupEnabled.value=_groupEnabled.value-tenant
                         if(caps.version==1 && caps.direct) {
                             captureLimits.value=captureLimits.value+(tenant to caps.maxSeconds.coerceIn(1,3600))
                             _directContacts.value=_directContacts.value+(tenant to api.contacts(tenant,credential).map { DirectTarget(tenant,it.nickname) })
@@ -102,6 +120,7 @@ class ManagedDeliverySession(
                     catch(e: CancellationException) { throw e }
                     catch(e: TenantApiException) {
                         if(e.status==403 || e.status==404) {
+                            _groupEnabled.value=_groupEnabled.value-tenant
                             _directContacts.value=_directContacts.value-tenant
                             captureLimits.value=captureLimits.value-tenant
                         }
@@ -114,7 +133,7 @@ class ManagedDeliverySession(
             catch(_: Exception) { return@withLock emptyList() }
         }
         if(enabledTenants.isEmpty()) return@withLock emptyList()
-        try { outgoing.flush(credential,enabledTenants) }
+        try { outgoing.flush(credential,enabledTenants,groupTenants=_groupEnabled.value) }
         catch(e: CancellationException) { throw e }
         catch(_: Exception) { /* retry next pass */ }
         for(tenant in enabledTenants) {

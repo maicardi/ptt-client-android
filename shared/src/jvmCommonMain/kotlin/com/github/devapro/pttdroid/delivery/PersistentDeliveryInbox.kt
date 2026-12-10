@@ -22,8 +22,8 @@ class PersistentDeliveryInbox(private val directory: File, private val maxBytes:
     private fun key(m: StagedDelivery): String {
         val d=m.delivery
         require(UUID.fromString(d.id).toString()==d.id)
-        require(d.slot in setOf("MOBILE","DESKTOP"))
-        return d.id+"-"+d.slot
+        require(d.slot in setOf("MOBILE","DESKTOP") || d.slot=="device:"+m.deviceId && m.deviceId.matches(Regex("[0-9a-f-]{36}")))
+        return d.id+"-"+d.slot.replace(':','-')
     }
     private fun file(m: StagedDelivery, confirmed: Boolean) = File(directory,key(m)+if(confirmed) ".confirmed" else ".staged")
     private fun read(f: File): Pair<StagedDelivery, ByteArray> = RandomAccessFile(f,"r").use { input ->
@@ -51,7 +51,7 @@ class PersistentDeliveryInbox(private val directory: File, private val maxBytes:
             }.sortedWith(compareBy({ it.metadata.delivery.createdAt },{ it.metadata.delivery.id }))
 
     @Synchronized fun stage(m: StagedDelivery, pcm: ByteArray): Boolean {
-        require(m.delivery.kind=="DIRECT" && pcm.size==m.delivery.bytes && deliveryDigest(pcm)==m.delivery.sha256)
+        require(m.delivery.kind in setOf("DIRECT","GROUP") && pcm.size==m.delivery.bytes && deliveryDigest(pcm)==m.delivery.sha256)
         val staged=file(m,false); val confirmed=file(m,true)
         for (f in listOf(staged,confirmed)) if(f.exists()) {
             val old=read(f).first
