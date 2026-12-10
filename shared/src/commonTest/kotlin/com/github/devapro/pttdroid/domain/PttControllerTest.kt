@@ -157,6 +157,7 @@ class PttControllerTest {
         },
         settingsChanges: Flow<AppSettings>? = null,
         enforceInviteActivation: Boolean = false,
+        deliverySession: DeliverySession? = null,
     ): Triple<PttController, FakeConnection, Pair<FakeRecorder, FakePlayer>> {
         val connection = FakeConnection()
         val recorder = FakeRecorder()
@@ -173,8 +174,51 @@ class PttControllerTest {
             historyPlayback = historyPlayback,
             settingsChanges = settingsChanges,
             enforceInviteActivation = enforceInviteActivation,
+            deliverySession = deliverySession,
         )
         return Triple(controller, connection, recorder to player)
+    }
+
+    private class FakeDelivery : DeliverySession {
+        val target=DirectTarget("family","Giulia")
+        override val directContacts=MutableStateFlow(mapOf("family" to listOf(target)))
+        val captured=mutableListOf<ByteArray>()
+        var finished=0
+        override suspend fun sync(settings: AppSettings)=emptyList<com.github.devapro.pttdroid.history.VoiceRecord>()
+        override suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft {
+            assertEquals(this.target,target)
+            return object: LocalVoiceDraft {
+                override suspend fun append(pcm: ByteArray): Boolean { captured.add(pcm.copyOf());return true }
+                override suspend fun finish(): Boolean { finished++;return captured.isNotEmpty() }
+            }
+        }
+    }
+
+    @Test fun directCaptureStartsOfflineAndSurvivesTransportChanges() = runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val (controller,connection,audio)=harness(this,AppSettings(),deliverySession=delivery)
+        try {
+            controller.start()
+            controller.selectDirect(delivery.target)
+            controller.requestTalk()
+            assertTrue(controller.state.value.isRecordingDirect)
+            assertEquals(1,audio.first.started)
+            audio.first.frames.send(ByteArray(AudioConfig.FRAME_BYTES){1})
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Disconnected("network lost"))
+            assertTrue(controller.state.value.isRecordingDirect)
+            audio.first.frames.send(ByteArray(AudioConfig.FRAME_BYTES){2})
+            assertEquals(2,delivery.captured.size)
+            assertEquals(0,delivery.finished)
+            assertTrue(connection.audioFrames.isEmpty())
+            assertTrue(TalkRequest !in connection.sent)
+            controller.releaseTalk()
+            assertFalse(controller.state.value.isRecordingDirect)
+            assertEquals(1,delivery.finished)
+            assertEquals(1,audio.first.stopped)
+            assertEquals(1.toByte(),delivery.captured.first().first())
+            assertEquals(2.toByte(),delivery.captured.last().first())
+        } finally { controller.shutdown() }
     }
 
     private fun voxSpeechFrame() = ByteArray(AudioConfig.FRAME_BYTES).also { frame ->
