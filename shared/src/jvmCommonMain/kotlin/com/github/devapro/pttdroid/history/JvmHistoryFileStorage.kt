@@ -14,8 +14,13 @@ import java.io.File
 class JvmHistoryFileStorage(private val directory: File) : HistoryFileStorage {
 
     override suspend fun write(name: String, bytes: ByteArray): Boolean = runCatching {
-        directory.mkdirs()
-        File(directory, name).writeBytes(bytes)
+        check(directory.isDirectory || directory.mkdirs())
+        val target = File(directory,name)
+        val temporary = File.createTempFile("history-", ".tmp", directory)
+        try {
+            java.io.FileOutputStream(temporary).use { output -> output.write(bytes); output.fd.sync() }
+            check(temporary.renameTo(target)) { "Unable to commit history file" }
+        } finally { if (temporary.exists()) temporary.delete() }
     }.isSuccess
 
     override suspend fun read(name: String): ByteArray? = runCatching {

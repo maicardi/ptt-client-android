@@ -74,10 +74,22 @@ class DataStoreHistoryStoreTest {
 
         val kept = store.records.first()
         assertEquals(DataStoreHistoryStore.MAX_RECORDS, kept.size)
-        assertEquals("r52", kept.first().id, "newest first")
+        assertEquals("r${DataStoreHistoryStore.MAX_RECORDS + 2}", kept.first().id, "newest first")
         assertEquals("r3", kept.last().id, "the three oldest fell off the tail")
         assertNull(fileStorage.read("r0.wav"), "an evicted record's file goes with it")
         assertNotNull(fileStorage.read("r3.wav"))
+    }
+
+    @Test
+    fun `reliable retries preserve listened state and are not deleted by reply`() = runTest {
+        val record = record("reliable",300).copy(unheard=true,delivery=VoiceDeliveryMetadata(
+            "message","IN","DIRECT","Marco","phone","hash","MOBILE","sender"))
+        assertTrue(store.addRecord(record,wav()))
+        store.markListened(record.id)
+        assertTrue(store.addRecord(record,wav()))
+        assertEquals(1,store.records.first().size)
+        assertFalse(store.records.first().single().unheard)
+        assertTrue(store.deleteEndedAfter(200).isEmpty())
     }
 
     @Test

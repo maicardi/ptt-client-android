@@ -1,0 +1,36 @@
+package com.github.devapro.pttdroid.delivery
+
+import com.github.devapro.pttdroid.history.HistoryStore
+import com.github.devapro.pttdroid.history.VoiceRecord
+import com.github.devapro.pttdroid.history.VoiceDeliveryMetadata
+import com.github.devapro.pttdroid.history.Wav
+
+/** Stable history IDs ensure crash-safe retries never append another copy. */
+class DeliveryHistory(private val store: HistoryStore) {
+    suspend fun received(m: StagedDelivery, pcm: ByteArray): Boolean {
+        val d=m.delivery
+        require(deliveryDigest(pcm)==d.sha256 && pcm.size==d.bytes)
+        val id="rx-${d.id}-${d.slot}"
+        val duration=pcm.size/32L
+        val wav=Wav.toWav(pcm)
+        return store.addRecord(VoiceRecord(
+            id=id,fileName="$id.wav",startedAtMs=d.createdAt,endedAtMs=d.createdAt+duration,
+            durationMs=duration,sizeBytes=wav.size.toLong(),senderName=d.senderName,
+            tenantId=m.tenant,unheard=true,delivery=VoiceDeliveryMetadata(
+                d.id,"IN",d.kind,d.destination,m.deviceId,d.sha256,d.slot,d.senderId,d.otherClassListened)
+        ),wav)
+    }
+
+    suspend fun sent(queued: QueuedVoice, pcm: ByteArray): Boolean {
+        val m=queued.message
+        require(deliveryDigest(pcm)==queued.sha256 && pcm.size.toLong()==queued.pcmBytes)
+        val id="tx-${m.id}"
+        val duration=pcm.size/32L
+        val wav=Wav.toWav(pcm)
+        return store.addRecord(VoiceRecord(
+            id=id,fileName="$id.wav",startedAtMs=m.createdAtMs,endedAtMs=m.createdAtMs+duration,
+            durationMs=duration,sizeBytes=wav.size.toLong(),tenantId=m.tenantId,
+            delivery=VoiceDeliveryMetadata(m.id,"OUT",m.kind.name,m.destination,m.senderDeviceId,queued.sha256)
+        ),wav)
+    }
+}

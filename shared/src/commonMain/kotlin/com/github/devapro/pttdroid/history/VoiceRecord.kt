@@ -24,4 +24,19 @@ data class VoiceRecord(
     val channel: Int? = null,
     /** Deferred by DND; cleared only after manual playback completes. */
     val unheard: Boolean = false,
+    /** Reliable delivery metadata; absent in legacy recordings. */
+    val delivery: VoiceDeliveryMetadata? = null,
+)
+
+@Serializable
+data class VoiceDeliveryMetadata(
+    val messageId: String,
+    val direction: String,
+    val kind: String,
+    val destination: String,
+    val deviceId: String,
+    val sha256: String,
+    val slot: String? = null,
+    val senderDeviceId: String? = null,
+    val otherClassListened: Boolean = false,
 )

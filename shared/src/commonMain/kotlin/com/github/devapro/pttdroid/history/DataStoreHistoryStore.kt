@@ -5,6 +5,8 @@ import com.github.devapro.pttdroid.domain.UtcClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
@@ -34,6 +36,8 @@ class DataStoreHistoryStore(
     private val clock: UtcClock,
 ) : HistoryStore {
 
+    private val mutation = Mutex()
+
     override val records: Flow<List<VoiceRecord>> = dataStore.data.map { prefs ->
         readRecords(prefs)
     }
@@ -42,22 +46,34 @@ class DataStoreHistoryStore(
         prefs[KEY_LAST_VIEWED] ?: 0L
     }
 
-    override suspend fun addRecord(record: VoiceRecord, wav: ByteArray): Boolean {
-        if (!fileStorage.write(record.fileName, wav)) return false
-        var evicted: List<VoiceRecord> = emptyList()
-        edit { prefs ->
-            val current = readRecords(prefs)
-            val kept = (listOf(record) + current).take(MAX_RECORDS)
-            // The record just written always survives; only what fell off the tail of the old
-            // list goes, and only when the new list is actually full.
-            evicted = if (kept.size == MAX_RECORDS) current.drop(MAX_RECORDS - 1) else emptyList()
-            writeRecords(prefs, kept)
+    override suspend fun addRecord(record: VoiceRecord, wav: ByteArray): Boolean = mutation.withLock {
+        val current = records.first()
+        val previous = current.firstOrNull { it.id == record.id }
+        // Reliable retries must not reset listened state, duplicate index rows or overwrite
+        // a different message with the same ID. Restore a missing file only for a matching record.
+        if (previous != null && record.delivery != null) {
+            if (previous.delivery != record.delivery || previous.fileName != record.fileName) return@withLock false
+            val stored = fileStorage.read(previous.fileName)
+            return@withLock if (stored != null) stored.contentEquals(wav) else fileStorage.write(previous.fileName,wav)
         }
-        evicted.forEach { fileStorage.delete(it.fileName) }
-        return true
+        val candidates = (listOf(record) + current.filterNot { it.id == record.id })
+        // Keep unheard reliable messages; refuse new insertion if there is no safe eviction.
+        val protected = candidates.filter { it.unheard && it.delivery?.direction == "IN" }.map { it.id }.toSet()
+        if (protected.size > MAX_RECORDS) return@withLock false
+        val keptIds = protected + candidates.filterNot { it.id in protected }.take(MAX_RECORDS-protected.size).map { it.id }
+        if (record.id !in keptIds) return@withLock false
+        val kept = candidates.filter { it.id in keptIds }
+        if (!fileStorage.write(record.fileName,wav)) return@withLock false
+        edit { prefs ->
+            // Concurrent markListened must not resurrect the unread flag of an existing row.
+            val latest = readRecords(prefs).associateBy { it.id }
+            writeRecords(prefs,kept.map { if(it.id==record.id) it else latest[it.id] ?: it })
+        }
+        current.filter { it.id !in keptIds }.forEach { fileStorage.delete(it.fileName) }
+        true
     }
 
-    override suspend fun deleteRecord(id: String) {
+    override suspend fun deleteRecord(id: String) = mutation.withLock {
         var fileName: String? = null
         edit { prefs ->
             val current = readRecords(prefs)
@@ -66,18 +82,19 @@ class DataStoreHistoryStore(
             writeRecords(prefs, kept)
         }
         fileName?.let { fileStorage.delete(it) }
+        Unit
     }
 
-    override suspend fun deleteEndedAfter(cutoffMs: Long): List<VoiceRecord> {
+    override suspend fun deleteEndedAfter(cutoffMs: Long): List<VoiceRecord> = mutation.withLock {
         var removed: List<VoiceRecord> = emptyList()
         edit { prefs ->
             val current = readRecords(prefs)
-            removed = current.filter { !it.unheard && it.endedAtMs >= cutoffMs }
-            val kept = current.filter { it.unheard || it.endedAtMs < cutoffMs }
+            removed = current.filter { it.delivery == null && !it.unheard && it.endedAtMs >= cutoffMs }
+            val kept = current.filter { it.delivery != null || it.unheard || it.endedAtMs < cutoffMs }
             writeRecords(prefs, kept)
         }
         removed.forEach { fileStorage.delete(it.fileName) }
-        return removed
+        removed
     }
 
     override suspend fun markAllSeen(nowMs: Long) = edit { prefs ->
@@ -91,7 +108,7 @@ class DataStoreHistoryStore(
 
     override suspend fun wavOf(record: VoiceRecord): ByteArray? = fileStorage.read(record.fileName)
 
-    override suspend fun pruneOrphans() {
+    override suspend fun pruneOrphans() = mutation.withLock {
         val referenced = records.first().mapTo(mutableSetOf()) { it.fileName }
         fileStorage.list()
             .filterNot { it in referenced }
@@ -125,7 +142,7 @@ class DataStoreHistoryStore(
 
     companion object {
         /** Retention cap: the newest N records, older ones dropped file and index together. */
-        const val MAX_RECORDS = 50
+        const val MAX_RECORDS = 500
 
         private val KEY_INDEX = stringPreferencesKey("history_index")
         private val KEY_UNHEARD = stringSetPreferencesKey("history_unheard_dnd")
