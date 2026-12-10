@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'feature/multitenant']
+    branches: [main, 'feature/multitenant', 'feature/reliable-messaging-v2.3']
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   multitenant-preview:
-    if: github.ref == 'refs/heads/feature/multitenant'
+    if: github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/reliable-messaging-v2.3'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
