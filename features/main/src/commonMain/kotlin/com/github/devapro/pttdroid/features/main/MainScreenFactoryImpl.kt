@@ -5,6 +5,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.github.devapro.pttdroid.network.ChannelDirectoryClient
 import com.github.devapro.pttdroid.network.TenantChannel
 import com.github.devapro.pttdroid.network.TenantProfile
@@ -74,6 +81,9 @@ class MainScreenFactoryImpl : MainScreenFactory {
 
         val scope = rememberCoroutineScope()
         val controller = koinInject<PttController>()
+        val directContacts by controller.directContacts.collectAsState()
+        var showDirect by remember { mutableStateOf(false) }
+        val directChoices = directContacts[settings.tenantId].orEmpty()
         val directory = koinInject<ChannelDirectoryClient>()
         val legacyCatalog by directory.catalog.collectAsState()
         val tenantCatalogs by directory.tenantCatalogs.collectAsState()
@@ -171,12 +181,23 @@ class MainScreenFactoryImpl : MainScreenFactory {
                     saved
                 })
         }
+        if(showDirect) AlertDialog(
+            onDismissRequest={showDirect=false},
+            title={Text(stringResource(Res.string.direct_select))},
+            text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())) {
+                TextButton(onClick={controller.selectDirect(null);showDirect=false}) { Text(stringResource(Res.string.direct_group)) }
+                directChoices.forEach { target ->
+                    TextButton(onClick={controller.selectDirect(target);showDirect=false}) { Text(target.nickname) }
+                }
+            }},
+            confirmButton={TextButton(onClick={showDirect=false}){Text(stringResource(Res.string.direct_close))}},
+        )
         // Bind only on the radio destination, never inside settings/history or PIN dialogs.
         LocalRadioKeyboardShortcuts.current?.Bind(
-            enabled = !unlock && !showPin && !showRx && rxPin == null,
+            enabled = !unlock && !showPin && !showRx && !showDirect && rxPin == null,
             onStep = { direction ->
                 val live = controller.state.value
-                if (!settings.childMode && !live.isTransmitting && !live.isRequestingFloor) {
+                if (!settings.childMode && !live.isTransmitting && !live.isRequestingFloor && !live.isRecordingDirect) {
                     val channels = currentCatalog?.channels?.filter { it.enabled }?.map { it.id }?.sorted()
                         ?: (if (settings.tenantId != null) 1..20 else AppSettings.CHANNEL_RANGE).toList()
                     val target = if (direction > 0) channels.firstOrNull { it > live.channel }
@@ -186,7 +207,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             },
             onPress = {
                 val live = controller.state.value
-                if (state.micPermissionGranted && settings.pttToggle && (live.canTalk || live.isTransmitting || live.isRequestingFloor)) {
+                if (state.micPermissionGranted && settings.pttToggle && (live.canTalk || live.isTransmitting || live.isRequestingFloor || live.isRecordingDirect)) {
                     controller.toggleTalk()
                     false // Space key-up must not release a latched transmission.
                 } else if (state.micPermissionGranted && live.canTalk) {
@@ -209,13 +230,18 @@ class MainScreenFactoryImpl : MainScreenFactory {
             childMode = settings.childMode,
             childDisplayName = settings.displayName,
             tenantSelector = if (!settings.childMode && settings.tenantId != null && memberships.size > 1) ({
-                TenantSelector(memberships, settings.tenantId!!, !state.ptt.isTransmitting && !state.ptt.isRequestingFloor) { id ->
+                TenantSelector(memberships, settings.tenantId!!, !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect) { id ->
                     scope.launch {
                         val remembered = profile.forTenant(id)
                         val channels = tenantCatalogs[id]?.channels?.filter { it.enabled }.orEmpty()
                         val channel = channels.firstOrNull { it.id == remembered.channel } ?: channels.firstOrNull()
                         if (channel != null && settingsRepository.selectTenantChannel(TenantChannel(id, channel.id))) controller.switchTenant()
                     }
+                }
+            }) else null,
+            directSelector = if(settings.tenantId!=null && (directChoices.isNotEmpty() || state.ptt.directTarget!=null)) ({
+                TextButton(onClick={showDirect=true},enabled=!state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect) {
+                    Text(state.ptt.directTarget?.let { stringResource(Res.string.direct_target,it.nickname) } ?: stringResource(Res.string.direct_group))
                 }
             }) else null,
             childTenantName = activeTenant?.name.orEmpty(),
@@ -231,11 +257,11 @@ class MainScreenFactoryImpl : MainScreenFactory {
             dndChangeEnabled = !state.ptt.isReceiving && !rxState.busy && state.ptt.historyPlayingId == null,
             onTogglePttMode = if (settings.childMode) null else ({
                 val live = controller.state.value
-                if (!live.isTransmitting && !live.isRequestingFloor) scope.launch { settingsRepository.setPttToggle(!settings.pttToggle) }
+                if (!live.isTransmitting && !live.isRequestingFloor && !live.isRecordingDirect) scope.launch { settingsRepository.setPttToggle(!settings.pttToggle) }
             }),
             onToggleDnd = if (settings.childMode) null else ({
                 val live = controller.state.value
-                if (!live.isTransmitting && !live.isRequestingFloor && !live.isReceiving && !rxState.busy && live.historyPlayingId == null) {
+                if (!live.isTransmitting && !live.isRequestingFloor && !live.isRecordingDirect && !live.isReceiving && !rxState.busy && live.historyPlayingId == null) {
                     scope.launch { settingsRepository.setDoNotDisturb(!settings.doNotDisturb) }
                 }
             }),

@@ -388,7 +388,7 @@ class PttController(
 
     private fun startDirectCapture(target: DirectTarget) {
         val service=deliverySession ?: return
-        if(directCaptureJob?.isActive==true) return
+        if(directCaptureJob?.isCompleted==false) return
         while(true) {
             val current=_state.value
             if(current.directTarget!=target || current.isRecordingDirect || current.isTransmitting ||

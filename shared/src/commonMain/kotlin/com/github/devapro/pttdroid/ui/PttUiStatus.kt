@@ -42,8 +42,8 @@ enum class PttUiStatus(
     /** The server granted us the floor; the microphone is open. */
     TRANSMITTING(0xFFEF4444, Res.string.status_transmitting, Res.string.ptt_cap_on_air),
 
-    DIRECT_READY(0xFFF59E0B, Res.string.direct_ready, Res.string.direct_record_caption),
-    DIRECT_RECORDING(0xFFF59E0B, Res.string.direct_recording, Res.string.direct_recording_caption),
+    DIRECT_READY(0xFFFBBF24, Res.string.direct_ready, Res.string.direct_record_caption),
+    DIRECT_RECORDING(0xFFF97316, Res.string.direct_recording, Res.string.direct_recording_caption),
 
     /** Somebody else holds the floor. Our button is inert until they release it. */
     RECEIVING(0xFF38BDF8, Res.string.status_receiving, Res.string.ptt_cap_busy),

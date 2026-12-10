@@ -65,9 +65,10 @@ class PttUiStatusTest {
     }
 
     @Test
-    fun `ready is the only state that offers a press`() {
+    fun `ready states are the only ones that offer a press`() {
         assertTrue(PttUiStatus.READY.canTalk)
-        PttUiStatus.entries.filter { it != PttUiStatus.READY }.forEach {
+        assertTrue(PttUiStatus.DIRECT_READY.canTalk)
+        PttUiStatus.entries.filter { it != PttUiStatus.READY && it != PttUiStatus.DIRECT_READY }.forEach {
             assertFalse(it.canTalk, "$it must not offer a press")
         }
     }
@@ -105,9 +106,18 @@ class PttUiStatusTest {
     @Test
     fun `only transmitting and receiving animate`() {
         assertEquals(
-            setOf(PttUiStatus.TRANSMITTING, PttUiStatus.RECEIVING),
+            setOf(PttUiStatus.TRANSMITTING, PttUiStatus.RECEIVING, PttUiStatus.DIRECT_RECORDING),
             PttUiStatus.entries.filter { it.isOnAir }.toSet(),
         )
+    }
+
+    @Test
+    fun `direct capture stays actionable offline`() {
+        val state = PttState(directTarget=com.github.devapro.pttdroid.domain.DirectTarget("family","Giulia"))
+        assertTrue(state.canTalk)
+        assertEquals(PttUiStatus.DIRECT_READY,PttUiStatus.of(state))
+        assertEquals(PttUiStatus.DIRECT_RECORDING,PttUiStatus.of(state.copy(isRecordingDirect=true)))
+        assertTrue(PttUiStatus.DIRECT_RECORDING.isControlLive)
     }
 
     @Test

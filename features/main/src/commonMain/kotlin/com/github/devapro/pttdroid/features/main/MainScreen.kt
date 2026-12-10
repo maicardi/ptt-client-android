@@ -120,6 +120,7 @@ fun MainScreen(
     childDisplayName: String = "",
     occupiedChannels: Map<Int, List<String>> = emptyMap(),
     tenantSelector: (@Composable () -> Unit)? = null,
+    directSelector: (@Composable () -> Unit)? = null,
     childTenantName: String = "",
     unheardCount: Int = 0,
     dnd: Boolean = false,
@@ -132,7 +133,7 @@ fun MainScreen(
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
     val canPress = status.isControlLive && state.micPermissionGranted
-    val meterSample = if (ptt.isTransmitting) txMeter else rxMeter
+    val meterSample = if (ptt.isTransmitting || ptt.isRecordingDirect) txMeter else rxMeter
 
     Box(modifier = modifier.fillMaxSize()) {
     if (childMode) ChildRadioBody(Modifier.fillMaxSize())
@@ -224,12 +225,13 @@ fun MainScreen(
                     channelAccess?.invoke()
                     Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
                         style = MaterialTheme.typography.titleMedium, color = Color(0xFF20252A))
+                    directSelector?.invoke()
                     Spacer(Modifier.height(18.dp))
                     TalkControl(
                         status = status, enabled = canPress,
                         diameter = minOf(discDiameter(availableWidth * 0.65f, availableHeight * 0.50f), 240.dp),
                         micPermissionGranted = state.micPermissionGranted,
-                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
+                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor || ptt.isRecordingDirect,
                         toggleMode = pttToggle, onAction = onAction, childMode = true,
                         meterSample = meterSample,
                     )
@@ -260,13 +262,14 @@ fun MainScreen(
                         channelAccess?.invoke()
                         if (voxEnabled) voxGate?.invoke()
                         tenantSelector?.invoke()
+                        directSelector?.invoke()
                         ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
                             channelNames = channelNames,
                             occupiedChannels = occupiedChannels,
                             availableChannels = availableChannels,
-                            enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
+                            enabled = !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
                         )
                         rxPanel?.invoke()
@@ -276,7 +279,7 @@ fun MainScreen(
                         enabled = canPress,
                         diameter = discDiameter(availableWidth * 0.40f, (availableHeight - 130.dp)),
                         micPermissionGranted = state.micPermissionGranted,
-                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
+                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor || ptt.isRecordingDirect,
                         toggleMode = pttToggle,
                         onAction = onAction,
                         dnd = dnd,
@@ -313,6 +316,7 @@ fun MainScreen(
                     channelAccess?.invoke()
                     if (voxEnabled) voxGate?.invoke()
                     tenantSelector?.invoke()
+                        directSelector?.invoke()
                     ChannelSelector(
                         channel = ptt.channel,
                         channelName = channelName,
@@ -320,7 +324,7 @@ fun MainScreen(
                         occupiedChannels = occupiedChannels,
                         availableChannels = availableChannels,
                         // Switching channels mid-transmission would strand the floor.
-                        enabled = !ptt.isTransmitting && !ptt.isRequestingFloor,
+                        enabled = !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
                         onChannelChange = { onAction(MainAction.SetChannel(it)) },
                     )
                     rxPanel?.invoke()
@@ -330,7 +334,7 @@ fun MainScreen(
                         enabled = canPress,
                         diameter = discDiameter(availableWidth * 0.86f, availableHeight * if (rxPanel == null) 0.38f else 0.30f),
                         micPermissionGranted = state.micPermissionGranted,
-                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor,
+                        isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor || ptt.isRecordingDirect,
                         toggleMode = pttToggle,
                         onAction = onAction,
                         dnd = dnd,
@@ -464,6 +468,10 @@ private fun TalkControl(
                     status == PttUiStatus.CONNECTING -> Res.string.status_connecting
                     status == PttUiStatus.RECEIVING -> Res.string.ptt_blocked
                     status == PttUiStatus.REQUESTING -> Res.string.ptt_requesting
+                    status == PttUiStatus.DIRECT_READY && toggleMode -> Res.string.ptt_tap_to_talk
+                    status == PttUiStatus.DIRECT_READY -> Res.string.direct_hold
+                    status == PttUiStatus.DIRECT_RECORDING && toggleMode -> Res.string.ptt_tap_to_stop
+                    status == PttUiStatus.DIRECT_RECORDING -> Res.string.direct_release
                     status == PttUiStatus.TRANSMITTING && toggleMode -> Res.string.ptt_tap_to_stop
                     status == PttUiStatus.TRANSMITTING -> Res.string.ptt_release_to_stop
                     toggleMode -> Res.string.ptt_tap_to_talk
@@ -498,10 +506,10 @@ private fun AudioLevelMeter(sample: RadioAudioSample?, status: PttUiStatus, modi
         delay(250)
         fresh = false
     }
-    val tx = status == PttUiStatus.TRANSMITTING
+    val tx = status == PttUiStatus.TRANSMITTING || status == PttUiStatus.DIRECT_RECORDING
     val active = tx || status == PttUiStatus.RECEIVING || (fresh && status == PttUiStatus.READY)
     val level = if (fresh && active) sample?.level ?: 0f else 0f
-    val color = Color(if (tx) PttUiStatus.TRANSMITTING.argb else PttUiStatus.RECEIVING.argb)
+    val color = Color(if (status == PttUiStatus.DIRECT_RECORDING) status.argb else if (tx) PttUiStatus.TRANSMITTING.argb else PttUiStatus.RECEIVING.argb)
     val neutral = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)) {

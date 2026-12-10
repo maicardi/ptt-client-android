@@ -101,10 +101,10 @@ fun PTTButton(
         val was = previousStatus
         previousStatus = status
         when {
-            status == PttUiStatus.TRANSMITTING && was != PttUiStatus.TRANSMITTING ->
+            (status == PttUiStatus.TRANSMITTING || status == PttUiStatus.DIRECT_RECORDING) && was != status ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
-            was == PttUiStatus.TRANSMITTING && status != PttUiStatus.TRANSMITTING ->
+            (was == PttUiStatus.TRANSMITTING || was == PttUiStatus.DIRECT_RECORDING) && was != status ->
                 haptic.performHapticFeedback(HapticFeedbackType.KeyboardTap)
         }
     }
@@ -127,7 +127,7 @@ fun PTTButton(
         micMissing -> scheme.onSurfaceVariant
         else -> status.color
     }
-    val caption = stringResource(if (toggleMode && (status == PttUiStatus.TRANSMITTING || status == PttUiStatus.REQUESTING)) Res.string.ptt_toggle_stop_caption else status.captionRes)
+    val caption = stringResource(if (toggleMode && (status == PttUiStatus.TRANSMITTING || status == PttUiStatus.REQUESTING || status == PttUiStatus.DIRECT_RECORDING)) Res.string.ptt_toggle_stop_caption else status.captionRes)
     val stateLabel = stringResource(status.labelRes)
     val toggleLabel = stringResource(Res.string.cd_ptt_toggle)
 

@@ -221,13 +221,13 @@ internal suspend fun writeState(context: Context, id: GlanceId, state: PttState)
             state.floorHolderName ?: getString(Res.string.someone),
         )
 
-        PttUiStatus.OFFLINE, PttUiStatus.CONNECTING -> getString(status.labelRes)
+        PttUiStatus.OFFLINE, PttUiStatus.CONNECTING, PttUiStatus.DIRECT_READY, PttUiStatus.DIRECT_RECORDING -> getString(status.labelRes)
 
         else -> getPluralString(Res.plurals.peers_online, state.peers, state.peers)
     }
     val channelLabel = getString(Res.string.main_channel_number, state.channel)
     val toggleLabel = getString(
-        if (status == PttUiStatus.TRANSMITTING) {
+        if (status == PttUiStatus.TRANSMITTING || status == PttUiStatus.DIRECT_RECORDING) {
             Res.string.action_stop_talking
         } else {
             Res.string.action_start_talking
