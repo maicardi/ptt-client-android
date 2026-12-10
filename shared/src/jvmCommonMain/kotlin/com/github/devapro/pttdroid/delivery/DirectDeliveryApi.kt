@@ -19,7 +19,8 @@ import java.util.UUID
 @Serializable data class DirectContact(val nickname: String, val mobile: Boolean, val desktop: Boolean)
 @Serializable data class DeliveryUploadAck(val id: String, val sha256: String)
 @Serializable data class IncomingDelivery(val id: String, val slot: String, val createdAt: Long, val sha256: String,
-    val bytes: Int, val senderId: String, val destination: String, val kind: String)
+    val bytes: Int, val senderId: String, val destination: String, val kind: String,
+    val senderName: String? = null, val otherClassListened: Boolean = false)
 @Serializable data class DeliverySlotStatus(val slot: String, val deliveredBy: String?, val deliveredAt: Long?, val listenedAt: Long?)
 @Serializable data class SentDeliveryStatus(val id: String, val expiresAt: Long, val slots: List<DeliverySlotStatus>)
 
