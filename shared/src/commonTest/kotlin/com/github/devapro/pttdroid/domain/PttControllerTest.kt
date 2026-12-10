@@ -182,11 +182,20 @@ class PttControllerTest {
     private class FakeDelivery : DeliverySession {
         val target=DirectTarget("family","Giulia")
         override val directContacts=MutableStateFlow(mapOf("family" to listOf(target)))
+        override val groupEnabled=MutableStateFlow(setOf("family"))
+        val groupDestinations=mutableListOf<Pair<String,Int>>()
         val captured=mutableListOf<ByteArray>()
         var finished=0
         override suspend fun sync(settings: AppSettings)=emptyList<com.github.devapro.pttdroid.history.VoiceRecord>()
         override suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft {
             assertEquals(this.target,target)
+            return draft()
+        }
+        override suspend fun beginGroup(tenant:String, channel:Int): LocalVoiceDraft {
+            groupDestinations.add(tenant to channel)
+            return draft()
+        }
+        private fun draft():LocalVoiceDraft {
             return object: LocalVoiceDraft {
                 override suspend fun append(pcm: ByteArray): Boolean { captured.add(pcm.copyOf());return true }
                 override suspend fun finish(): Boolean { finished++;return captured.isNotEmpty() }
@@ -218,6 +227,33 @@ class PttControllerTest {
             assertEquals(1,audio.first.stopped)
             assertEquals(1.toByte(),delivery.captured.first().first())
             assertEquals(2.toByte(),delivery.captured.last().first())
+        } finally { controller.shutdown() }
+    }
+
+    @Test fun groupOfflineCaptureRequiresAdmissionAndPreservesDestination() = runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val (controller,connection,audio)=harness(this,AppSettings(tenantId="family"),deliverySession=delivery)
+        try {
+            controller.start()
+            assertFalse(controller.state.value.offlineGroupReady)
+            controller.requestTalk()
+            assertFalse(controller.state.value.isRecordingDirect)
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me",1,2)))
+            assertTrue(controller.state.value.offlineGroupReady)
+            connection.inbound.emit(ConnectionEvent.Disconnected("tunnel"))
+            assertTrue(controller.state.value.canTalk)
+            controller.requestTalk()
+            assertTrue(controller.state.value.isRecordingDirect)
+            audio.first.frames.send(ByteArray(AudioConfig.FRAME_BYTES){3})
+            connection.inbound.emit(ConnectionEvent.Connected)
+            audio.first.frames.send(ByteArray(AudioConfig.FRAME_BYTES){4})
+            controller.releaseTalk()
+            assertEquals(listOf("family" to 1),delivery.groupDestinations)
+            assertEquals(2,delivery.captured.size)
+            assertEquals(1,delivery.finished)
+            assertTrue(connection.audioFrames.isEmpty())
+            assertTrue(TalkRequest !in connection.sent)
         } finally { controller.shutdown() }
     }
 
