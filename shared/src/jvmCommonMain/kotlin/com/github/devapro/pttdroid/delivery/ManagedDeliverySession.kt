@@ -152,7 +152,7 @@ class ManagedDeliverySession(
             catch(_: Exception) { /* other tenants still get a chance */ }
         }
         val records=history.records.first().filter { it.tenantId in enabledTenants && it.delivery?.deviceId==credential.deviceId && it.delivery.direction=="IN" }
-        for(record in records.filter { !it.unheard && it.delivery?.listenedConfirmed==false }.take(20)) {
+        for(record in records.filter { !it.unheard && it.delivery?.listenedConfirmed==false && !it.delivery.livePlaybackUnverified }.take(20)) {
             val d=record.delivery ?: continue
             val slot=d.slot ?: continue
             val tenant=record.tenantId ?: continue

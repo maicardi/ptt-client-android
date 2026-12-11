@@ -52,9 +52,9 @@ class HistoryPlayback(
                 if (offset < pcm.size) delay(FRAME_INTERVAL_MS)
             }
             // Let the last queued wire frame play before acknowledging completion.
-            if (record.unheard) delay(FRAME_INTERVAL_MS)
+            if (record.unheard || record.delivery?.livePlaybackUnverified==true) delay(FRAME_INTERVAL_MS)
             if (isActive) {
-                if (record.unheard) store.markListened(record.id)
+                if (record.unheard || record.delivery?.livePlaybackUnverified==true) store.markListened(record.id)
                 _playingId.value = null
             }
         }

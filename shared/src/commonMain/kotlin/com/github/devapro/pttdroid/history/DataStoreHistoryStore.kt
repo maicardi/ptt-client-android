@@ -49,27 +49,39 @@ class DataStoreHistoryStore(
     override suspend fun addRecord(record: VoiceRecord, wav: ByteArray): Boolean = mutation.withLock {
         val current = records.first()
         val previous = current.firstOrNull { it.id == record.id }
+        // A delayed live-capture write must not overwrite an already accepted full message.
+        if(record.liveDeliveryId!=null && previous?.delivery?.messageId==record.liveDeliveryId) return@withLock true
+        var replacement=record
+        // Match only the same relay message AND original tenant/channel. A partial or muted
+        // live capture is replaced and remains eligible for replay. A byte-exact, audible live
+        // capture suppresses automatic replay, but is not a confirmed listening receipt.
+        if(record.delivery?.direction=="IN" && record.delivery.kind=="GROUP" && previous?.liveDeliveryId==record.delivery.messageId &&
+            previous.tenantId==record.tenantId && previous.channel==record.channel) {
+            val oldWav=fileStorage.read(previous.fileName)
+            if(!previous.unheard && oldWav?.contentEquals(wav)==true)
+                replacement=record.copy(unheard=false,delivery=record.delivery.copy(livePlaybackUnverified=true))
+        }
         // Reliable retries must not reset listened state, duplicate index rows or overwrite
         // a different message with the same ID. Restore a missing file only for a matching record.
-        if (previous != null && record.delivery != null) {
-            if (previous.delivery?.copy(listenedConfirmed = false) != record.delivery.copy(listenedConfirmed = false) || previous.fileName != record.fileName) return@withLock false
+        if (previous?.delivery != null && record.delivery != null) {
+            if (previous.delivery.copy(listenedConfirmed=false,livePlaybackUnverified=false,otherClassListened=false) != record.delivery.copy(listenedConfirmed=false,livePlaybackUnverified=false,otherClassListened=false) || previous.fileName != record.fileName) return@withLock false
             val stored = fileStorage.read(previous.fileName)
             return@withLock if (stored != null) stored.contentEquals(wav) else fileStorage.write(previous.fileName,wav)
         }
-        val candidates = (listOf(record) + current.filterNot { it.id == record.id })
+        val candidates = (listOf(replacement) + current.filterNot { it.id == record.id })
         // Keep unheard reliable messages; refuse new insertion if there is no safe eviction.
         val protected = candidates.filter { it.unheard && it.delivery?.direction == "IN" }.map { it.id }.toSet()
         if (protected.size > MAX_RECORDS) return@withLock false
         val keptIds = protected + candidates.filterNot { it.id in protected }.take(MAX_RECORDS-protected.size).map { it.id }
         if (record.id !in keptIds) return@withLock false
         val kept = candidates.filter { it.id in keptIds }
-        if (!fileStorage.write(record.fileName,wav)) return@withLock false
+        if (!fileStorage.write(replacement.fileName,wav)) return@withLock false
         edit { prefs ->
             // Concurrent markListened must not resurrect the unread flag of an existing row.
             val latest = readRecords(prefs).associateBy { it.id }
             writeRecords(prefs,kept.map { if(it.id==record.id) it else latest[it.id] ?: it })
         }
-        current.filter { it.id !in keptIds }.forEach { fileStorage.delete(it.fileName) }
+        current.filter { it.id !in keptIds || (it.id==replacement.id && it.fileName!=replacement.fileName) }.forEach { fileStorage.delete(it.fileName) }
         true
     }
 
@@ -89,8 +101,8 @@ class DataStoreHistoryStore(
         var removed: List<VoiceRecord> = emptyList()
         edit { prefs ->
             val current = readRecords(prefs)
-            removed = current.filter { it.delivery == null && !it.unheard && it.endedAtMs >= cutoffMs }
-            val kept = current.filter { it.delivery != null || it.unheard || it.endedAtMs < cutoffMs }
+            removed = current.filter { it.delivery == null && it.liveDeliveryId == null && !it.unheard && it.endedAtMs >= cutoffMs }
+            val kept = current.filter { it.delivery != null || it.liveDeliveryId != null || it.unheard || it.endedAtMs < cutoffMs }
             writeRecords(prefs, kept)
         }
         removed.forEach { fileStorage.delete(it.fileName) }
@@ -103,7 +115,9 @@ class DataStoreHistoryStore(
     }
 
     override suspend fun markListened(id: String) = edit { prefs ->
-        prefs[KEY_UNHEARD] = prefs[KEY_UNHEARD].orEmpty() - id
+        writeRecords(prefs,readRecords(prefs).map { record ->
+            if(record.id==id) record.copy(unheard=false,delivery=record.delivery?.copy(livePlaybackUnverified=false)) else record
+        })
     }
 
     override suspend fun markDeliveryListenedConfirmed(id: String) = edit { prefs ->

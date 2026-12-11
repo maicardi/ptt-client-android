@@ -34,7 +34,8 @@ class BackgroundRecordCapture(
         val startedAtMs: Long,
         val tenantId: String? = null,
         val channel: Int? = null,
-        val unheard: Boolean = false,
+        var unheard: Boolean = false,
+        val deliveryId: String? = null,
         val frames: MutableList<ByteArray> = mutableListOf(),
     )
 
@@ -44,14 +45,15 @@ class BackgroundRecordCapture(
      * Forward every `floor` message. The capture decides by itself whether one starts, re-names
      * or ends a record, so the controller keeps only a single call in its floor handling.
      */
-    fun onFloor(holderId: String?, holderName: String?, isSelf: Boolean, tenantId: String? = null, channel: Int? = null, deferred: Boolean = false): Boolean {
+    fun onFloor(holderId: String?, holderName: String?, isSelf: Boolean, tenantId: String? = null, channel: Int? = null, deferred: Boolean = false, deliveryId: String? = null, deliveryStartedAtMs: Long? = null): Boolean {
+        val reliableId=deliveryId?.takeIf { tenantId!=null && channel!=null && it.matches(Regex("[0-9a-f-]{36}")) }
         val remoteSpeaker = if (isSelf || holderId == null) null else holderId
         if (remoteSpeaker == null) {
             finish()
             return false
         }
         val active = inProgress
-        if (active != null && active.holderId == remoteSpeaker && active.tenantId == tenantId && active.channel == channel) {
+        if (active != null && active.holderId == remoteSpeaker && active.tenantId == tenantId && active.channel == channel && active.deliveryId==reliableId) {
             // A re-announcement of the same holder (e.g. with a name that arrived late) — not a
             // new transmission.
             if (active.senderName == null) active.senderName = holderName
@@ -60,25 +62,31 @@ class BackgroundRecordCapture(
         // The previous speaker's hold ended without a release, or the floor switched hands
         // directly: close the old record before opening the new one.
         finish()
-        if (!deferred && isForeground.isForeground()) return false
-        inProgress = InProgress(remoteSpeaker, holderName, clock.nowMs(), tenantId, channel, deferred)
+        val foreground=isForeground.isForeground()
+        if (reliableId==null && !deferred && foreground) return false
+        inProgress = InProgress(remoteSpeaker, holderName, deliveryStartedAtMs?.takeIf { reliableId!=null } ?: clock.nowMs(), tenantId, channel, deferred || (reliableId!=null && !foreground), reliableId)
         return deferred
     }
 
     /** Forward every inbound audio frame; cheap no-op whenever nothing is being captured. */
-    fun onAudioFrame(pcm: ByteArray) {
+    fun onAudioFrame(pcm: ByteArray, audible: Boolean = true) {
         val active = inProgress ?: return
+        if(active.deliveryId!=null && !audible) active.unheard=true
         active.frames += pcm
         if (active.frames.size >= maxFrames) {
             // The cap is a runaway guard, not an edit: the record is kept, it just ends here.
             // Playback keeps hearing the rest of the transmission live.
             finish()
-            if (active.unheard) inProgress = InProgress(active.holderId, active.senderName, clock.nowMs(), active.tenantId, active.channel, true)
+            if (active.unheard && active.deliveryId==null) inProgress = InProgress(active.holderId, active.senderName, clock.nowMs(), active.tenantId, active.channel, true)
         }
     }
 
     /** The socket went down mid-record: keep what arrived (spec: partials are saved). */
-    fun onSessionClosed() = finish()
+    fun onSessionClosed() {
+        // A socket loss can cut the queued audio tail. Do not claim it was heard.
+        inProgress?.takeIf { it.deliveryId!=null }?.unheard=true
+        finish()
+    }
 
     /**
      * We were answered: the user took the floor within the answer window, which means the
@@ -105,10 +113,10 @@ class BackgroundRecordCapture(
         val endedAtMs = clock.nowMs()
         val bytesPerSecond =
             (AudioConfig.SAMPLE_RATE_HZ * AudioConfig.CHANNEL_COUNT * AudioConfig.BYTES_PER_SAMPLE).toLong()
-        val id = "rec-${active.startedAtMs}-${Random.nextInt(0x7FFFFFFF).toString(36)}"
+        val id = active.deliveryId?.let { "rx-$it" } ?: "rec-${active.startedAtMs}-${Random.nextInt(0x7FFFFFFF).toString(36)}"
         val record = VoiceRecord(
             id = id,
-            fileName = "$id.wav",
+            fileName = if(active.deliveryId!=null) "$id-live.wav" else "$id.wav",
             startedAtMs = active.startedAtMs,
             endedAtMs = endedAtMs,
             durationMs = pcm.size * 1000L / bytesPerSecond,
@@ -117,6 +125,7 @@ class BackgroundRecordCapture(
             tenantId = active.tenantId,
             channel = active.channel,
             unheard = active.unheard,
+            liveDeliveryId = active.deliveryId,
         )
         scope.launch {
             if (!store.addRecord(record, Wav.toWav(pcm))) {

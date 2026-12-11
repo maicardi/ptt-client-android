@@ -10,7 +10,7 @@ class DeliveryHistory(private val store: HistoryStore) {
     suspend fun received(m: StagedDelivery, pcm: ByteArray): Boolean {
         val d=m.delivery
         require(deliveryDigest(pcm)==d.sha256 && pcm.size==d.bytes)
-        val id="rx-${d.id}-${d.slot.replace(':','-')}"
+        val id=if(d.kind=="GROUP") "rx-${d.id}" else "rx-${d.id}-${d.slot.replace(':','-')}"
         val duration=pcm.size/32L
         val wav=Wav.toWav(pcm)
         return store.addRecord(VoiceRecord(

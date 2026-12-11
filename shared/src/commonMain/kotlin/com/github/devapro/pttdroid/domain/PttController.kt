@@ -170,6 +170,7 @@ class PttController(
 
     /** Our own client id, so we can tell our own floor grants from someone else's. */
     private var clientId: String? = null
+    private var livePlaybackReady=false
 
     fun start() {
         if (sessionJob?.isActive == true) return
@@ -578,6 +579,7 @@ class PttController(
                 }
 
                 is ConnectionEvent.Disconnected -> {
+                    livePlaybackReady=false
                     stopKeepalive()
                     stopTransmit()
                     multiRx?.finishPrimary(_state.value.channel, _state.value.tenantId)
@@ -606,8 +608,9 @@ class PttController(
                     stopHistoryPlayback()
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
                         _rxMeter.value = RadioAudioSample(event.pcm)
-                        historyCapture.onAudioFrame(event.pcm)
-                        if (!audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect) player.play(event.pcm)
+                        val audible=!audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect && !_state.value.isTransmitting
+                        historyCapture.onAudioFrame(event.pcm,audible && livePlaybackReady)
+                        if (audible) player.play(event.pcm)
                     }
                 }
 
@@ -701,6 +704,7 @@ class PttController(
                 val tenant=_state.value.tenantId
                 lastGroupAdmission.value=tenant?.let { com.github.devapro.pttdroid.network.TenantChannel(it,message.channel) }
                 val playbackReady = player.prepare()
+                livePlaybackReady=playbackReady
                 if (!playbackReady) {
                     PttLog.e { "Playback device setup failed on welcome; audio will not be heard" }
                 }
@@ -765,7 +769,8 @@ class PttController(
         val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor, _state.value.tenantId) == true
         if (!queuedRx) {
             val cue = historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId,
-                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb || _state.value.isRecordingDirect)
+                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb || _state.value.isRecordingDirect,
+                deliveryId=audioFloor.deliveryId,deliveryStartedAtMs=audioFloor.deliveryStartedAtMs)
             if (cue && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && player.prepare()) {
                 stopHistoryPlayback()
                 AudioConfig.broadcastStartBipFrames().forEach { player.play(it) }

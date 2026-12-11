@@ -26,6 +26,8 @@ data class VoiceRecord(
     val unheard: Boolean = false,
     /** Reliable delivery metadata; absent in legacy recordings. */
     val delivery: VoiceDeliveryMetadata? = null,
+    /** Provisional live capture, replaced by canonical deferred audio using the same ID. */
+    val liveDeliveryId: String? = null,
 )
 
 @Serializable
@@ -40,4 +42,6 @@ data class VoiceDeliveryMetadata(
     val senderDeviceId: String? = null,
     val otherClassListened: Boolean = false,
     val listenedConfirmed: Boolean = false,
+    /** Exact live audio was received and forwarded to the speaker; not an explicit playback ACK. */
+    val livePlaybackUnverified: Boolean = false,
 )

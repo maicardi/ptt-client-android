@@ -93,6 +93,39 @@ class DataStoreHistoryStoreTest {
     }
 
     @Test
+    fun `canonical group replaces partial and suppresses only byte exact audible replay`() = runTest {
+        val msg="123e4567-e89b-12d3-a456-426614174000"
+        val provisional=record("rx-$msg",300).copy(fileName="partial.wav",tenantId="family",channel=1,liveDeliveryId=msg)
+        val canonical=provisional.copy(fileName="full.wav",liveDeliveryId=null,unheard=true,
+            delivery=VoiceDeliveryMetadata(msg,"IN","GROUP","1","phone","hash","device:phone","sender"))
+        val partial=wav()
+        val full=Wav.toWav(ByteArray(AudioConfig.FRAME_BYTES*2){7})
+        assertTrue(store.addRecord(provisional,partial))
+        assertTrue(store.addRecord(canonical,full))
+        val received=store.records.first().single()
+        assertTrue(received.unheard)
+        assertFalse(received.delivery!!.livePlaybackUnverified)
+        assertContentEquals(full,store.wavOf(received))
+        assertNull(fileStorage.read("partial.wav"))
+        assertTrue(store.addRecord(provisional,partial)) // late capture cannot replace canonical audio
+        assertContentEquals(full,store.wavOf(store.records.first().single()))
+        store.deleteRecord(received.id)
+        assertTrue(store.addRecord(provisional,full))
+        assertTrue(store.addRecord(canonical,full))
+        val exact=store.records.first().single()
+        assertFalse(exact.unheard)
+        assertTrue(exact.delivery!!.livePlaybackUnverified)
+        assertTrue(store.addRecord(canonical,full))
+        assertTrue(store.records.first().single().delivery!!.livePlaybackUnverified)
+        store.markListened(exact.id)
+        assertFalse(store.records.first().single().delivery!!.livePlaybackUnverified)
+        store.deleteRecord(exact.id)
+        assertTrue(store.addRecord(provisional.copy(unheard=true),full))
+        assertTrue(store.addRecord(canonical,full))
+        assertTrue(store.records.first().single().unheard)
+    }
+
+    @Test
     fun `deleteRecord takes the index entry and the file together`() = runTest {
         store.addRecord(record("r1"), wav())
         store.addRecord(record("r2"), wav())
