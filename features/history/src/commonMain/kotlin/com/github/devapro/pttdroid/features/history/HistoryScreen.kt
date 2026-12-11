@@ -208,7 +208,7 @@ private fun HistoryRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if(record.delivery?.direction=="OUT") stringResource(Res.string.history_sent_to,record.delivery.destination) else record.senderName ?: stringResource(Res.string.history_unknown_sender),
+                text = record.delivery?.takeIf { it.direction=="OUT" }?.let { stringResource(Res.string.history_sent_to,it.destination) } ?: record.senderName ?: stringResource(Res.string.history_unknown_sender),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
