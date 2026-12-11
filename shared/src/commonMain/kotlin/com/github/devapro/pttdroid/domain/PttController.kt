@@ -104,6 +104,9 @@ class PttController(
     val manualBacklog=deliverySession?.manualBacklog ?: MutableStateFlow<List<VoiceRecord>>(emptyList()).asStateFlow()
     val outgoingPending=deliverySession?.outgoingPending ?: MutableStateFlow<List<PendingVoiceSummary>>(emptyList()).asStateFlow()
     val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
+    val directPresence=deliverySession?.directPresence ?: MutableStateFlow<Map<DirectTarget,DirectPresence>>(emptyMap()).asStateFlow()
+    private var presenceJob:Job?=null
+    suspend fun refreshDirectPresence() { deliverySession?.refreshDirectPresence(settingsProvider()) }
     private var automaticHistoryId: String? = null
     private var sessionJob: Job? = null
     private var eventJob: Job? = null
@@ -209,6 +212,10 @@ class PttController(
                 _state.update { it.copy(offlineGroupReady=audioSettings.value.offlineGroupRecordingEnabled && admitted!=null && admitted.tenantId in enabled && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
             }
         } }
+        presenceJob?.cancel()
+        presenceJob=deliverySession?.let { scope.launch {
+            while(isActive) { refreshDirectPresence(); delay(20_000) }
+        } }
         directLiveJob=deliverySession?.let { service->scope.launch { service.runDirectLive(::receiveDirectLive) } }
         deliveryJob = deliverySession?.let { service -> scope.launch {
             while(isActive) {
@@ -281,6 +288,7 @@ class PttController(
         _state.update { it.copy(directTarget=null,offlineGroupReady=false) }
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
+        presenceJob?.cancel();presenceJob=null
         deliverySession?.stopDirectLive()
         directLiveJob?.cancel();directLiveJob=null
         deliveryJob?.cancel()

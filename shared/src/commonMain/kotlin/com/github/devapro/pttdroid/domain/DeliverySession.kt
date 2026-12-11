@@ -5,6 +5,8 @@ import com.github.devapro.pttdroid.history.VoiceRecord
 
 /** Optional managed-relay delivery service; legacy/custom relays remain unchanged. */
 data class DirectTarget(val tenantId: String, val nickname: String)
+enum class ContactPresence { ONLINE, RECENT, OFFLINE, UNKNOWN }
+data class DirectPresence(val status:ContactPresence,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false)
 data class PendingVoiceSummary(val id:String,val tenantId:String,val kind:String,val destination:String,val createdAt:Long,val pcmBytes:Long,val attention:Boolean=false,val interrupted:Boolean=false)
 
 data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val senderName:String="",val pcm:ByteArray?=null)
@@ -22,6 +24,8 @@ interface DeliverySession {
     suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {}
     fun stopDirectLive() {}
     val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>
+    val directPresence: kotlinx.coroutines.flow.StateFlow<Map<DirectTarget,DirectPresence>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+    suspend fun refreshDirectPresence(settings:AppSettings) {}
     suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft
     val groupEnabled: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
     suspend fun beginGroup(tenant: String, channel: Int): LocalVoiceDraft = error("Group delivery unavailable")

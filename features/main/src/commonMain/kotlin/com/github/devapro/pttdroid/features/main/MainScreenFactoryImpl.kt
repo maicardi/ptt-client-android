@@ -6,6 +6,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
+import com.github.devapro.pttdroid.domain.ContactPresence
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -82,11 +92,13 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val scope = rememberCoroutineScope()
         val controller = koinInject<PttController>()
         val directContacts by controller.directContacts.collectAsState()
+        val directPresence by controller.directPresence.collectAsState()
         val backlog by controller.manualBacklog.collectAsState()
         val historyRecords by koinInject<com.github.devapro.pttdroid.history.HistoryStore>().records.collectAsState(initial=emptyList())
         val unreadIds=historyRecords.filter { it.unheard }.map { it.id }.toSet()
         var showDirect by remember { mutableStateOf(false) }
-        val directChoices = directContacts[settings.tenantId].orEmpty()
+        val directChoices = directContacts[settings.tenantId].orEmpty().sortedWith(compareBy({ directPresence[it]?.status?.ordinal ?: ContactPresence.UNKNOWN.ordinal },{it.nickname.lowercase()}))
+        LaunchedEffect(showDirect,settings.tenantId) { if(showDirect) controller.refreshDirectPresence() }
         val directory = koinInject<ChannelDirectoryClient>()
         val legacyCatalog by directory.catalog.collectAsState()
         val tenantCatalogs by directory.tenantCatalogs.collectAsState()
@@ -190,7 +202,26 @@ class MainScreenFactoryImpl : MainScreenFactory {
             text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())) {
                 TextButton(onClick={controller.selectDirect(null);showDirect=false}) { Text(stringResource(Res.string.direct_group)) }
                 directChoices.forEach { target ->
-                    TextButton(onClick={controller.selectDirect(target);showDirect=false}) { Text(target.nickname) }
+                    val presence=directPresence[target]
+                    val status=presence?.status ?: ContactPresence.UNKNOWN
+                    val tint=when(status) {
+                        ContactPresence.ONLINE -> Color(0xFF16803C)
+                        ContactPresence.RECENT -> Color(0xFFDB7900)
+                        ContactPresence.OFFLINE -> Color(0xFFD23C36)
+                        ContactPresence.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val label=stringResource(when(status) {
+                        ContactPresence.ONLINE -> Res.string.direct_online
+                        ContactPresence.RECENT -> Res.string.direct_recent
+                        ContactPresence.OFFLINE -> Res.string.direct_offline
+                        ContactPresence.UNKNOWN -> Res.string.direct_unknown
+                    })
+                    TextButton(onClick={controller.selectDirect(target);showDirect=false;scope.launch { controller.refreshDirectPresence() }},modifier=Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(target.nickname,color=tint)
+                            Text(label + (if(presence?.mobileOnline==true) " · "+stringResource(Res.string.direct_mobile) else "") + (if(presence?.desktopOnline==true) " · "+stringResource(Res.string.direct_desktop) else ""),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }},
             confirmButton={TextButton(onClick={showDirect=false}){Text(stringResource(Res.string.direct_close))}},
@@ -243,8 +274,19 @@ class MainScreenFactoryImpl : MainScreenFactory {
                 }
             }) else null,
             directSelector = if(settings.tenantId!=null && (directChoices.isNotEmpty() || state.ptt.directTarget!=null)) ({
-                TextButton(onClick={showDirect=true},enabled=!state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect) {
-                    Text(state.ptt.directTarget?.let { stringResource(Res.string.direct_target,it.nickname) } ?: stringResource(Res.string.direct_group))
+                val enabled=!state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect
+                val direct=state.ptt.directTarget
+                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(Res.string.direct_tx_destination),style=MaterialTheme.typography.labelMedium)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        val groupSelected=direct==null
+                        if(groupSelected) Button(onClick={controller.selectDirect(null)},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF166534),contentColor=Color.White)) { Text(stringResource(Res.string.direct_group)) }
+                        else OutlinedButton(onClick={controller.selectDirect(null)},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled) { Text(stringResource(Res.string.direct_group)) }
+                        if(!groupSelected) Button(onClick={showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF166534),contentColor=Color.White)) { Text(stringResource(Res.string.direct_mode)) }
+                        else OutlinedButton(onClick={showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled) { Text(stringResource(Res.string.direct_mode)) }
+                    }
+                    Text(direct?.nickname?.let { stringResource(Res.string.direct_target,it) } ?: stringResource(Res.string.main_channel_number,state.ptt.channel),maxLines=1,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.height(22.dp))
+                    Text(stringResource(Res.string.direct_rx_both),style=MaterialTheme.typography.labelSmall)
                 }
             }) else null,
             childTenantName = activeTenant?.name.orEmpty(),

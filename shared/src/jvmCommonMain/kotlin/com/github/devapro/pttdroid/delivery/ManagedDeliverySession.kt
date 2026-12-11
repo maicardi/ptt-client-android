@@ -16,6 +16,9 @@ import com.github.devapro.pttdroid.network.TenantApiException
 import com.github.devapro.pttdroid.network.TenantCredentials
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import com.github.devapro.pttdroid.domain.DirectPresence
+import com.github.devapro.pttdroid.domain.ContactPresence
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -50,11 +53,34 @@ class ManagedDeliverySession(
     private var enabledTenants=emptySet<String>()
     private var liveTenants=emptySet<String>()
     override suspend fun runDirectLive(receive:suspend (com.github.devapro.pttdroid.domain.DirectLiveEvent)->Boolean) = liveTransport.run(receive)
-    override fun stopDirectLive() { liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList() }
+    override fun stopDirectLive() { liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList();_directPresence.value=emptyMap() }
     private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
     override val groupEnabled=_groupEnabled.asStateFlow()
     private val _directContacts=MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap())
     override val directContacts=_directContacts.asStateFlow()
+    private val _directPresence=MutableStateFlow<Map<DirectTarget,DirectPresence>>(emptyMap())
+    override val directPresence=_directPresence.asStateFlow()
+    private val presenceMutex=Mutex()
+    override suspend fun refreshDirectPresence(settings:AppSettings) = presenceMutex.withLock {
+        val tenant=settings.tenantId
+        val owner=credentials.read()
+        if(tenant==null || settings.serverMode.isCustom || settings.hostServerEnabled || owner==null || owner.deviceId!=contactOwner.value || tenant !in _directContacts.value) {
+            _directPresence.value=emptyMap();return@withLock
+        }
+        try {
+            val rows=kotlinx.coroutines.withTimeoutOrNull(4000) { api.contacts(tenant,owner) } ?: error("Presence timeout")
+            if(contactOwner.value!=owner.deviceId || tenant !in _directContacts.value) return@withLock
+            _directPresence.update { old -> old.filterKeys { it.tenantId!=tenant }+rows.associate { row ->
+                DirectTarget(tenant,row.nickname) to DirectPresence(when {
+                    !row.presenceKnown -> ContactPresence.UNKNOWN
+                    row.mobileOnline || row.desktopOnline -> ContactPresence.ONLINE
+                    row.recentlyOffline -> ContactPresence.RECENT
+                    else -> ContactPresence.OFFLINE
+                },row.mobileOnline,row.desktopOnline)
+            } }
+        } catch(e:CancellationException) { throw e }
+        catch(_:Exception) { _directPresence.update { old -> old.filterKeys { it.tenantId!=tenant } } }
+    }
     private val captureLimits=MutableStateFlow<Map<String,Int>>(emptyMap())
     private val contactOwner=MutableStateFlow<String?>(null)
 
@@ -134,6 +160,7 @@ class ManagedDeliverySession(
             if(checkedDevice!=credential.deviceId) {
                 _manualBacklog.value=emptyList()
                 _directContacts.value=emptyMap()
+                _directPresence.value=emptyMap()
                 liveTenants=emptySet();liveTransport.configure(emptySet(),null)
                 _groupEnabled.value=emptySet()
                 captureLimits.value=emptyMap()
@@ -146,7 +173,7 @@ class ManagedDeliverySession(
             }
             checkedDevice=credential.deviceId
             enabledTenants=emptySet()
-            nextCapabilityCheck=now+30_000
+            nextCapabilityCheck=now+20_000
             try {
                 val memberIds=tenants.memberships(credential.token).map { it.tenant.id }.toSet()
                 _manualBacklog.value=_manualBacklog.value.filter { it.tenantId in memberIds }

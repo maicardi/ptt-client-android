@@ -402,4 +402,13 @@
     <string name="release_notes_reliable_dnd">DND e Multi-RX conservano le registrazioni in attesa; la ricezione live completa evita riproduzioni superflue.</string>
     <string name="release_notes_reliable_child">Modalità bambino: ascolto dei messaggi affidabili in attesa senza aprire impostazioni o cronologia.</string>
     <string name="release_notes_reliable_requires_server">Il recapito affidabile richiede un relay gestito aggiornato e abilitato. Questa build è destinata al collaudo controllato.</string>
+    <string name="direct_online">Online</string>
+    <string name="direct_recent">Disconnesso da poco</string>
+    <string name="direct_offline">Offline · recapito differito</string>
+    <string name="direct_unknown">Presenza non verificabile</string>
+    <string name="direct_mobile">Smartphone</string>
+    <string name="direct_desktop">PC</string>
+    <string name="direct_tx_destination">Destinazione trasmissione</string>
+    <string name="direct_mode">Radio diretta</string>
+    <string name="direct_rx_both">RX: gruppo e diretta</string>
 </resources>

@@ -422,4 +422,13 @@
     <string name="release_notes_reliable_dnd">DND and Multi-RX preserve waiting recordings; complete live audio avoids unnecessary replay.</string>
     <string name="release_notes_reliable_child">Child mode: play waiting reliable messages without opening settings or history.</string>
     <string name="release_notes_reliable_requires_server">Reliable delivery requires an updated and enabled managed relay. This build is intended for controlled testing.</string>
+    <string name="direct_online">Online</string>
+    <string name="direct_recent">Recently disconnected</string>
+    <string name="direct_offline">Offline · deferred delivery</string>
+    <string name="direct_unknown">Presence unavailable</string>
+    <string name="direct_mobile">Phone</string>
+    <string name="direct_desktop">PC</string>
+    <string name="direct_tx_destination">TX destination</string>
+    <string name="direct_mode">Direct radio</string>
+    <string name="direct_rx_both">RX: group and direct</string>
 </resources>

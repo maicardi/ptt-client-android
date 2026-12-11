@@ -16,7 +16,8 @@ import java.security.MessageDigest
 import java.util.UUID
 
 @Serializable data class DeliveryCapabilities(val version: Int, val direct: Boolean, val group: Boolean, val maxSeconds: Int, val retentionDays: Int,val liveDirect:Boolean=false)
-@Serializable data class DirectContact(val nickname: String, val mobile: Boolean, val desktop: Boolean)
+@Serializable data class DirectContact(val nickname: String, val mobile: Boolean, val desktop: Boolean,
+    val presenceKnown:Boolean=false,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val recentlyOffline:Boolean=false)
 @Serializable data class DeliveryUploadAck(val id: String, val sha256: String)
 @Serializable data class IncomingDelivery(val id: String, val slot: String, val createdAt: Long, val sha256: String,
     val bytes: Int, val senderId: String, val destination: String, val kind: String,
