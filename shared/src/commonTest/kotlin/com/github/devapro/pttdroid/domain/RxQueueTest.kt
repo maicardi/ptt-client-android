@@ -75,6 +75,39 @@ class RxQueueTest {
         assertTrue(records.all { it.unheard })
     }
 
+    @Test fun reliableGroupKeepsOneIdAndArchivesAfterPlaybackDrains() {
+        val records=mutableListOf<RxArchive>()
+        val q=RxQueue({0L},{records.add(it)})
+        val source=RxSource(2,false,"family")
+        val id="123e4567-e89b-12d3-a456-426614174000"
+        q.begin(source,"sender",sb,deliveryId=id,startedAt=1000)
+        q.audio(source,sb,pcm(1));q.audio(source,sb,pcm(2))
+        q.finish(source)
+        assertTrue(records.isEmpty())
+        assertNotNull(q.next());assertNotNull(q.next())
+        assertFalse(q.busy)
+        val r=records.single()
+        assertEquals(id,r.deliveryId)
+        assertEquals(1000L,r.startedAt)
+        assertFalse(r.unheard)
+        assertEquals(2,r.frames.size)
+    }
+
+    @Test fun reliablePartialOrMutedNeverClaimsCompleteLivePlayback() {
+        val records=mutableListOf<RxArchive>()
+        val q=RxQueue({0L},{records.add(it)},archiveFrames=2)
+        val source=RxSource(2,false,"family")
+        val id="123e4567-e89b-12d3-a456-426614174000"
+        q.begin(source,"sender",sb,deferred=true,deliveryId=id)
+        q.audio(source,sb,pcm(1),true);q.audio(source,sb,pcm(2),true);q.audio(source,sb,pcm(3),true)
+        q.finish(source)
+        assertEquals(1,records.size)
+        assertTrue(records.single().unheard)
+        assertEquals(2,records.single().frames.size)
+        assertEquals(id,records.single().deliveryId)
+        assertFalse(q.busy)
+    }
+
     @Test fun disconnect_keeps_partial_history() {
         val records = mutableListOf<RxArchive>()
         val q = RxQueue({ 0L }, { records.add(it) })

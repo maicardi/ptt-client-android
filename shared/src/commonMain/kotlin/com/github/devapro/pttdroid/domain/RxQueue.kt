@@ -5,7 +5,7 @@ import com.github.devapro.pttdroid.audio.AudioConfig
 data class RxSpeaker(val channel: Int, val channelName: String, val sender: String?, val tenantId: String? = null, val tenantName: String? = null)
 internal data class RxSource(val channel: Int, val primary: Boolean, val tenantId: String? = null)
 internal data class RxFrame(val speaker: RxSpeaker, val pcm: ByteArray)
-internal data class RxArchive(val speaker: RxSpeaker, val startedAt: Long, val frames: List<ByteArray>, val unheard: Boolean = false)
+internal data class RxArchive(val speaker: RxSpeaker, val startedAt: Long, val frames: List<ByteArray>, val unheard: Boolean = false, val deliveryId: String? = null)
 
 /**
  * FIFO of transmissions (ordered by floor arrival, not completion). Only the head can play.
@@ -19,11 +19,13 @@ internal class RxQueue(
     private val maxFrames: Int = 7_500,
     private val archiveFrames: Int = 3_000,
 ) {
-    private class Message(val speaker: RxSpeaker, val holder: String?, var started: Long, var deferred: Boolean = false) {
+    private class Message(val speaker: RxSpeaker, val holder: String?, var started: Long, var deferred: Boolean = false, val deliveryId: String? = null) {
         val pending = ArrayDeque<ByteArray>()
         val recording = mutableListOf<ByteArray>()
         var ended = false
         var skipped = false
+        var incomplete = false
+        var saved = false
     }
     private val open = mutableMapOf<RxSource, Message>()
     private val fifo = ArrayDeque<Message>()
@@ -34,10 +36,11 @@ internal class RxQueue(
     val busy: Boolean get() { prune(); return fifo.isNotEmpty() || open.isNotEmpty() }
     val pendingFrames: Int get() = buffered
 
-    fun begin(source: RxSource, holder: String, speaker: RxSpeaker, deferred: Boolean = false): Boolean {
-        if (open[source]?.holder == holder) return false
+    fun begin(source: RxSource, holder: String, speaker: RxSpeaker, deferred: Boolean = false, deliveryId: String? = null, startedAt: Long? = null): Boolean {
+        val reliableId=deliveryId?.takeIf { source.tenantId!=null && it.matches(Regex("[0-9a-f-]{36}")) }
+        if (open[source]?.let { it.holder==holder && it.deliveryId==reliableId }==true) return false
         finish(source)
-        val message = Message(speaker, holder, now(), deferred)
+        val message = Message(speaker, holder, startedAt?.takeIf { reliableId!=null } ?: now(), deferred,reliableId)
         open[source] = message
         if (!deferred) fifo.addLast(message)
         return deferred
@@ -56,8 +59,11 @@ internal class RxQueue(
             message.pending.clear()
             fifo.remove(message)
         }
-        message.recording.add(pcm)
-        if (message.recording.size >= archiveFrames) save(message)
+        // A reliable burst has one provisional ID. Retain at most the first bounded
+        // segment for comparison, never create extra history rows for its later chunks.
+        if(message.deliveryId==null || message.recording.size<archiveFrames) message.recording.add(pcm)
+        else message.incomplete=true
+        if (message.deliveryId==null && message.recording.size >= archiveFrames) save(message)
         if (!message.skipped && !message.deferred) {
             message.pending.addLast(pcm)
             buffered++
@@ -67,27 +73,34 @@ internal class RxQueue(
                 oldest.pending.clear()
                 oldest.skipped = true
                 fifo.remove(oldest)
+                if(oldest.ended && oldest.deliveryId!=null) save(oldest)
             }
         }
         return first && deferred
     }
 
-    fun finish(source: RxSource) {
+    fun finish(source: RxSource, interrupted: Boolean = false) {
         val message = open.remove(source) ?: return
         message.ended = true
-        save(message)
+        if(interrupted && message.deliveryId!=null) message.incomplete=true
+        if(message.deliveryId==null || message.deferred || message.skipped || message.pending.isEmpty()) save(message)
         prune()
     }
 
     private fun save(message: Message) {
-        if (message.recording.isEmpty()) return
-        archive(RxArchive(message.speaker, message.started, message.recording.toList(), message.deferred))
+        if (message.recording.isEmpty() || message.saved) return
+        val unheard=message.deferred || (message.deliveryId!=null && (message.incomplete || message.skipped || message.pending.isNotEmpty()))
+        archive(RxArchive(message.speaker, message.started, message.recording.toList(), unheard,message.deliveryId))
+        if(message.deliveryId!=null) message.saved=true
         message.recording.clear()
         message.started = now()
     }
 
     private fun prune() {
-        while (fifo.firstOrNull()?.let { it.ended && it.pending.isEmpty() } == true) fifo.removeFirst()
+        while (fifo.firstOrNull()?.let { it.ended && it.pending.isEmpty() } == true) {
+            val done=fifo.removeFirst()
+            if(done.deliveryId!=null) save(done)
+        }
     }
 
     fun next(): RxFrame? {
@@ -98,8 +111,11 @@ internal class RxQueue(
         return RxFrame(message.speaker, pcm)
     }
 
+    fun interruptPlayback() { fifo.firstOrNull()?.incomplete=true }
+
     fun clear() {
-        open.keys.toList().forEach(::finish)
+        open.keys.toList().forEach { finish(it,interrupted=true) }
+        for(message in fifo) if(message.deliveryId!=null) {message.incomplete=true;save(message)}
         fifo.clear()
         buffered = 0
     }

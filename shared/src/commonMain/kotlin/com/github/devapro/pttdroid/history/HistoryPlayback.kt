@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -34,10 +35,11 @@ class HistoryPlayback(
     private val _playingId = MutableStateFlow<String?>(null)
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
 
-    fun play(record: VoiceRecord) {
+    fun play(request: VoiceRecord, onlyIfUnheard:Boolean=false) {
         job?.cancel()
         job = scope.launch {
             if (!isActive) return@launch
+            val record=if(onlyIfUnheard) store.records.first().firstOrNull { it.id==request.id && it.unheard } ?: return@launch else request
             _playingId.value = record.id
             val wav = store.wavOf(record)
             val pcm = wav?.let { Wav.pcmFromWav(it) }

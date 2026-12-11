@@ -50,7 +50,18 @@ class DataStoreHistoryStore(
         val current = records.first()
         val previous = current.firstOrNull { it.id == record.id }
         // A delayed live-capture write must not overwrite an already accepted full message.
-        if(record.liveDeliveryId!=null && previous?.delivery?.messageId==record.liveDeliveryId) return@withLock true
+        if(record.liveDeliveryId!=null && previous?.delivery?.messageId==record.liveDeliveryId) {
+            // Multi-RX may finish draining just after the canonical upload arrives. Only a
+            // byte-exact, non-muted live copy can suppress a still-unheard canonical record.
+            if(!record.unheard && previous.unheard && previous.tenantId==record.tenantId &&
+                previous.channel==record.channel && fileStorage.read(previous.fileName)?.contentEquals(wav)==true) {
+                edit { prefs -> writeRecords(prefs,readRecords(prefs).map {
+                    if(it.id==previous.id && it.unheard && it.delivery?.messageId==record.liveDeliveryId)
+                        it.copy(unheard=false,delivery=it.delivery.copy(livePlaybackUnverified=true)) else it
+                }) }
+            }
+            return@withLock true
+        }
         var replacement=record
         // Match only the same relay message AND original tenant/channel. A partial or muted
         // live capture is replaced and remains eligible for replay. A byte-exact, audible live

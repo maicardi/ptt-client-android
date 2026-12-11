@@ -45,6 +45,7 @@ class MultiRxCoordinator(
     private val history: HistoryStore,
     private val clock: UtcClock,
     private val scope: CoroutineScope,
+    private val delivery: DeliverySession? = null,
 ) {
     private val _state = MutableStateFlow(MultiRxState())
     val state = _state.asStateFlow()
@@ -74,7 +75,7 @@ class MultiRxCoordinator(
             if (running.value === this) _state.update(block)
         }
         suspend fun end(source: RxSource) = lock.withLock {
-            queue.finish(source); publish()
+            queue.finish(source,interrupted=true); publish()
         }
         suspend fun floor(source: RxSource, floor: Floor) = lock.withLock {
             if (running.value !== this || !state.value.enabled ||
@@ -82,7 +83,7 @@ class MultiRxCoordinator(
             if (floor.isSelf || floor.holderId == null) queue.finish(source)
             else {
                 onIncoming()
-                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd)) receiveCue()
+                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd,floor.deliveryId,floor.deliveryStartedAtMs)) receiveCue()
             }
             publish()
         }
@@ -200,7 +201,7 @@ class MultiRxCoordinator(
     suspend fun pauseForTalk() {
         val run = running.value ?: return
         if (state.value.enabled) run.lock.withLock {
-            if (running.value === run) player.stop()
+            if (running.value === run) { run.queue.interruptPlayback(); player.stop() }
         }
     }
 
@@ -222,6 +223,7 @@ class MultiRxCoordinator(
         val source = RxSource(id, false, cfg.tenantId)
         val connection = KtorPttConnection()
         val backoff = ReconnectPolicy()
+        var lastSession:String?=null
         try {
             while (currentCoroutineContext().isActive && source in run.desired.value) {
                 val version = directory.retry.value
@@ -246,7 +248,7 @@ class MultiRxCoordinator(
                                             val muted = cfg.ignoreSameName && !message.isSelf && message.holderName?.trim()?.equals(cfg.displayName.trim(), ignoreCase = true) == true
                                             run.floor(source, if (muted) message.copy(holderId = null, holderName = null) else message)
                                         }
-                                        is Welcome -> run.names(source, message.listeners.orEmpty())
+                                        is Welcome -> { lastSession=message.clientId;run.names(source, message.listeners.orEmpty()) }
                                         is com.github.devapro.pttdroid.network.protocol.Peers -> message.listeners?.let { names -> run.names(source, names) }
                                         else -> Unit
                                     }
@@ -292,6 +294,15 @@ class MultiRxCoordinator(
         } catch (e: Exception) {
             PttLog.w(e) { "RX monitor failed on channel $id" }
         } finally {
+            // Outer monitor exit is a deliberate removal/stop, not an ordinary network retry.
+            val session=lastSession
+            val tenant=cfg.tenantId
+            if(tenant!=null && session!=null && delivery!=null && tenant in delivery.groupEnabled.value) {
+                withContext(NonCancellable) {
+                    try { delivery.withdrawPrimary(tenant,session) }
+                    catch(e:Exception) { PttLog.w(e) { "Could not persist Multi-RX departure" } }
+                }
+            }
             connection.shutdown()
         }
     }
@@ -301,14 +312,14 @@ class MultiRxCoordinator(
             val pcm = ByteArray(record.frames.sumOf { it.size })
             var offset = 0
             for (frame in record.frames) { frame.copyInto(pcm, offset); offset += frame.size }
-            val id = "rx-${record.startedAt}-${Random.nextInt(0x7FFFFFFF).toString(36)}"
+            val id = record.deliveryId?.let { "rx-$it" } ?: "rx-${record.startedAt}-${Random.nextInt(0x7FFFFFFF).toString(36)}"
             val speaker = record.speaker
             // Keep the existing on-disk schema readable by the pre-Multi-RX rollback build.
             val label = (speaker.tenantName?.let { "$it · " }.orEmpty()) + "CH " + speaker.channel.toString().padStart(2, '0') +
                 (if (speaker.channelName.isBlank()) "" else " – " + speaker.channelName) +
                 (speaker.sender?.let { " · $it" } ?: "")
-            val item = VoiceRecord(id, "$id.wav", record.startedAt, clock.nowMs(),
-                pcm.size * 1000L / 32_000L, pcm.size.toLong(), label, speaker.tenantId, speaker.channel.takeIf { speaker.tenantId != null }, unheard = record.unheard)
+            val item = VoiceRecord(id, if(record.deliveryId!=null) "$id-live.wav" else "$id.wav", record.startedAt, clock.nowMs(),
+                pcm.size * 1000L / 32_000L, pcm.size.toLong(), label, speaker.tenantId, speaker.channel.takeIf { speaker.tenantId != null }, unheard = record.unheard,liveDeliveryId=record.deliveryId)
             if (!history.addRecord(item, Wav.toWav(pcm))) PttLog.w { "Could not archive RX message $id" }
         }
     }

@@ -200,7 +200,7 @@ class PttController(
                         multiRx?.state?.value?.busy!=true) {
                         ready.firstOrNull()?.let { record ->
                             automaticHistoryId=record.id
-                            historyPlayback.play(record)
+                            historyPlayback.play(record,onlyIfUnheard=true)
                         }
                     }
                 } catch(e: CancellationException) { throw e }
