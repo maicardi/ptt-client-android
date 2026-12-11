@@ -94,6 +94,8 @@ class PttController(
     private var directCaptureJob: Job? = null
     private val reliableLiveId=MutableStateFlow<String?>(null)
     private val reliableOnAir=MutableStateFlow(false)
+    private data class ReliableVoxGrant(val tenant:String,val channel:Int,val id:String,val created:Long)
+    private val reliableVoxGrant=MutableStateFlow<ReliableVoxGrant?>(null)
     private val lastGroupAdmission=MutableStateFlow<com.github.devapro.pttdroid.network.TenantChannel?>(null)
     private var groupCapabilityJob: Job? = null
     val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
@@ -177,7 +179,7 @@ class PttController(
         if (settingsChanges != null) multiRx?.start(settingsChanges,
             canPlay = { !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !historyPlayback.isPlaying },
             onIncoming = {
-                if (voxOwnsFloor.value && !voxManualHold.value) releaseTalk()
+                if (voxOwnsFloor.value && !voxManualHold.value && (reliableVoxGrant.value==null || reliableOnAir.value)) releaseTalk()
                 stopHistoryPlayback()
             },
         )
@@ -393,6 +395,12 @@ class PttController(
     }
 
     fun releaseTalk() {
+        if(reliableVoxGrant.value!=null) {
+            // The VOX loop owns the microphone and the final durable flush.
+            voxOwnsFloor.value=false
+            voxManualHold.value=false
+            return
+        }
         if(reliableLiveId.value!=null) {
             stopDirectCapture()
             return
@@ -613,7 +621,7 @@ class PttController(
                     markInbound()
                     lastLivePlayback.value = TimeSource.Monotonic.markNow()
                     // Even malformed/out-of-order audio must never be echoed by automatic TX.
-                    if (voxOwnsFloor.value && !voxManualHold.value) releaseTalk()
+                    if (voxOwnsFloor.value && !voxManualHold.value && (reliableVoxGrant.value==null || reliableOnAir.value)) releaseTalk()
                     // Live audio owns the speaker: a history replay standing in the way is
                     // silenced rather than ducked, and the rest of the transmission is heard.
                     stopHistoryPlayback()
@@ -805,6 +813,16 @@ class PttController(
             }
             // VOX already owns an open microphone and sends its buffered audio at wire pace.
             if (!voxOwnsFloor.value) startTransmit(floor)
+            else {
+                val tenant=_state.value.tenantId
+                val id=floor.deliveryId
+                val created=floor.deliveryStartedAtMs
+                if(deliverySession!=null && tenant!=null && id!=null && created!=null && floor.encoding=="pcm16le") {
+                    reliableVoxGrant.value=ReliableVoxGrant(tenant,_state.value.channel,id,created)
+                    reliableLiveId.value=id
+                    reliableOnAir.value=true
+                }
+            }
         } else if (!heldByUs) {
             if (heldBySomeone) stopHistoryPlayback()
             stopTransmit()
@@ -971,6 +989,10 @@ class PttController(
     private fun voxAllowed(): Boolean {
         val s = _state.value
         val cfg = audioSettings.value
+        if(reliableVoxGrant.value!=null) {
+            // A granted burst can finish locally; no offline VOX trigger is allowed.
+            return voxOwnsFloor.value && cfg.voxEnabled && (voxManualHold.value || cfg.voxBackground || foregroundProvider.isForeground())
+        }
         if(s.directTarget!=null || s.isRecordingDirect) return false
         // A manually held VOX floor must not be stopped by any acoustic gate.
         if (voxOwnsFloor.value && voxManualHold.value) return s.canTalk
@@ -1006,6 +1028,23 @@ class PttController(
         val buffer = VoxPreRoll()
         var requestedAt: kotlin.time.TimeMark? = null
         var sentBip = false
+        var draft:LocalVoiceDraft?=null
+        suspend fun emit(frame:ByteArray):Boolean {
+            val grant=reliableVoxGrant.value
+            if(grant==null) return connection.sendAudio(frame)
+            if(draft==null) draft=withContext(NonCancellable) {
+                requireNotNull(deliverySession).beginLiveGroup(grant.tenant,grant.channel,grant.id,grant.created)
+            }
+            if(draft?.append(frame)!=true) {
+                _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
+                return false
+            }
+            if(reliableOnAir.value && withTimeoutOrNull(250) { connection.sendAudio(frame) }!=true) {
+                dropReliableRelay()
+                scope.launch { connection.disconnect() }
+            }
+            return true
+        }
         voxCapturing.value = true
         try {
             // Discard any tail left by the previous capture session.
@@ -1023,7 +1062,7 @@ class PttController(
                 if (frame.size != AudioConfig.FRAME_BYTES) continue
                 _state.update { if (it.voxListening) it else it.copy(voxListening = true) }
                 val cfg = audioSettings.value
-                val transmitting = _state.value.isTransmitting && voxOwnsFloor.value
+                val transmitting = voxOwnsFloor.value && (_state.value.isTransmitting || reliableVoxGrant.value!=null)
                 updateMicLevel(frame)
                 val finding = if (cfg.antiFeedback && !voxManualHold.value) guard.inspect(frame) else null
                 // Reject narrow-band tones immediately at the gate; a sustained tone triggers a hold.
@@ -1053,15 +1092,15 @@ class PttController(
                     sentBip = true
                     if (cfg.broadcastStartBipEnabled) {
                         for (bip in AudioConfig.broadcastStartBipFrames()) {
-                            if (!voxAllowed() || !voxOwnsFloor.value || !_state.value.isTransmitting) break
-                            if (!connection.sendAudio(bip)) break
+                            if (!voxAllowed() || !voxOwnsFloor.value || (!_state.value.isTransmitting && reliableVoxGrant.value==null)) break
+                            if (!emit(bip)) break
                         }
                     }
                 }
                 if (!buffer.queue(safeFrame)) break
                 val outgoing = buffer.next() ?: continue
-                if (!voxAllowed() || !voxOwnsFloor.value || !_state.value.isTransmitting) break
-                if (!connection.sendAudio(outgoing)) break
+                if (!voxAllowed() || !voxOwnsFloor.value || (!_state.value.isTransmitting && reliableVoxGrant.value==null)) break
+                if (!emit(outgoing)) break
                 _txMeter.value = RadioAudioSample(outgoing)
                 // Allow the buffered end of the sentence to reach the receiver before release.
                 if (!voxManualHold.value && detector.quietMs >= cfg.voxHangMs + buffer.delayMs) break
@@ -1076,6 +1115,21 @@ class PttController(
         } finally {
             runCatching { recorder.stop() }
                 .onFailure { PttLog.w(it) { "Could not stop VOX capture" } }
+            if(reliableVoxGrant.value!=null) withContext(NonCancellable) {
+                if(reliableOnAir.compareAndSet(true,false)) withTimeoutOrNull(1000) { connection.send(TalkRelease) }
+                try { draft?.finish() }
+                catch(e:Exception) {
+                    PttLog.w(e) { "Reliable VOX finalization failed" }
+                    _state.update { it.copy(lastError="Local recording could not be finalized") }
+                }
+                reliableVoxGrant.value=null
+                reliableLiveId.value=null
+                voxOwnsFloor.value=false
+                voxManualHold.value=false
+                lastLocalTx.value=TimeSource.Monotonic.markNow()
+                _txMeter.value=null
+                _state.update { it.copy(isTransmitting=false,isRequestingFloor=false,isRecordingDirect=false) }
+            }
             while (recorder.frames.tryReceive().isSuccess) Unit
             voxCapturing.value = false
             resetMicLevel()

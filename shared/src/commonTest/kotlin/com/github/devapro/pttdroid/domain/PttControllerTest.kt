@@ -372,6 +372,35 @@ class PttControllerTest {
         } finally { controller.shutdown() }
     }
 
+    @Test fun grantedVoxContinuesLocallyButNeverStartsOffline() = runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val settings=MutableStateFlow(AppSettings(tenantId="family",voxEnabled=true,broadcastStartBipEnabled=false,antiFeedback=false))
+        val (controller,connection,audio)=harness(this,settings.value,settingsChanges=settings,deliverySession=delivery)
+        try {
+            controller.start()
+            advanceTimeBy(250)
+            assertEquals(0,audio.first.started)
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me",1,2)))
+            advanceTimeBy(110)
+            audio.first.frames.send(voxSpeechFrame());audio.first.frames.send(voxSpeechFrame())
+            assertTrue(TalkRequest in connection.sent)
+            val id="123e4567-e89b-12d3-a456-426614174001"
+            connection.inbound.emit(ConnectionEvent.Control(Floor("me","Marco",true,deliveryId=id,deliveryStartedAtMs=1234)))
+            audio.first.frames.send(voxSpeechFrame())
+            assertEquals(1,connection.audioFrames.size)
+            connection.inbound.emit(ConnectionEvent.Disconnected("tunnel"))
+            assertTrue(controller.state.value.isRecordingDirect)
+            audio.first.frames.send(voxSpeechFrame());audio.first.frames.send(voxSpeechFrame())
+            assertEquals(1,connection.audioFrames.size)
+            assertEquals(3,delivery.captured.size)
+            settings.value=settings.value.copy(voxEnabled=false)
+            assertEquals(1,delivery.finished)
+            assertFalse(controller.state.value.isRecordingDirect)
+            assertEquals(listOf(id to 1234L),delivery.liveIds)
+        } finally {controller.shutdown()}
+    }
+
     @Test
     fun `incoming playback blocks VOX and the loudspeaker tail cannot request a floor`() = runTest(UnconfinedTestDispatcher()) {
         val settings = MutableStateFlow(AppSettings(voxEnabled = true, antiFeedback = false))
