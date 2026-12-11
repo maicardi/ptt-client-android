@@ -37,6 +37,21 @@ import kotlinx.coroutines.test.runTest
 @OptIn(ExperimentalCoroutinesApi::class)
 class PttControllerTest {
 
+    @Test fun reconnectAfterAndroidServiceShutdown() = runTest(UnconfinedTestDispatcher()) {
+        val (controller, connection, _) = harness(this)
+        try {
+            controller.start()
+            assertEquals(1, connection.connectCalls)
+            controller.shutdown()
+            controller.start()
+            assertEquals(2, connection.connectCalls)
+            controller.start()
+            assertEquals(2, connection.connectCalls)
+            connection.inbound.emit(ConnectionEvent.Connected)
+            assertEquals(ConnectionStatus.Connected, controller.state.value.status)
+        } finally { controller.shutdown() }
+    }
+
     private class FakeConnection : PttConnection {
         val sent = mutableListOf<ClientMessage>()
         val audioFrames = mutableListOf<ByteArray>()

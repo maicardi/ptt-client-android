@@ -188,7 +188,20 @@ class PttController(
                 stopHistoryPlayback()
             },
         )
-        eventJob = eventJob ?: scope.launch { observeEvents() }
+        // Android reuses this process-scoped controller after service destruction.
+        if (playingIdJob?.isActive != true) playingIdJob = scope.launch {
+            historyPlayback.playingId.collect { id ->
+                _state.update { if (it.historyPlayingId != id) it.copy(historyPlayingId = id) else it }
+            }
+        }
+        if (eventJob?.isActive != true) eventJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { observeEvents() }
+        _channelIssue.value = null
+        reconnectPolicy.reset()
+        groupCapabilityJob?.cancel()
+        directLiveJob?.cancel()
+        deliveryJob?.cancel()
+        channelCatalogJob?.cancel()
+        audioSettingsJob?.cancel()
         sessionJob = scope.launch { runSessionLoop() }
         groupCapabilityJob=deliverySession?.let { service -> scope.launch {
             service.groupEnabled.collect { enabled ->
@@ -652,6 +665,14 @@ class PttController(
                 } else directory.awaitRetry(retryVersion)
                 _channelIssue.value = null
                 continue
+            } catch (e: CancellationException) {
+                // A cancelled socket need not mean the enclosing radio session was stopped.
+                currentCoroutineContext().ensureActive()
+                PttLog.w(e) { "Transport cancelled; reconnecting" }
+                livePlaybackReady = false
+                stopKeepalive()
+                stopTransmit()
+                historyCapture.onSessionClosed()
             }
 
             currentCoroutineContext().ensureActive()

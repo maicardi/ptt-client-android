@@ -140,10 +140,10 @@ class PttForegroundService : Service() {
             return
         }
 
-        if (!started) {
-            started = true
-            controller.start()
-        }
+        // A foreground service can outlive a rejected or completed radio session.
+        // start() is idempotent while the session is healthy and can restart a dead loop.
+        started = true
+        controller.start()
     }
 
     private fun observeState() {
