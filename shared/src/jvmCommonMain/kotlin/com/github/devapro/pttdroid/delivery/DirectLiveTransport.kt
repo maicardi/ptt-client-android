@@ -86,7 +86,11 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                 for((tenant,credential) in tenants) launch {
                     while(isActive) {
                         try { connect(tenant,credential,receive) }
-                        catch(e:CancellationException){throw e}
+                        catch(e:CancellationException){
+                            // A socket's own job may be cancelled on transport failure. Reconnect
+                            // unless the enclosing tenant worker was deliberately stopped.
+                            if(!currentCoroutineContext().isActive)throw e
+                        }
                         catch(_:Exception){ /* Store-and-forward remains available. */ }
                         delay(3000)
                     }

@@ -54,4 +54,32 @@ class IncomingDeliveryPumpTest {
         } finally { dir.deleteRecursively() }
         Unit
     }
+    @Test fun canonicalReceiveWaitsForActiveLivePreviewWithoutAcknowledgingEarly() = runBlocking {
+        val dir=Files.createTempDirectory("live-pump").toFile()
+        try {
+            val d=delivery()
+            val m=StagedDelivery("family",credential.deviceId,d)
+            val proof=LiveDirectEvidence()
+            var downloads=0
+            var acks=0
+            var saved=0
+            val inbox=PersistentDeliveryInbox(dir)
+            val pump=IncomingDeliveryPump(inbox,{_,_->listOf(d)},{_,_,_->downloads++;pcm},
+                {_,_,_->acks++},{metadata,bytes->
+                    assertTrue(proof.matches(metadata))
+                    assertContentEquals(pcm,bytes)
+                    saved++;true
+                },proof::inProgress)
+            proof.begin(m.tenant,m.deviceId,d.id,d.slot,d.senderId)
+            assertEquals(0,pump.receive(m.tenant,credential))
+            assertEquals(0,downloads);assertEquals(0,acks)
+            proof.remember(m.tenant,m.deviceId,d.id,d.slot,d.senderId,d.sha256,d.bytes)
+            proof.end(m.tenant,m.deviceId,d.id,d.slot,d.senderId)
+            assertEquals(1,pump.receive(m.tenant,credential))
+            assertEquals(1,downloads);assertEquals(1,acks);assertEquals(1,saved)
+            assertTrue(inbox.entries().isEmpty())
+        } finally {dir.deleteRecursively()}
+        Unit
+    }
+
 }
