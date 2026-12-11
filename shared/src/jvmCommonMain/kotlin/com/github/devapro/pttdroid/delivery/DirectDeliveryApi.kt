@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.UUID
 
-@Serializable data class DeliveryCapabilities(val version: Int, val direct: Boolean, val group: Boolean, val maxSeconds: Int, val retentionDays: Int)
+@Serializable data class DeliveryCapabilities(val version: Int, val direct: Boolean, val group: Boolean, val maxSeconds: Int, val retentionDays: Int,val liveDirect:Boolean=false)
 @Serializable data class DirectContact(val nickname: String, val mobile: Boolean, val desktop: Boolean)
 @Serializable data class DeliveryUploadAck(val id: String, val sha256: String)
 @Serializable data class IncomingDelivery(val id: String, val slot: String, val createdAt: Long, val sha256: String,

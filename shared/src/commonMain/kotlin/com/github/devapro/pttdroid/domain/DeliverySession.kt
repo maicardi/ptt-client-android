@@ -7,7 +7,10 @@ import com.github.devapro.pttdroid.history.VoiceRecord
 data class DirectTarget(val tenantId: String, val nickname: String)
 data class PendingVoiceSummary(val id:String,val tenantId:String,val kind:String,val destination:String,val createdAt:Long,val pcmBytes:Long,val attention:Boolean=false,val interrupted:Boolean=false)
 
+data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val senderName:String="",val pcm:ByteArray?=null)
+
 interface LocalVoiceDraft {
+    val isLive:Boolean get()=false
     suspend fun append(pcm: ByteArray): Boolean
     suspend fun finish(): Boolean
 }
@@ -15,6 +18,7 @@ interface LocalVoiceDraft {
 interface DeliverySession {
     val outgoingPending: kotlinx.coroutines.flow.StateFlow<List<PendingVoiceSummary>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
     suspend fun sync(settings: AppSettings): List<VoiceRecord>
+    suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {}
     val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>
     suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft
     val groupEnabled: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())

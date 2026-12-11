@@ -6,18 +6,19 @@ import com.github.devapro.pttdroid.history.VoiceDeliveryMetadata
 import com.github.devapro.pttdroid.history.Wav
 
 /** Stable history IDs ensure crash-safe retries never append another copy. */
-class DeliveryHistory(private val store: HistoryStore) {
+class DeliveryHistory(private val store: HistoryStore,private val liveEvidence:LiveDirectEvidence=LiveDirectEvidence()) {
     suspend fun received(m: StagedDelivery, pcm: ByteArray): Boolean {
         val d=m.delivery
         require(deliveryDigest(pcm)==d.sha256 && pcm.size==d.bytes)
         val id=if(d.kind=="GROUP") "rx-${d.id}" else "rx-${d.id}-${d.slot.replace(':','-')}"
         val duration=pcm.size/32L
         val wav=Wav.toWav(pcm)
+        val exactLive=d.kind=="DIRECT" && liveEvidence.matches(m)
         return store.addRecord(VoiceRecord(
             id=id,fileName="$id.wav",startedAtMs=d.createdAt,endedAtMs=d.createdAt+duration,
             durationMs=duration,sizeBytes=wav.size.toLong(),senderName=d.senderName,
-            tenantId=m.tenant,channel=d.destination.toIntOrNull().takeIf { d.kind=="GROUP" },unheard=true,delivery=VoiceDeliveryMetadata(
-                d.id,"IN",d.kind,d.destination,m.deviceId,d.sha256,d.slot,d.senderId,d.otherClassListened)
+            tenantId=m.tenant,channel=d.destination.toIntOrNull().takeIf { d.kind=="GROUP" },unheard=!exactLive,delivery=VoiceDeliveryMetadata(
+                d.id,"IN",d.kind,d.destination,m.deviceId,d.sha256,d.slot,d.senderId,d.otherClassListened,livePlaybackUnverified=exactLive)
         ),wav)
     }
 

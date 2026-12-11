@@ -76,7 +76,9 @@ enum class PttUiStatus(
          * outranks any floor bookkeeping left over from before it dropped.
          */
         fun of(state: PttState): PttUiStatus = when {
+            state.isRecordingDirect && state.isDirectOnAir -> TRANSMITTING
             state.isRecordingDirect -> DIRECT_RECORDING
+            state.isReceivingDirect -> RECEIVING
             state.isTransmitting -> TRANSMITTING
             state.directTarget != null && !state.isFloorHeldByOther -> DIRECT_READY
             !state.isConnected && state.offlineGroupReady && !state.isFloorHeldByOther -> GROUP_OFFLINE_READY

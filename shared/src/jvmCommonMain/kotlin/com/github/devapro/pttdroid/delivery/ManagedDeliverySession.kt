@@ -34,6 +34,7 @@ class ManagedDeliverySession(
     private val outbox: PersistentVoiceOutbox,
     private val contactCache: DirectContactCache,
     private val withdrawals: GroupWithdrawalQueue,
+    private val liveTransport:DirectLiveTransport,
 ) : DeliverySession {
     private val mutex=Mutex()
     private val _outgoingPending=MutableStateFlow<List<com.github.devapro.pttdroid.domain.PendingVoiceSummary>>(emptyList())
@@ -45,6 +46,8 @@ class ManagedDeliverySession(
     private var nextCapabilityCheck=0L
     private var checkedDevice: String?=null
     private var enabledTenants=emptySet<String>()
+    private var liveTenants=emptySet<String>()
+    override suspend fun runDirectLive(receive:suspend (com.github.devapro.pttdroid.domain.DirectLiveEvent)->Boolean) = liveTransport.run(receive)
     private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
     override val groupEnabled=_groupEnabled.asStateFlow()
     private val _directContacts=MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap())
@@ -58,7 +61,7 @@ class ManagedDeliverySession(
         val seconds=captureLimits.value[target.tenantId] ?: 300
         val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
             target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis())
-        localDraft(message,seconds)
+        localDraft(message,seconds,true)
     }
 
     override suspend fun beginGroup(tenant: String, channel: Int): LocalVoiceDraft = withContext(Dispatchers.IO) {
@@ -79,15 +82,18 @@ class ManagedDeliverySession(
         localDraft(message,captureLimits.value[tenant] ?: 300)
     }
 
-    private fun localDraft(message: OutgoingVoice, seconds: Int): LocalVoiceDraft {
+    private fun localDraft(message: OutgoingVoice, seconds: Int, direct:Boolean=false): LocalVoiceDraft {
         outbox.begin(message)
+        val live=if(direct) liveTransport.begin(message) else null
         return object : LocalVoiceDraft {
+            override val isLive:Boolean get()=live?.isLive==true
             private var bytes=0L
             override suspend fun append(pcm: ByteArray): Boolean = withContext(Dispatchers.IO) {
                 if(pcm.size.toLong()>seconds*32000L-bytes) false
-                else outbox.append(message.id,pcm).also { if(it) bytes+=pcm.size }
+                else outbox.append(message.id,pcm).also { if(it) {bytes+=pcm.size;live?.frame(pcm)} }
             }
             override suspend fun finish(): Boolean = withContext(Dispatchers.IO) {
+                live?.finish()
                 val saved=outbox.finish(message.id)!=null
                 publishPending(message.senderDeviceId)
                 saved
@@ -112,9 +118,10 @@ class ManagedDeliverySession(
     }
 
     override suspend fun sync(settings: AppSettings): List<VoiceRecord> = mutex.withLock {
-        if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) return@withLock emptyList()
+        if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) {liveTransport.configure(emptySet(),null);return@withLock emptyList()}
         val credential=credentials.read() ?: run {
             _directContacts.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
+            liveTenants=emptySet();liveTransport.configure(emptySet(),null)
             checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet(); _outgoingPending.value=emptyList()
             return@withLock emptyList()
         }
@@ -123,6 +130,7 @@ class ManagedDeliverySession(
         if(checkedDevice!=credential.deviceId || now>=nextCapabilityCheck) {
             if(checkedDevice!=credential.deviceId) {
                 _directContacts.value=emptyMap()
+                liveTenants=emptySet();liveTransport.configure(emptySet(),null)
                 _groupEnabled.value=emptySet()
                 captureLimits.value=emptyMap()
                 contactOwner.value=credential.deviceId
@@ -137,12 +145,14 @@ class ManagedDeliverySession(
             nextCapabilityCheck=now+30_000
             try {
                 val memberIds=tenants.memberships(credential.token).map { it.tenant.id }.toSet()
+                liveTenants=liveTenants.intersect(memberIds)
                 _groupEnabled.value=_groupEnabled.value.intersect(memberIds)
                 _directContacts.value=_directContacts.value.filterKeys { it in memberIds }
                 captureLimits.value=captureLimits.value.filterKeys { it in memberIds }
                 enabledTenants=memberIds.filter { tenant ->
                     try {
                         val caps=api.capabilities(tenant,credential)
+                        liveTenants=if(caps.version==1 && caps.liveDirect) liveTenants+tenant else liveTenants-tenant
                         if(caps.version==1 && caps.group) _groupEnabled.value=_groupEnabled.value+tenant
                         else _groupEnabled.value=_groupEnabled.value-tenant
                         if(caps.version==1 && caps.direct) {
@@ -158,6 +168,7 @@ class ManagedDeliverySession(
                     catch(e: CancellationException) { throw e }
                     catch(e: TenantApiException) {
                         if(e.status==403 || e.status==404) {
+                            liveTenants=liveTenants-tenant
                             _groupEnabled.value=_groupEnabled.value-tenant
                             _directContacts.value=_directContacts.value-tenant
                             captureLimits.value=captureLimits.value-tenant
@@ -166,6 +177,7 @@ class ManagedDeliverySession(
                     }
                     catch(_: Exception) { false }
                 }.toSet()
+                liveTransport.configure(liveTenants,credential)
                 withContext(Dispatchers.IO) { contactCache.write(credential.deviceId,_directContacts.value,captureLimits.value) }
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { return@withLock emptyList() }

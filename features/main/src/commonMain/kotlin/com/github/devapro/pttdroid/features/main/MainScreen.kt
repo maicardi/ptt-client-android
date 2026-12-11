@@ -374,7 +374,7 @@ private fun Header(
     StatusCard(
         status = status,
         peers = ptt.peers,
-        holderName = ptt.floorHolderName,
+        holderName = ptt.directSenderName ?: ptt.floorHolderName,
         endpoint = endpoint,
         onConnect = { onAction(MainAction.InitConnection) },
         onDisconnect = { onAction(MainAction.Disconnect) },

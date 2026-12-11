@@ -91,6 +91,9 @@ class PttController(
     val rxMeter = _rxMeter.asStateFlow()
 
     private var deliveryJob: Job? = null
+    private var directLiveJob:Job?=null
+    private val directRxLock=Mutex()
+    private var directRxKey:Pair<String,String>?=null
     private var directCaptureJob: Job? = null
     private val reliableLiveId=MutableStateFlow<String?>(null)
     private val reliableOnAir=MutableStateFlow(false)
@@ -178,7 +181,7 @@ class PttController(
     fun start() {
         if (sessionJob?.isActive == true) return
         if (settingsChanges != null) multiRx?.start(settingsChanges,
-            canPlay = { !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !historyPlayback.isPlaying },
+            canPlay = { !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !_state.value.isReceivingDirect && !historyPlayback.isPlaying },
             onIncoming = {
                 if (voxOwnsFloor.value && !voxManualHold.value && (reliableVoxGrant.value==null || reliableOnAir.value)) releaseTalk()
                 stopHistoryPlayback()
@@ -192,6 +195,7 @@ class PttController(
                 _state.update { it.copy(offlineGroupReady=audioSettings.value.offlineGroupRecordingEnabled && admitted!=null && admitted.tenantId in enabled && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
             }
         } }
+        directLiveJob=deliverySession?.let { service->scope.launch { service.runDirectLive(::receiveDirectLive) } }
         deliveryJob = deliverySession?.let { service -> scope.launch {
             while(isActive) {
                 try {
@@ -199,7 +203,7 @@ class PttController(
                     val settings=settingsProvider()
                     val current=_state.value
                     if(settings.tenantId!=null && !settings.doNotDisturb && !current.isTransmitting &&
-                        !current.isRequestingFloor && !current.isRecordingDirect && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
+                        !current.isRequestingFloor && !current.isRecordingDirect && !current.isReceivingDirect && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
                         multiRx?.state?.value?.busy!=true) {
                         ready.firstOrNull()?.let { record ->
                             automaticHistoryId=record.id
@@ -262,6 +266,7 @@ class PttController(
         _state.update { it.copy(directTarget=null,offlineGroupReady=false) }
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
+        directLiveJob?.cancel();directLiveJob=null
         deliveryJob?.cancel()
         deliveryJob = null
         sessionJob?.cancel()
@@ -294,6 +299,7 @@ class PttController(
                 isRequestingFloor = false,
                 isFloorHeldByOther = false,
                 floorHolderName = null,
+                isDirectOnAir=false,isReceivingDirect=false,directSenderName=null,
                 peers = 0,
             )
         }
@@ -437,7 +443,7 @@ class PttController(
         while(true) {
             val current=_state.value
             if((target==null && (group==null || current.isConnected || !current.offlineGroupReady || current.tenantId!=group.tenantId || current.channel!=group.channel)) || current.directTarget!=target || current.isRecordingDirect || current.isTransmitting ||
-                current.isRequestingFloor || current.isFloorHeldByOther || multiRx?.state?.value?.busy==true) return
+                current.isRequestingFloor || current.isReceivingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy==true) return
             if(_state.compareAndSet(current,current.copy(isRecordingDirect=true))) break
         }
         stopHistoryPlayback()
@@ -463,6 +469,7 @@ class PttController(
                                 _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                                 break
                             }
+                            _state.update { it.copy(isDirectOnAir=draft?.isLive==true) }
                             updateMicLevel(frame)
                             _txMeter.value=RadioAudioSample(frame)
                         }
@@ -485,16 +492,58 @@ class PttController(
                     }
                     resetMicLevel()
                     _txMeter.value=null
-                    _state.update { it.copy(isRecordingDirect=false) }
+                    _state.update { it.copy(isRecordingDirect=false,isDirectOnAir=false) }
                 }
             }
         }
         directCaptureJob=job
-        job.invokeOnCompletion { _state.update { it.copy(isRecordingDirect=false) } }
+        job.invokeOnCompletion { _state.update { it.copy(isRecordingDirect=false,isDirectOnAir=false) } }
         job.start()
     }
 
     private fun stopDirectCapture() { directCaptureJob?.cancel() }
+
+    /** Group RX/TX, manual replay and DND take precedence; the canonical inbox recovers
+     * every preview frame not presented through the shared speaker. */
+    private suspend fun receiveDirectLive(event:DirectLiveEvent):Boolean = directRxLock.withLock {
+        val key=event.tenant to event.id
+        fun allowed():Boolean {
+            val s=_state.value
+            return !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
+                !s.isRecordingDirect && !s.isFloorHeldByOther && !historyPlayback.isPlaying &&
+                multiRx?.state?.value?.busy!=true
+        }
+        when(event.type) {
+            "begin" -> {
+                if(directRxKey!=null || !allowed() || !player.prepare()) return@withLock false
+                directRxKey=key
+                _state.update { it.copy(isReceivingDirect=true,directSenderName=event.senderName) }
+                true
+            }
+            "frame" -> {
+                if(directRxKey!=key) return@withLock false
+                if(!allowed()) {
+                    directRxKey=null
+                    _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
+                    return@withLock false
+                }
+                val pcm=event.pcm ?: return@withLock false
+                lastLivePlayback.value=TimeSource.Monotonic.markNow()
+                _rxMeter.value=RadioAudioSample(pcm)
+                player.play(pcm)
+                true
+            }
+            "end" -> {
+                if(directRxKey==key) {
+                    directRxKey=null
+                    _rxMeter.value=null
+                    _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
+                }
+                true
+            }
+            else -> false
+        }
+    }
 
     /**
      * Drops the last error. It is only ever a record of something that already happened, and
@@ -512,7 +561,7 @@ class PttController(
      */
     fun playHistory(record: VoiceRecord) {
         val current = _state.value
-        if (current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
+        if (current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceivingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
         automaticHistoryId = null
         historyPlayback.play(record)
     }
@@ -996,7 +1045,7 @@ class PttController(
             // A granted burst can finish locally; no offline VOX trigger is allowed.
             return voxOwnsFloor.value && cfg.voxEnabled && (voxManualHold.value || cfg.voxBackground || foregroundProvider.isForeground())
         }
-        if(s.directTarget!=null || s.isRecordingDirect) return false
+        if(s.directTarget!=null || s.isRecordingDirect || s.isReceivingDirect) return false
         // A manually held VOX floor must not be stopped by any acoustic gate.
         if (voxOwnsFloor.value && voxManualHold.value) return s.canTalk
         val blocked = cfg.antiFeedback && (feedbackAt.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)

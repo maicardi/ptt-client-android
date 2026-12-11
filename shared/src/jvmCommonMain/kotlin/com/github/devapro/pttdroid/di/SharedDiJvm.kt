@@ -22,8 +22,10 @@ internal fun Module.jvmDi(deliveryRoot: org.koin.core.scope.Scope.() -> File) {
     single { DirectDeliveryApi() }
     single { DirectContactCache(File(deliveryRoot(),"contacts.json")) }
     single { GroupWithdrawalQueue(File(deliveryRoot(),"withdrawals")) }
-    single { DeliveryHistory(get()) }
+    single { LiveDirectEvidence() }
+    single { DirectLiveTransport(get()) }
+    single { DeliveryHistory(get(),get()) }
     single { val api=get<DirectDeliveryApi>(); val history=get<DeliveryHistory>(); OutgoingDeliveryPump(get(),api::upload,history::sent) }
     single { val api=get<DirectDeliveryApi>(); val history=get<DeliveryHistory>(); IncomingDeliveryPump(get(),api::pending,api::audio,api::acknowledge,history::received) }
-    single<DeliverySession> { ManagedDeliverySession(TenantCredentials(get()),TenantApi(),get(),get(),get(),get(),get(),get(),get()) }
+    single<DeliverySession> { ManagedDeliverySession(TenantCredentials(get()),TenantApi(),get(),get(),get(),get(),get(),get(),get(),get()) }
 }

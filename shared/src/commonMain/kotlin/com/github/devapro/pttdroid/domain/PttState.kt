@@ -34,12 +34,15 @@ data class PttState(
     val directTarget: DirectTarget? = null,
     val isRecordingDirect: Boolean = false,
     val offlineGroupReady: Boolean = false,
+    val isDirectOnAir:Boolean=false,
+    val isReceivingDirect:Boolean=false,
+    val directSenderName:String?=null,
 ) {
     val isConnected: Boolean get() = status is ConnectionStatus.Connected
 
     /** Receiving someone else's transmission — drives the incoming-call animation. */
-    val isReceiving: Boolean get() = isConnected && isFloorHeldByOther
+    val isReceiving: Boolean get() = (isConnected && isFloorHeldByOther) || isReceivingDirect
 
     /** The PTT control is only usable when connected and nobody else holds the floor. */
-    val canTalk: Boolean get() = !isRecordingDirect && !isFloorHeldByOther && (isConnected || directTarget != null || offlineGroupReady)
+    val canTalk: Boolean get() = !isRecordingDirect && !isFloorHeldByOther && !isReceivingDirect && (isConnected || directTarget != null || offlineGroupReady)
 }
