@@ -389,4 +389,11 @@
     <string name="direct_select">Select recipient</string>
     <string name="direct_close">Close</string>
     <string name="group_offline_ready">Group radio offline</string>
+    <string name="reliable_settings">Reliable delivery</string>
+    <string name="reliable_offline_group">Start group recording offline</string>
+    <string name="reliable_offline_group_summary">After a successful channel admission, allow manual PTT without a network connection.</string>
+    <string name="reliable_replay_direct">Replay direct messages heard on the other device class</string>
+    <string name="reliable_replay_direct_summary">When off, a message already played on the other class stays in history but does not replay automatically.</string>
+    <string name="reliable_history_limit">History limit: %1$d messages</string>
+    <string name="reliable_history_limit_summary">Pending recordings and unheard reliable messages are not silently deleted.</string>
 </resources>

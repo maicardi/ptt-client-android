@@ -79,7 +79,7 @@ private fun Module.dataDi() {
     single { SettingsRepository(get()) }
     // The history index store and the WAV files behind it are platform-bound the same way —
     // HISTORY_DATA_STORE and HistoryFileStorage come from the platform module.
-    single { DataStoreHistoryStore(get(HISTORY_DATA_STORE), get(), get()) } bind HistoryStore::class
+    single { val settings=get<SettingsRepository>(); DataStoreHistoryStore(get(HISTORY_DATA_STORE), get(), get(), { settings.settings.first().historyRecordLimit }) } bind HistoryStore::class
     // The cross-feature unread derivation — see its KDoc for why it lives in :shared.
     singleOf(::HistoryBadge)
 }

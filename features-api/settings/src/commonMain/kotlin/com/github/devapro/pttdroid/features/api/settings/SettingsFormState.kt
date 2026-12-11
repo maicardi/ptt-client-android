@@ -47,6 +47,9 @@ data class SettingsFormState(
     val voxBackground: Boolean = stored.voxBackground,
     val antiFeedback: Boolean = stored.antiFeedback,
     val pttToggle: Boolean = stored.pttToggle,
+    val offlineGroupRecordingEnabled:Boolean=stored.offlineGroupRecordingEnabled,
+    val replayDirectAlreadyListened:Boolean=stored.replayDirectAlreadyListened,
+    val historyRecordLimit:Int=stored.historyRecordLimit,
     val ignoreSameName: Boolean = stored.ignoreSameName,
     val screenTimeoutMinutes: Int = stored.screenTimeoutMinutes,
     val screenDimEnabled: Boolean = stored.screenDimEnabled,
@@ -103,6 +106,9 @@ data class SettingsFormState(
         voxBackground = voxBackground,
         antiFeedback = antiFeedback,
         pttToggle = pttToggle,
+        offlineGroupRecordingEnabled=offlineGroupRecordingEnabled,
+        replayDirectAlreadyListened=replayDirectAlreadyListened,
+        historyRecordLimit=historyRecordLimit,
         ignoreSameName = ignoreSameName,
         screenTimeoutMinutes = screenTimeoutMinutes,
         screenDimEnabled = screenDimEnabled,
@@ -119,6 +125,9 @@ data class SettingsFormState(
         is SettingsEdit.ScreenDimPercent -> copy(screenDimPercent = edit.percent.coerceIn(5, 50))
         is SettingsEdit.IgnoreSameName -> copy(ignoreSameName = edit.enabled)
         is SettingsEdit.PttToggle -> copy(pttToggle = edit.enabled)
+        is SettingsEdit.OfflineGroup -> copy(offlineGroupRecordingEnabled=edit.enabled)
+        is SettingsEdit.ReplayDirect -> copy(replayDirectAlreadyListened=edit.enabled)
+        is SettingsEdit.HistoryLimit -> copy(historyRecordLimit=edit.count.coerceIn(50,2000))
         is SettingsEdit.AntiFeedback -> copy(antiFeedback = edit.enabled)
         is SettingsEdit.EchoCancellation -> copy(echoCancellation = edit.enabled)
         is SettingsEdit.SpeechGate -> copy(speechGate = edit.enabled)

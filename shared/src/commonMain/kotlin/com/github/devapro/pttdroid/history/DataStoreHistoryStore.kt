@@ -34,6 +34,7 @@ class DataStoreHistoryStore(
     private val dataStore: DataStore<Preferences>,
     private val fileStorage: HistoryFileStorage,
     private val clock: UtcClock,
+    private val retentionLimit: suspend () -> Int = { MAX_RECORDS },
 ) : HistoryStore {
 
     private val mutation = Mutex()
@@ -82,8 +83,11 @@ class DataStoreHistoryStore(
         val candidates = (listOf(replacement) + current.filterNot { it.id == record.id })
         // Keep unheard reliable messages; refuse new insertion if there is no safe eviction.
         val protected = candidates.filter { it.unheard && it.delivery?.direction == "IN" }.map { it.id }.toSet()
-        if (protected.size > MAX_RECORDS) return@withLock false
-        val keptIds = protected + candidates.filterNot { it.id in protected }.take(MAX_RECORDS-protected.size).map { it.id }
+        val limit=retentionLimit().coerceIn(50,2000)
+        // Reducing the preference never deletes protected unheard records. Refuse an
+        // insertion if it cannot be retained rather than claiming successful persistence.
+        if (protected.size > limit) return@withLock false
+        val keptIds = protected + candidates.filterNot { it.id in protected }.take(limit-protected.size).map { it.id }
         if (record.id !in keptIds) return@withLock false
         val kept = candidates.filter { it.id in keptIds }
         if (!fileStorage.write(replacement.fileName,wav)) return@withLock false

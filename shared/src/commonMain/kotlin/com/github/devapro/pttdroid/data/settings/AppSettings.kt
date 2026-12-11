@@ -78,6 +78,8 @@ data class AppSettings(
     val tenantRx: Set<com.github.devapro.pttdroid.network.TenantChannel> = emptySet(),
     val doNotDisturb: Boolean = false,
     val replayDirectAlreadyListened: Boolean = true,
+    val offlineGroupRecordingEnabled: Boolean = true,
+    val historyRecordLimit: Int = 500,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 

@@ -188,7 +188,7 @@ class PttController(
         groupCapabilityJob=deliverySession?.let { service -> scope.launch {
             service.groupEnabled.collect { enabled ->
                 val admitted=lastGroupAdmission.value
-                _state.update { it.copy(offlineGroupReady=admitted!=null && admitted.tenantId in enabled && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
+                _state.update { it.copy(offlineGroupReady=audioSettings.value.offlineGroupRecordingEnabled && admitted!=null && admitted.tenantId in enabled && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
             }
         } }
         deliveryJob = deliverySession?.let { service -> scope.launch {
@@ -222,6 +222,8 @@ class PttController(
             scope.launch {
                 changes.collect { settings ->
                     audioSettings.value = settings
+                    val admitted=lastGroupAdmission.value
+                    _state.update { it.copy(offlineGroupReady=settings.offlineGroupRecordingEnabled && admitted!=null && admitted.tenantId in deliverySession?.groupEnabled?.value.orEmpty() && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
                     if(settings.doNotDisturb && automaticHistoryId!=null && historyPlayback.playingId.value==automaticHistoryId) stopHistoryPlayback()
                     recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation &&
                         !manualFloorInUse() && !voxManualHold.value)
@@ -353,7 +355,7 @@ class PttController(
         val direct = _state.value.directTarget
         if(direct!=null) { startDirectCapture(direct); return }
         val current=_state.value
-        if(!current.isConnected && current.offlineGroupReady && current.tenantId!=null) {
+        if(!current.isConnected && current.offlineGroupReady && audioSettings.value.offlineGroupRecordingEnabled && current.tenantId!=null) {
             startDirectCapture(null,com.github.devapro.pttdroid.network.TenantChannel(current.tenantId,current.channel)); return
         }
         // A manual hold can take over a VOX transmission; release then ends it normally.
@@ -731,7 +733,7 @@ class PttController(
                     it.copy(
                         status = ConnectionStatus.Connected,
                         channel = message.channel,
-                        offlineGroupReady = tenant!=null && tenant in deliverySession?.groupEnabled?.value.orEmpty(),
+                        offlineGroupReady = audioSettings.value.offlineGroupRecordingEnabled && tenant!=null && tenant in deliverySession?.groupEnabled?.value.orEmpty(),
                         peers = message.peers,
                         listeners = message.listeners.orEmpty(),
                         protocolVersion = message.protocolVersion,

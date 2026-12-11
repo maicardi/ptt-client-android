@@ -72,6 +72,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
             doNotDisturb = prefs[KEY_CHILD_MODE] != true && prefs[KEY_DND] == true,
             replayDirectAlreadyListened = prefs[KEY_REPLAY_DIRECT_LISTENED] ?: true,
+            offlineGroupRecordingEnabled = prefs[KEY_OFFLINE_GROUP] ?: true,
+            historyRecordLimit = (prefs[KEY_HISTORY_LIMIT] ?: 500).coerceIn(50,2000),
             ignoreSameName = prefs[KEY_IGNORE_SAME_NAME] ?: false,
             screenTimeoutMinutes = (prefs[KEY_SCREEN_TIMEOUT] ?: 0).takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0,
             screenDimEnabled = prefs[KEY_SCREEN_DIM] ?: true,
@@ -124,6 +126,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         if (prefs[KEY_CHILD_MODE] != true) prefs[KEY_PTT_TOGGLE] = settings.pttToggle
         if (prefs[KEY_CHILD_MODE] != true) {
             prefs[KEY_REPLAY_DIRECT_LISTENED] = settings.replayDirectAlreadyListened
+            prefs[KEY_OFFLINE_GROUP] = settings.offlineGroupRecordingEnabled
+            prefs[KEY_HISTORY_LIMIT] = settings.historyRecordLimit.coerceIn(50,2000)
             prefs[KEY_IGNORE_SAME_NAME] = settings.ignoreSameName
             prefs[KEY_SCREEN_TIMEOUT] = settings.screenTimeoutMinutes.takeIf { it in listOf(-1, 0, 1, 3, 5, 10) } ?: 0
             prefs[KEY_SCREEN_DIM] = settings.screenDimEnabled
@@ -353,6 +357,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_PTT_TOGGLE = booleanPreferencesKey("ptt_toggle")
         val KEY_DND = booleanPreferencesKey("do_not_disturb")
         val KEY_REPLAY_DIRECT_LISTENED = booleanPreferencesKey("replay_direct_listened")
+        val KEY_OFFLINE_GROUP = booleanPreferencesKey("offline_group_recording")
+        val KEY_HISTORY_LIMIT = intPreferencesKey("history_record_limit")
         val KEY_RELEASE_NOTES = stringPreferencesKey("last_release_notes")
         val KEY_IGNORE_SAME_NAME = booleanPreferencesKey("ignore_same_name")
         val KEY_SCREEN_TIMEOUT = intPreferencesKey("screen_timeout_minutes")

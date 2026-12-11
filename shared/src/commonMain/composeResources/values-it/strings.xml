@@ -369,4 +369,11 @@
     <string name="direct_select">Seleziona destinatario</string>
     <string name="direct_close">Chiudi</string>
     <string name="group_offline_ready">Radio di gruppo offline</string>
+    <string name="reliable_settings">Recapito affidabile</string>
+    <string name="reliable_offline_group">Registrazione di gruppo offline</string>
+    <string name="reliable_offline_group_summary">Dopo un accesso riuscito al canale, consente il PTT manuale senza connessione.</string>
+    <string name="reliable_replay_direct">Riproduci diretti già ascoltati sull’altra categoria di dispositivo</string>
+    <string name="reliable_replay_direct_summary">Se disattivata, il messaggio già riprodotto sull’altra categoria resta in cronologia senza riproduzione automatica.</string>
+    <string name="reliable_history_limit">Limite cronologia: %1$d messaggi</string>
+    <string name="reliable_history_limit_summary">Le registrazioni in coda e i messaggi affidabili non ascoltati non vengono eliminati silenziosamente.</string>
 </resources>

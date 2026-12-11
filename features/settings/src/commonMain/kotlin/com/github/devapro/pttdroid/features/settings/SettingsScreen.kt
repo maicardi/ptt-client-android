@@ -648,6 +648,13 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
         ToggleRow(stringResource(Res.string.ptt_mode_toggle), stringResource(Res.string.ptt_mode_summary),
             form.pttToggle, { edit(SettingsEdit.PttToggle(it)) })
     }
+    if(showPtt && form.stored.tenantId!=null && !form.stored.childMode) SectionCard(stringResource(Res.string.reliable_settings)) {
+        ToggleRow(stringResource(Res.string.reliable_offline_group),stringResource(Res.string.reliable_offline_group_summary),form.offlineGroupRecordingEnabled,{edit(SettingsEdit.OfflineGroup(it))})
+        ToggleRow(stringResource(Res.string.reliable_replay_direct),stringResource(Res.string.reliable_replay_direct_summary),form.replayDirectAlreadyListened,{edit(SettingsEdit.ReplayDirect(it))})
+        Text(stringResource(Res.string.reliable_history_limit,form.historyRecordLimit))
+        Slider(value=form.historyRecordLimit.toFloat(),onValueChange={edit(SettingsEdit.HistoryLimit((it/50).roundToInt()*50))},valueRange=50f..2000f,steps=38)
+        Text(stringResource(Res.string.reliable_history_limit_summary),style=MaterialTheme.typography.bodySmall)
+    }
     if (!showAudio) return
     SectionCard(title = stringResource(Res.string.ignore_same_name)) {
         ToggleRow(stringResource(Res.string.ignore_same_name), stringResource(Res.string.ignore_same_name_summary), form.ignoreSameName, { edit(SettingsEdit.IgnoreSameName(it)) })

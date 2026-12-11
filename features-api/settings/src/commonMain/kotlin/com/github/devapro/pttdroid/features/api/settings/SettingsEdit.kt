@@ -22,6 +22,9 @@ sealed interface SettingsEdit {
     data class ScreenDimPercent(val percent: Int) : SettingsEdit
     data class IgnoreSameName(val enabled: Boolean) : SettingsEdit
     data class PttToggle(val enabled: Boolean) : SettingsEdit
+    data class OfflineGroup(val enabled:Boolean):SettingsEdit
+    data class ReplayDirect(val enabled:Boolean):SettingsEdit
+    data class HistoryLimit(val count:Int):SettingsEdit
     data class RxAgc(val enabled: Boolean) : SettingsEdit
     data class RxGain(val db: Int) : SettingsEdit
     data class RxNoiseGate(val enabled: Boolean) : SettingsEdit
