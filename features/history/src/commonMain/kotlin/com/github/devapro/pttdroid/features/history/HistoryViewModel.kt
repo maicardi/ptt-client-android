@@ -63,6 +63,7 @@ class HistoryViewModel(
                 }
             }
         }
+        viewModelScope.launch { controller.outgoingPending.collect { pending -> _state.update { it.copy(pending=pending) } } }
         viewModelScope.launch {
             historyStore.records.collect { records ->
                 _state.update { it.copy(records = records) }
@@ -88,6 +89,7 @@ class HistoryViewModel(
             // a field: the merge only decides which of two already-correct values is shown now.
             _state.update { current ->
                 result.state.copy(
+                    pending=current.pending,
                     records =
                         if (current.records !== snapshot.records) current.records
                         else result.state.records,

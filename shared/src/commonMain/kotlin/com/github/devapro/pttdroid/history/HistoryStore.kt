@@ -33,6 +33,7 @@ interface HistoryStore {
     suspend fun markListened(id: String) {}
 
     suspend fun markDeliveryListenedConfirmed(id: String) {}
+    suspend fun updateDeliveryReceipt(id:String,receipt:VoiceDeliveryReceipt) {}
 
     /** The record's WAV bytes, or null when the file has gone missing. */
     suspend fun wavOf(record: VoiceRecord): ByteArray?

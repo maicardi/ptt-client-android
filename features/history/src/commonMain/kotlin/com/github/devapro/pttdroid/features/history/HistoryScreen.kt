@@ -22,6 +22,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.github.devapro.pttdroid.shared.resources.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -86,7 +97,7 @@ fun HistoryScreen(
             )
         },
     ) { padding ->
-        if (state.records.isEmpty()) {
+        if (state.records.isEmpty() && state.pending.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -103,6 +114,12 @@ fun HistoryScreen(
                 )
             }
         } else {
+            var direction by remember { mutableStateOf("ALL") }
+            var query by remember { mutableStateOf("") }
+            fun matches(vararg parts:String?)=query.isBlank() || parts.filterNotNull().joinToString(" ").contains(query.trim(),ignoreCase=true)
+            val visible=state.records.filter { r -> (direction=="ALL" || (r.delivery?.direction ?: "IN")==direction) &&
+                matches(r.tenantId,r.channel?.toString(),r.senderName,r.delivery?.destination) }
+            val pending=state.pending.filter { direction!="IN" && matches(it.tenantId,it.destination,it.kind) }
             val today = rememberToday()
             val timeZone = TimeZone.currentSystemDefault()
             LazyColumn(
@@ -110,7 +127,25 @@ fun HistoryScreen(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                items(state.records, key = { it.id }) { record ->
+                item {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            listOf("ALL" to Res.string.history_all,"IN" to Res.string.history_received,"OUT" to Res.string.history_sent).forEach { (key,label) ->
+                                FilterChip(selected=direction==key,onClick={direction=key},label={Text(stringResource(label))})
+                            }
+                        }
+                        OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,label={Text(stringResource(Res.string.history_filter))},modifier=Modifier.fillMaxWidth())
+                    }
+                }
+                items(pending,key={"pending-"+it.id}) { item ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
+                        Text(stringResource(Res.string.history_pending_to,item.destination),style=MaterialTheme.typography.titleMedium)
+                        Text(item.tenantId+" · "+stringResource(if(item.interrupted) Res.string.history_interrupted else if(item.attention) Res.string.history_attention else Res.string.history_pending),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider()
+                }
+                if(visible.isEmpty() && pending.isEmpty()) item { Text(stringResource(Res.string.history_empty),Modifier.padding(16.dp)) }
+                items(visible, key = { it.id }) { record ->
                     HistoryRow(
                         record = record,
                         isPlaying = state.playingId == record.id,
@@ -134,6 +169,17 @@ private fun HistoryRow(
     stamp: String,
     onAction: (HistoryAction) -> Unit,
 ) {
+    var details by remember(record.id) { mutableStateOf(false) }
+    val receipt=record.receipt
+    if(details && receipt!=null) AlertDialog(onDismissRequest={details=false},title={Text(stringResource(Res.string.history_receipts))},
+        text={Column(Modifier.verticalScroll(rememberScrollState())) {
+            receipt.slots.forEach { slot ->
+                Text(when(slot.slot){"MOBILE"->stringResource(Res.string.history_mobile);"DESKTOP"->stringResource(Res.string.history_desktop);else->slot.slot.removePrefix("device:")},style=MaterialTheme.typography.titleSmall)
+                slot.deliveredBy?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+                Text(stringResource(if(slot.listenedAt!=null) Res.string.history_played_confirmed else if(slot.deliveredAt!=null) Res.string.history_delivered else if(Clock.System.now().toEpochMilliseconds()>=receipt.expiresAt) Res.string.history_expired else Res.string.history_pending))
+                Spacer(Modifier.height(6.dp))
+            }
+        }},confirmButton={TextButton(onClick={details=false}){Text(stringResource(Res.string.direct_close))}})
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -162,11 +208,22 @@ private fun HistoryRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = record.senderName ?: stringResource(Res.string.history_unknown_sender),
+                text = if(record.delivery?.direction=="OUT") stringResource(Res.string.history_sent_to,record.delivery.destination) else record.senderName ?: stringResource(Res.string.history_unknown_sender),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            record.delivery?.let { d ->
+                Text(listOfNotNull(record.tenantId,if(d.kind=="GROUP") "CH "+d.destination else stringResource(Res.string.direct_ready),stringResource(if(d.direction=="OUT")Res.string.history_sent else Res.string.history_received)).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
+                if(d.direction=="OUT") {
+                    if(receipt==null) Text(stringResource(Res.string.history_server_accepted),style=MaterialTheme.typography.labelMedium)
+                    else if(receipt.slots.isEmpty()) Text(stringResource(Res.string.history_no_recipients),style=MaterialTheme.typography.labelMedium)
+                    else {
+                        Text(stringResource(Res.string.history_receipt_counts,receipt.slots.count { it.deliveredAt!=null },receipt.slots.size,receipt.slots.count { it.listenedAt!=null }),style=MaterialTheme.typography.labelMedium)
+                        TextButton(onClick={details=true}){Text(stringResource(Res.string.history_receipts))}
+                    }
+                }
+            }
             if (record.unheard) Text(stringResource(Res.string.history_unheard),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(2.dp))

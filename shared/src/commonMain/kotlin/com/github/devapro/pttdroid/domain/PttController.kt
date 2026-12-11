@@ -98,6 +98,7 @@ class PttController(
     private val reliableVoxGrant=MutableStateFlow<ReliableVoxGrant?>(null)
     private val lastGroupAdmission=MutableStateFlow<com.github.devapro.pttdroid.network.TenantChannel?>(null)
     private var groupCapabilityJob: Job? = null
+    val outgoingPending=deliverySession?.outgoingPending ?: MutableStateFlow<List<PendingVoiceSummary>>(emptyList()).asStateFlow()
     val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
     private var automaticHistoryId: String? = null
     private var sessionJob: Job? = null

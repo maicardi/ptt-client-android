@@ -112,6 +112,19 @@ class PersistentVoiceOutbox(
         (directory.listFiles() ?: error("Cannot list outbox")).filter { it.isFile && it.name.endsWith(".ready") }
             .map(::describe).sortedWith(compareBy({ it.message.createdAtMs },{ it.message.id }))
 
+    /** Metadata-only view; interrupted drafts remain visible and are never silently sent. */
+    @Synchronized fun summaries(owner:String,attention:Set<String>):List<com.github.devapro.pttdroid.domain.PendingVoiceSummary> =
+        (directory.listFiles() ?: error("Cannot list outbox")).filter { it.isFile && (it.name.endsWith(".ready") || it.name.endsWith(".part")) }
+            .mapNotNull { file ->
+                runCatching { RandomAccessFile(file,"r").use { f ->
+                    val m=header(f)
+                    val interrupted=file.name.endsWith(".part")
+                    if(m.senderDeviceId!=owner || m.serverKey!=DirectDeliveryApi.SERVER_KEY || (interrupted && m.id in active)) null
+                    else com.github.devapro.pttdroid.domain.PendingVoiceSummary(m.id,m.tenantId,m.kind.name,m.destination,m.createdAtMs,
+                        (f.length()-f.filePointer).coerceAtLeast(0),m.id in attention || interrupted,interrupted)
+                } }.getOrNull()
+            }.sortedWith(compareBy({it.createdAt},{it.id}))
+
     @Synchronized fun interruptedDrafts(): List<String> =
         (directory.listFiles() ?: error("Cannot list outbox")).filter { it.isFile && it.name.endsWith(".part") }
             .map { it.name.removeSuffix(".part") }.filter { it !in active }.sorted()

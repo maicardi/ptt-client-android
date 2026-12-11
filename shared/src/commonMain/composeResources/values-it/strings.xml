@@ -376,4 +376,22 @@
     <string name="reliable_replay_direct_summary">Se disattivata, il messaggio già riprodotto sull’altra categoria resta in cronologia senza riproduzione automatica.</string>
     <string name="reliable_history_limit">Limite cronologia: %1$d messaggi</string>
     <string name="reliable_history_limit_summary">Le registrazioni in coda e i messaggi affidabili non ascoltati non vengono eliminati silenziosamente.</string>
+    <string name="history_all">Tutti</string>
+    <string name="history_received">Ricevuti</string>
+    <string name="history_sent">Inviati</string>
+    <string name="history_filter">Filtra tenant, canale o nome</string>
+    <string name="history_pending_to">In coda → %1$s</string>
+    <string name="history_interrupted">Bozza interrotta — conservata in locale</string>
+    <string name="history_attention">Richiede attenzione</string>
+    <string name="history_pending">In attesa</string>
+    <string name="history_receipts">Dettaglio consegne</string>
+    <string name="history_mobile">Mobile</string>
+    <string name="history_desktop">Desktop</string>
+    <string name="history_played_confirmed">Riproduzione confermata</string>
+    <string name="history_delivered">Consegnato</string>
+    <string name="history_expired">Scaduto</string>
+    <string name="history_sent_to">A %1$s</string>
+    <string name="history_server_accepted">Acquisito dal relay</string>
+    <string name="history_no_recipients">Nessun destinatario idoneo</string>
+    <string name="history_receipt_counts">Consegnati %1$d/%2$d · Ascoltati %3$d</string>
 </resources>

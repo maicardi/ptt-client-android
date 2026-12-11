@@ -36,6 +36,12 @@ class ManagedDeliverySession(
     private val withdrawals: GroupWithdrawalQueue,
 ) : DeliverySession {
     private val mutex=Mutex()
+    private val _outgoingPending=MutableStateFlow<List<com.github.devapro.pttdroid.domain.PendingVoiceSummary>>(emptyList())
+    override val outgoingPending=_outgoingPending.asStateFlow()
+    private val attention=MutableStateFlow<Set<String>>(emptySet())
+    private var nextReceiptCheck=0L
+    private var receiptCursor=0
+    private fun publishPending(owner:String) { _outgoingPending.value=outbox.summaries(owner,attention.value) }
     private var nextCapabilityCheck=0L
     private var checkedDevice: String?=null
     private var enabledTenants=emptySet<String>()
@@ -81,7 +87,11 @@ class ManagedDeliverySession(
                 if(pcm.size.toLong()>seconds*32000L-bytes) false
                 else outbox.append(message.id,pcm).also { if(it) bytes+=pcm.size }
             }
-            override suspend fun finish(): Boolean = withContext(Dispatchers.IO) { outbox.finish(message.id)!=null }
+            override suspend fun finish(): Boolean = withContext(Dispatchers.IO) {
+                val saved=outbox.finish(message.id)!=null
+                publishPending(message.senderDeviceId)
+                saved
+            }
         }
     }
 
@@ -105,9 +115,10 @@ class ManagedDeliverySession(
         if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) return@withLock emptyList()
         val credential=credentials.read() ?: run {
             _directContacts.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
-            checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet()
+            checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet(); _outgoingPending.value=emptyList()
             return@withLock emptyList()
         }
+        withContext(Dispatchers.IO) { publishPending(credential.deviceId) }
         val now=System.currentTimeMillis()
         if(checkedDevice!=credential.deviceId || now>=nextCapabilityCheck) {
             if(checkedDevice!=credential.deviceId) {
@@ -170,7 +181,11 @@ class ManagedDeliverySession(
             catch(_:Exception) { blocked.add(command.tenant) }
         }
         val available=enabledTenants-blocked
-        try { outgoing.flush(credential,available,groupTenants=_groupEnabled.value) }
+        try {
+            val attempts=outgoing.flush(credential,available,groupTenants=_groupEnabled.value)
+            attention.value=(attention.value-attempts.map { it.id }.toSet())+attempts.filter { it.state==OutgoingAttemptState.REQUIRES_ATTENTION }.map { it.id }
+            withContext(Dispatchers.IO) { publishPending(credential.deviceId) }
+        }
         catch(e: CancellationException) { throw e }
         catch(_: Exception) { /* retry next pass */ }
         for(tenant in available) {
@@ -178,7 +193,25 @@ class ManagedDeliverySession(
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { /* other tenants still get a chance */ }
         }
-        val records=history.records.first().filter { it.tenantId in available && it.delivery?.deviceId==credential.deviceId && it.delivery.direction=="IN" }
+        val allRecords=history.records.first()
+        if(now>=nextReceiptCheck) {
+            nextReceiptCheck=now+30_000
+            val sent=allRecords.filter { r -> r.tenantId in available && r.delivery?.direction=="OUT" && r.delivery.deviceId==credential.deviceId &&
+                (r.receipt==null || r.receipt.expiresAt>now && r.receipt.slots.any { it.listenedAt==null }) }
+            if(sent.isNotEmpty()) {
+                repeat(minOf(4,sent.size)) {
+                    val record=sent[receiptCursor.mod(sent.size)]
+                    receiptCursor=(receiptCursor+1).mod(sent.size)
+                    try {
+                        val result=kotlinx.coroutines.withTimeoutOrNull(4000) { api.status(requireNotNull(record.tenantId),credential,requireNotNull(record.delivery).messageId) }
+                        if(result!=null) history.updateDeliveryReceipt(record.id,com.github.devapro.pttdroid.history.VoiceDeliveryReceipt(result.expiresAt,
+                            result.slots.map { slot -> com.github.devapro.pttdroid.history.VoiceSlotReceipt(slot.slot,slot.deliveredBy,slot.deliveredAt,slot.listenedAt) }))
+                    } catch(e:CancellationException) { throw e }
+                    catch(_:Exception) { /* Keep last confirmed status. */ }
+                }
+            }
+        }
+        val records=allRecords.filter { it.tenantId in available && it.delivery?.deviceId==credential.deviceId && it.delivery.direction=="IN" }
         for(record in records.filter { !it.unheard && it.delivery?.listenedConfirmed==false && !it.delivery.livePlaybackUnverified }.take(20)) {
             val d=record.delivery ?: continue
             val slot=d.slot ?: continue

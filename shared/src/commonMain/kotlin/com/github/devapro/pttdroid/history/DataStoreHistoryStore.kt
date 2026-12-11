@@ -142,6 +142,12 @@ class DataStoreHistoryStore(
         })
     }
 
+    override suspend fun updateDeliveryReceipt(id:String,receipt:VoiceDeliveryReceipt) = edit { prefs ->
+        val current=readRecords(prefs)
+        if(current.any { it.id==id && it.delivery?.direction=="OUT" && it.receipt!=receipt })
+            writeRecords(prefs,current.map { if(it.id==id && it.delivery?.direction=="OUT") it.copy(receipt=receipt) else it })
+    }
+
     override suspend fun wavOf(record: VoiceRecord): ByteArray? = fileStorage.read(record.fileName)
 
     override suspend fun pruneOrphans() = mutation.withLock {

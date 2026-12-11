@@ -14,6 +14,7 @@ import com.github.devapro.pttdroid.history.VoiceRecord
 data class HistoryState(
     /** Received-while-backgrounded records, newest first. */
     val records: List<VoiceRecord> = emptyList(),
+    val pending:List<com.github.devapro.pttdroid.domain.PendingVoiceSummary> = emptyList(),
     /** The record currently replaying through the speaker, or null when nothing is. */
     val playingId: String? = null,
 )

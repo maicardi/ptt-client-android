@@ -396,4 +396,22 @@
     <string name="reliable_replay_direct_summary">When off, a message already played on the other class stays in history but does not replay automatically.</string>
     <string name="reliable_history_limit">History limit: %1$d messages</string>
     <string name="reliable_history_limit_summary">Pending recordings and unheard reliable messages are not silently deleted.</string>
+    <string name="history_all">All</string>
+    <string name="history_received">Received</string>
+    <string name="history_sent">Sent</string>
+    <string name="history_filter">Filter tenant, channel or name</string>
+    <string name="history_pending_to">Queued → %1$s</string>
+    <string name="history_interrupted">Interrupted draft — retained locally</string>
+    <string name="history_attention">Requires attention</string>
+    <string name="history_pending">Pending</string>
+    <string name="history_receipts">Delivery details</string>
+    <string name="history_mobile">Mobile</string>
+    <string name="history_desktop">Desktop</string>
+    <string name="history_played_confirmed">Playback confirmed</string>
+    <string name="history_delivered">Delivered</string>
+    <string name="history_expired">Expired</string>
+    <string name="history_sent_to">To %1$s</string>
+    <string name="history_server_accepted">Accepted by relay</string>
+    <string name="history_no_recipients">No eligible recipients</string>
+    <string name="history_receipt_counts">Delivered %1$d/%2$d · Played %3$d</string>
 </resources>

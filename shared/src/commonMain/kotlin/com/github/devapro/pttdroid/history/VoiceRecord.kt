@@ -28,6 +28,7 @@ data class VoiceRecord(
     val delivery: VoiceDeliveryMetadata? = null,
     /** Provisional live capture, replaced by canonical deferred audio using the same ID. */
     val liveDeliveryId: String? = null,
+    val receipt: VoiceDeliveryReceipt? = null,
 )
 
 @Serializable
@@ -45,3 +46,6 @@ data class VoiceDeliveryMetadata(
     /** Exact live audio was received and forwarded to the speaker; not an explicit playback ACK. */
     val livePlaybackUnverified: Boolean = false,
 )
+
+@Serializable data class VoiceSlotReceipt(val slot:String,val deliveredBy:String?=null,val deliveredAt:Long?=null,val listenedAt:Long?=null)
+@Serializable data class VoiceDeliveryReceipt(val expiresAt:Long,val slots:List<VoiceSlotReceipt>)
