@@ -17,4 +17,5 @@ interface DeliverySession {
     suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft
     val groupEnabled: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
     suspend fun beginGroup(tenant: String, channel: Int): LocalVoiceDraft = error("Group delivery unavailable")
+    suspend fun beginLiveGroup(tenant: String, channel: Int, id: String, startedAtMs: Long): LocalVoiceDraft = error("Live group delivery unavailable")
 }

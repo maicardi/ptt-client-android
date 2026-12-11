@@ -62,6 +62,16 @@ class ManagedDeliverySession(
         localDraft(message,captureLimits.value[tenant] ?: 300)
     }
 
+    override suspend fun beginLiveGroup(tenant: String, channel: Int, id: String, startedAtMs: Long): LocalVoiceDraft = withContext(Dispatchers.IO) {
+        val credential=credentials.read() ?: error("No radio credential")
+        require(channel in 1..20 && UUID.fromString(id).toString()==id && startedAtMs>=0)
+        // The authorized relay grant carries the canonical ID/time, even if a capability
+        // refresh is temporarily unavailable. Upload rechecks current tenant/channel rights.
+        val message=OutgoingVoice(id,DirectDeliveryApi.SERVER_KEY,credential.deviceId,tenant,
+            RadioDestination.GROUP,channel.toString(),startedAtMs)
+        localDraft(message,captureLimits.value[tenant] ?: 300)
+    }
+
     private fun localDraft(message: OutgoingVoice, seconds: Int): LocalVoiceDraft {
         outbox.begin(message)
         return object : LocalVoiceDraft {

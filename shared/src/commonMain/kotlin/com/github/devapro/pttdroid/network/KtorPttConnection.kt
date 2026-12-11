@@ -89,6 +89,8 @@ class KtorPttConnection : PttConnection {
                 urlString = endpoint.url,
                 request = {
                     if (codec != null) header("X-PTT-Protocol", "2")
+                    if(endpoint.url.startsWith("wss://ptt.0lim.it/") && !endpoint.receiveOnly)
+                        header("X-PTT-Reliable-Group","1")
                     if (endpoint.ignoreSameName) header("X-PTT-Ignore-Same-Name", "1")
                     if (endpoint.receiveOnly) header("X-PTT-Receive-Only", "1")
                     if (endpoint.accessToken.isNotEmpty()) {

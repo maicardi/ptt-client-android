@@ -92,6 +92,8 @@ class PttController(
 
     private var deliveryJob: Job? = null
     private var directCaptureJob: Job? = null
+    private val reliableLiveId=MutableStateFlow<String?>(null)
+    private val reliableOnAir=MutableStateFlow(false)
     private val lastGroupAdmission=MutableStateFlow<com.github.devapro.pttdroid.network.TenantChannel?>(null)
     private var groupCapabilityJob: Job? = null
     val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
@@ -333,6 +335,7 @@ class PttController(
      * confirming it is ours, so two people pressing at once cannot both transmit.
      */
     fun requestTalk() {
+        if(directCaptureJob?.isCompleted==false) return
         val direct = _state.value.directTarget
         if(direct!=null) { startDirectCapture(direct); return }
         val current=_state.value
@@ -350,6 +353,7 @@ class PttController(
     }
 
     private fun requestFloor(automatic: Boolean): Boolean {
+        if(directCaptureJob?.isCompleted==false) return false
         while (true) {
             val current = _state.value
             if (current.directTarget!=null || current.isRecordingDirect || !current.isConnected || !current.canTalk || current.isTransmitting || current.isRequestingFloor) return false
@@ -377,6 +381,10 @@ class PttController(
     }
 
     fun releaseTalk() {
+        if(reliableLiveId.value!=null) {
+            stopDirectCapture()
+            return
+        }
         if(_state.value.isRecordingDirect) { stopDirectCapture(); return }
         val current = _state.value
         if (!current.isTransmitting && !current.isRequestingFloor) return
@@ -674,7 +682,7 @@ class PttController(
      */
     private fun onKeepaliveTimeout() {
         _state.update { it.copy(lastError = RELAY_SILENT) }
-        if(_state.value.isRecordingDirect || _state.value.offlineGroupReady) {
+        if(reliableLiveId.value!=null || _state.value.isRecordingDirect || _state.value.offlineGroupReady) {
             scope.launch { connection.disconnect() }
             return
         }
@@ -780,7 +788,7 @@ class PttController(
                 )
             }
             // VOX already owns an open microphone and sends its buffered audio at wire pace.
-            if (!voxOwnsFloor.value) startTransmit()
+            if (!voxOwnsFloor.value) startTransmit(floor)
         } else if (!heldByUs) {
             if (heldBySomeone) stopHistoryPlayback()
             stopTransmit()
@@ -795,7 +803,14 @@ class PttController(
         }
     }
 
-    private fun startTransmit() {
+    private fun startTransmit(floor: Floor) {
+        val tenant=_state.value.tenantId
+        val id=floor.deliveryId
+        val created=floor.deliveryStartedAtMs
+        if(deliverySession!=null && tenant!=null && id!=null && created!=null && floor.encoding=="pcm16le") {
+            startReliableLiveCapture(tenant,_state.value.channel,id,created)
+            return
+        }
         if (audioPumpJob?.isActive == true) return
         audioPumpJob = scope.launch {
             val broadcastStartBipEnabled = settingsProvider().broadcastStartBipEnabled
@@ -832,7 +847,94 @@ class PttController(
         }
     }
 
+    /** The live transport is disposable; the recording is not. Never retarget it on reconnect. */
+    private fun dropReliableRelay() {
+        reliableOnAir.value=false
+        _state.update { it.copy(isTransmitting=false,isRequestingFloor=false,isRecordingDirect=true) }
+    }
+
+    private fun startReliableLiveCapture(tenant:String, channel:Int, id:String, created:Long) {
+        val service=deliverySession ?: return
+        if(directCaptureJob?.isCompleted==false) return
+        reliableLiveId.value=id
+        reliableOnAir.value=true
+        val job=scope.launch(start=CoroutineStart.LAZY) {
+            var draft:LocalVoiceDraft?=null
+            try {
+                captureMutex.withLock {
+                    draft=withContext(NonCancellable) { service.beginLiveGroup(tenant,channel,id,created) }
+                    currentCoroutineContext().ensureActive()
+                    while(recorder.frames.tryReceive().isSuccess) Unit
+                    recorder.setEchoCancellation(false)
+                    resetMicLevel()
+                    recorder.start()
+                    try {
+                        suspend fun capture(frame:ByteArray):Boolean {
+                            // Persist before attempting the socket. A failed/slow live write
+                            // switches permanently to local-only for this same PTT gesture.
+                            if(draft?.append(frame)!=true) {
+                                _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
+                                return false
+                            }
+                            if(reliableOnAir.value) {
+                                val sent=withTimeoutOrNull(250) { connection.sendAudio(frame) }==true
+                                if(!sent) {
+                                    dropReliableRelay()
+                                    // Close the old socket rather than retrying this burst on
+                                    // a fresh connection, which has no corresponding floor.
+                                    scope.launch { connection.disconnect() }
+                                }
+                            }
+                            return true
+                        }
+                        if(settingsProvider().broadcastStartBipEnabled) {
+                            for(frame in AudioConfig.broadcastStartBipFrames()) if(!capture(frame)) return@withLock
+                        }
+                        for(frame in recorder.frames) {
+                            if(frame.size!=AudioConfig.FRAME_BYTES) continue
+                            if(!capture(frame)) break
+                            updateMicLevel(frame)
+                            _txMeter.value=RadioAudioSample(frame)
+                        }
+                    } finally { recorder.stop() }
+                }
+            } catch(e:CancellationException) { throw e }
+            catch(e:Exception) {
+                PttLog.w(e) { "Reliable group recording failed" }
+                _state.update { it.copy(lastError="Local group recording failed") }
+            } finally {
+                withContext(NonCancellable) {
+                    if(reliableOnAir.compareAndSet(true,false)) {
+                        withTimeoutOrNull(1000) { connection.send(TalkRelease) }
+                    }
+                    try { draft?.finish() }
+                    catch(e:Exception) {
+                        PttLog.w(e) { "Reliable group recording finalization failed" }
+                        _state.update { it.copy(lastError="Local recording could not be finalized") }
+                    }
+                    lastLocalTx.value=TimeSource.Monotonic.markNow()
+                    resetMicLevel()
+                    _txMeter.value=null
+                    reliableLiveId.value=null
+                    _state.update { it.copy(isTransmitting=false,isRequestingFloor=false,isRecordingDirect=false) }
+                }
+            }
+        }
+        directCaptureJob=job
+        job.invokeOnCompletion {
+            if(reliableLiveId.compareAndSet(id,null)) {
+                reliableOnAir.value=false
+                _state.update { it.copy(isTransmitting=false,isRequestingFloor=false,isRecordingDirect=false) }
+            }
+        }
+        job.start()
+    }
+
     private fun stopTransmit() {
+        if(reliableLiveId.value!=null) {
+            dropReliableRelay()
+            return
+        }
         _txMeter.value = null
         audioPumpJob?.cancel()
         audioPumpJob = null
