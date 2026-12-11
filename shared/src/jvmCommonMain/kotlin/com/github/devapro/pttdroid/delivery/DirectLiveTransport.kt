@@ -99,7 +99,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     @Synchronized private fun ended(p:Peer,id:String) {
         if(p.send?.id==id){p.send?.lost();p.send=null}
     }
-    suspend fun run(receive:suspend (DirectLiveEvent)->Boolean) = coroutineScope {
+    suspend fun run(receive:suspend (DirectLiveEvent)->Boolean): Unit = coroutineScope {
         desired.collectLatest { tenants ->
             coroutineScope {
                 for((tenant,credential) in tenants) launch {
