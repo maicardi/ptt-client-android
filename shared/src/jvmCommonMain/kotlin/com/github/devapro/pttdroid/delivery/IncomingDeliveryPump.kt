@@ -19,6 +19,7 @@ class IncomingDeliveryPump(
     private val download: suspend (String,TenantCredential,IncomingDelivery)->ByteArray,
     private val acknowledge: suspend (String,TenantCredential,IncomingDelivery)->Unit,
     private val persistReceived: suspend (StagedDelivery,ByteArray)->Boolean,
+    private val liveInProgress:(StagedDelivery)->Boolean={false},
 ) {
     private val mutex=Mutex()
 
@@ -28,6 +29,7 @@ class IncomingDeliveryPump(
             val bound=limit.coerceIn(1,50)
             suspend fun complete(entry: InboxEntry) {
                 val m=entry.metadata
+                if(liveInProgress(m))return
                 try {
                     // Verify the durable bytes before acknowledging, even on restart.
                     val pcm=inbox.pcm(entry)
@@ -49,11 +51,12 @@ class IncomingDeliveryPump(
             for(entry in existing) complete(entry)
             val remaining=bound-existing.size
             if(remaining>0) {
-                val held=inbox.entries().map { it.metadata.delivery.id to it.metadata.delivery.slot }.toSet()
+                val held=inbox.entries().filter { it.metadata.tenant==tenant && it.metadata.deviceId==credential.deviceId }.map { it.metadata.delivery.id to it.metadata.delivery.slot }.toSet()
                 for(d in pending(tenant,credential).filter { (it.id to it.slot) !in held }.take(remaining)) {
                     try {
-                        val pcm=download(tenant,credential,d)
                         val m=StagedDelivery(tenant,credential.deviceId,d)
+                        if(liveInProgress(m))continue
+                        val pcm=download(tenant,credential,d)
                         if(inbox.stage(m,pcm)) complete(InboxEntry(m,false))
                     } catch(e: CancellationException) { throw e }
                     catch(_: Exception) { /* Never ACK a failed download or disk write. */ }

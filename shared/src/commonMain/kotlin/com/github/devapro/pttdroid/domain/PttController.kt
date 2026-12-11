@@ -545,11 +545,10 @@ class PttController(
                 true
             }
             "end" -> {
-                if(directRxKey==key) {
-                    directRxKey=null
-                    _rxMeter.value=null
-                    _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
-                }
+                if(directRxKey!=key)return@withLock false
+                directRxKey=null
+                _rxMeter.value=null
+                _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
                 true
             }
             else -> false

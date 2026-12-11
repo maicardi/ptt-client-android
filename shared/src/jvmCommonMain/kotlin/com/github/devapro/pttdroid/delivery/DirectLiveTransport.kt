@@ -24,25 +24,6 @@ import java.security.MessageDigest
     val sequence:Int=0,val recipients:Int=0,
 )
 
-/** Only exact complete audible previews suppress automatic replay, never confirm listening.
- * A restart forgets these short-lived fingerprints, preferring replay over lost audio. */
-class LiveDirectEvidence {
-    private data class Key(val tenant:String,val owner:String,val id:String,val slot:String,val sender:String)
-    private data class Proof(val sha:String,val bytes:Int,val at:Long)
-    private val entries=LinkedHashMap<Key,Proof>()
-    @Synchronized fun remember(tenant:String,owner:String,id:String,slot:String,sender:String,sha:String,bytes:Int) {
-        val now=System.currentTimeMillis()
-        entries.entries.removeIf { now-it.value.at>600_000 }
-        entries[Key(tenant,owner,id,slot,sender)]=Proof(sha,bytes,now)
-        while(entries.size>256) entries.remove(entries.keys.first())
-    }
-    @Synchronized fun matches(m:StagedDelivery):Boolean {
-        val d=m.delivery
-        val proof=entries[Key(m.tenant,m.deviceId,d.id,d.slot,d.senderId)] ?: return false
-        return System.currentTimeMillis()-proof.at in 0..600_000 && d.bytes==proof.bytes && d.sha256==proof.sha
-    }
-}
-
 /** Best-effort live path, independent of durable upload. Never blocks microphone capture. */
 class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     private val json=Json { ignoreUnknownKeys=true;encodeDefaults=true }
@@ -144,8 +125,10 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                             "started","audience"->started(peer,p)
                             "begin"->{
                                 require(preview==null && UUID.fromString(p.id).toString()==p.id && p.slot in setOf("MOBILE","DESKTOP"))
-                                preview=Preview(p)
-                                receive(DirectLiveEvent(tenant,p.id,"begin",p.senderName))
+                                val v=Preview(p)
+                                preview=v
+                                evidence.begin(tenant,credential.deviceId,p.id,p.slot,p.senderId)
+                                v.audible=receive(DirectLiveEvent(tenant,p.id,"begin",p.senderName))
                             }
                             "frame"->{
                                 val v=preview ?: break
@@ -158,12 +141,15 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                             "end"->{
                                 val v=preview ?: break
                                 require(p.id==v.begin.id)
-                                if(v.audible && v.frames>0 && v.frames==p.sequence) {
+                                val completed=receive(DirectLiveEvent(tenant,p.id,"end",v.begin.senderName))
+                                if(completed && v.audible && v.frames>0 && v.frames==p.sequence) {
                                     val sha=v.digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-                                    evidence.remember(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId,sha,v.frames*1280)
+                                    withContext(Dispatchers.IO) {
+                                        evidence.remember(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId,sha,v.frames*1280)
+                                    }
                                 }
+                                evidence.end(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId)
                                 preview=null
-                                receive(DirectLiveEvent(tenant,p.id,"end",v.begin.senderName))
                             }
                             else->break
                         }
@@ -173,7 +159,10 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         } finally {
             detach(peer)
             http.close()
-            preview?.let { v -> withContext(NonCancellable) { receive(DirectLiveEvent(tenant,v.begin.id,"end",v.begin.senderName)) } }
+            preview?.let { v ->
+                evidence.end(tenant,credential.deviceId,v.begin.id,v.begin.slot,v.begin.senderId)
+                withContext(NonCancellable) { receive(DirectLiveEvent(tenant,v.begin.id,"end",v.begin.senderName)) }
+            }
         }
     }
 }
