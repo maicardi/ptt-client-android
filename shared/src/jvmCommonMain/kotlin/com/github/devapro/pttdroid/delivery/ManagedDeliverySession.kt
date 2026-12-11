@@ -37,6 +37,8 @@ class ManagedDeliverySession(
     private val liveTransport:DirectLiveTransport,
 ) : DeliverySession {
     private val mutex=Mutex()
+    private val _manualBacklog=MutableStateFlow<List<VoiceRecord>>(emptyList())
+    override val manualBacklog=_manualBacklog.asStateFlow()
     private val _outgoingPending=MutableStateFlow<List<com.github.devapro.pttdroid.domain.PendingVoiceSummary>>(emptyList())
     override val outgoingPending=_outgoingPending.asStateFlow()
     private val attention=MutableStateFlow<Set<String>>(emptySet())
@@ -48,7 +50,7 @@ class ManagedDeliverySession(
     private var enabledTenants=emptySet<String>()
     private var liveTenants=emptySet<String>()
     override suspend fun runDirectLive(receive:suspend (com.github.devapro.pttdroid.domain.DirectLiveEvent)->Boolean) = liveTransport.run(receive)
-    override fun stopDirectLive() { liveTransport.configure(emptySet(),null) }
+    override fun stopDirectLive() { liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList() }
     private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
     override val groupEnabled=_groupEnabled.asStateFlow()
     private val _directContacts=MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap())
@@ -119,17 +121,18 @@ class ManagedDeliverySession(
     }
 
     override suspend fun sync(settings: AppSettings): List<VoiceRecord> = mutex.withLock {
-        if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) {liveTransport.configure(emptySet(),null);return@withLock emptyList()}
+        if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) {liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList();return@withLock emptyList()}
         val credential=credentials.read() ?: run {
             _directContacts.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
             liveTenants=emptySet();liveTransport.configure(emptySet(),null)
-            checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet(); _outgoingPending.value=emptyList()
+            _manualBacklog.value=emptyList();checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet(); _outgoingPending.value=emptyList()
             return@withLock emptyList()
         }
         withContext(Dispatchers.IO) { publishPending(credential.deviceId) }
         val now=System.currentTimeMillis()
         if(checkedDevice!=credential.deviceId || now>=nextCapabilityCheck) {
             if(checkedDevice!=credential.deviceId) {
+                _manualBacklog.value=emptyList()
                 _directContacts.value=emptyMap()
                 liveTenants=emptySet();liveTransport.configure(emptySet(),null)
                 _groupEnabled.value=emptySet()
@@ -146,6 +149,7 @@ class ManagedDeliverySession(
             nextCapabilityCheck=now+30_000
             try {
                 val memberIds=tenants.memberships(credential.token).map { it.tenant.id }.toSet()
+                _manualBacklog.value=_manualBacklog.value.filter { it.tenantId in memberIds }
                 liveTenants=liveTenants.intersect(memberIds)
                 _groupEnabled.value=_groupEnabled.value.intersect(memberIds)
                 _directContacts.value=_directContacts.value.filterKeys { it in memberIds }
@@ -169,6 +173,7 @@ class ManagedDeliverySession(
                     catch(e: CancellationException) { throw e }
                     catch(e: TenantApiException) {
                         if(e.status==403 || e.status==404) {
+                            _manualBacklog.value=_manualBacklog.value.filter { it.tenantId!=tenant }
                             liveTenants=liveTenants-tenant
                             _groupEnabled.value=_groupEnabled.value-tenant
                             _directContacts.value=_directContacts.value-tenant
@@ -237,6 +242,7 @@ class ManagedDeliverySession(
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { /* retry a lost response */ }
         }
+        _manualBacklog.value=records.filter { it.unheard }.sortedWith(compareBy({ it.startedAtMs },{ it.id }))
         if(settings.doNotDisturb) emptyList() else records.filter {
             it.unheard && (settings.replayDirectAlreadyListened || it.delivery?.otherClassListened!=true)
         }.sortedWith(compareBy({ it.startedAtMs },{ it.id }))

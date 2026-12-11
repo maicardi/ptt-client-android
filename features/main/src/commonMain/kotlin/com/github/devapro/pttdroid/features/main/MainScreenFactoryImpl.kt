@@ -82,6 +82,9 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val scope = rememberCoroutineScope()
         val controller = koinInject<PttController>()
         val directContacts by controller.directContacts.collectAsState()
+        val backlog by controller.manualBacklog.collectAsState()
+        val historyRecords by koinInject<com.github.devapro.pttdroid.history.HistoryStore>().records.collectAsState(initial=emptyList())
+        val unreadIds=historyRecords.filter { it.unheard }.map { it.id }.toSet()
         var showDirect by remember { mutableStateOf(false) }
         val directChoices = directContacts[settings.tenantId].orEmpty()
         val directory = koinInject<ChannelDirectoryClient>()
@@ -253,6 +256,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
             channelNames = currentCatalog?.channels?.associate { it.id to it.name }.orEmpty(),
             pttToggle = settings.pttToggle,
             unheardCount = unheardCount,
+            childBacklogCount=backlog.count { it.id in unreadIds },
+            onPlayBacklog=if(settings.childMode) controller::playNextBacklog else null,
             dnd = settings.doNotDisturb,
             dndChangeEnabled = !state.ptt.isReceiving && !rxState.busy && state.ptt.historyPlayingId == null,
             onTogglePttMode = if (settings.childMode) null else ({

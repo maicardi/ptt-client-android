@@ -35,6 +35,11 @@ class HistoryPlayback(
     private val _playingId = MutableStateFlow<String?>(null)
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
 
+    suspend fun firstUnheard(candidates:List<VoiceRecord>):VoiceRecord? {
+        val unread=store.records.first().filter { it.unheard }.associateBy { it.id }
+        return candidates.firstNotNullOfOrNull { unread[it.id] }
+    }
+
     fun play(request: VoiceRecord, onlyIfUnheard:Boolean=false) {
         job?.cancel()
         job = scope.launch {

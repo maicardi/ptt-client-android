@@ -414,4 +414,12 @@
     <string name="history_server_accepted">Accepted by relay</string>
     <string name="history_no_recipients">No eligible recipients</string>
     <string name="history_receipt_counts">Delivered %1$d/%2$d · Played %3$d</string>
+    <string name="child_play_backlog">Play waiting messages (%1$d)</string>
+    <string name="release_notes_reliable_group">Reliable group delivery: recover missed transmissions after reconnecting.</string>
+    <string name="release_notes_direct_radio">Direct radio: send to a contact across channels, with independent mobile and desktop receipts.</string>
+    <string name="release_notes_offline_tx">Offline PTT and continuation of granted transmissions during a network loss.</string>
+    <string name="release_notes_delivery_history">Sent and received history, waiting recordings, delivery details and configurable history limit.</string>
+    <string name="release_notes_reliable_dnd">DND and Multi-RX preserve waiting recordings; complete live audio avoids unnecessary replay.</string>
+    <string name="release_notes_reliable_child">Child mode: play waiting reliable messages without opening settings or history.</string>
+    <string name="release_notes_reliable_requires_server">Reliable delivery requires an updated and enabled managed relay. This build is intended for controlled testing.</string>
 </resources>

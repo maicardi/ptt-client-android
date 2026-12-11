@@ -1,6 +1,9 @@
 package com.github.devapro.pttdroid.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -14,7 +17,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 // Change with each feature release, not with CI build numbers.
-private const val NOTES_VERSION = "2.2.0"
+private const val NOTES_VERSION = "2.3.0"
 
 @Composable
 fun ReleaseNotesOnLaunch(repository: SettingsRepository, enabled: Boolean) {
@@ -40,12 +43,14 @@ private fun ReleaseNotesDialog(onClose: () -> Unit) {
     AlertDialog(onDismissRequest = onClose,
         title = { Text(stringResource(Res.string.release_notes_title) + " · " + NOTES_VERSION) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("• " + stringResource(Res.string.release_notes_radio_meter))
-                Text("• " + stringResource(Res.string.release_notes_dnd))
-                Text("• " + stringResource(Res.string.release_notes_ptt))
-                Text("• " + stringResource(Res.string.release_notes_presence))
-                Text("• " + stringResource(Res.string.release_notes_updates))
+            Column(modifier=Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("• " + stringResource(Res.string.release_notes_reliable_group))
+                Text("• " + stringResource(Res.string.release_notes_direct_radio))
+                Text("• " + stringResource(Res.string.release_notes_offline_tx))
+                Text("• " + stringResource(Res.string.release_notes_delivery_history))
+                Text("• " + stringResource(Res.string.release_notes_reliable_dnd))
+                Text("• " + stringResource(Res.string.release_notes_reliable_child))
+                Text("• " + stringResource(Res.string.release_notes_reliable_requires_server))
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.release_notes_continue)) } })

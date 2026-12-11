@@ -101,6 +101,7 @@ class PttController(
     private val reliableVoxGrant=MutableStateFlow<ReliableVoxGrant?>(null)
     private val lastGroupAdmission=MutableStateFlow<com.github.devapro.pttdroid.network.TenantChannel?>(null)
     private var groupCapabilityJob: Job? = null
+    val manualBacklog=deliverySession?.manualBacklog ?: MutableStateFlow<List<VoiceRecord>>(emptyList()).asStateFlow()
     val outgoingPending=deliverySession?.outgoingPending ?: MutableStateFlow<List<PendingVoiceSummary>>(emptyList()).asStateFlow()
     val directContacts = deliverySession?.directContacts ?: MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap()).asStateFlow()
     private var automaticHistoryId: String? = null
@@ -569,6 +570,19 @@ class PttController(
      * Replays a stored record through the speaker. Refused while the channel is busy in any
      * direction — live audio always outranks history, and the floor states are what say when.
      */
+    fun playNextBacklog() {
+        val current=_state.value
+        if(current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceiving ||
+            historyPlayback.isPlaying || multiRx?.state?.value?.busy==true) return
+        scope.launch {
+            val record=historyPlayback.firstUnheard(manualBacklog.value) ?: return@launch
+            val now=_state.value
+            if(now.isTransmitting || now.isRequestingFloor || now.isRecordingDirect || now.isReceiving || historyPlayback.isPlaying || multiRx?.state?.value?.busy==true)return@launch
+            automaticHistoryId=null
+            historyPlayback.play(record,onlyIfUnheard=true)
+        }
+    }
+
     fun playHistory(record: VoiceRecord) {
         val current = _state.value
         if (current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceivingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return

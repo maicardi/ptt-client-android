@@ -16,6 +16,7 @@ interface LocalVoiceDraft {
 }
 
 interface DeliverySession {
+    val manualBacklog: kotlinx.coroutines.flow.StateFlow<List<VoiceRecord>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
     val outgoingPending: kotlinx.coroutines.flow.StateFlow<List<PendingVoiceSummary>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
     suspend fun sync(settings: AppSettings): List<VoiceRecord>
     suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {}

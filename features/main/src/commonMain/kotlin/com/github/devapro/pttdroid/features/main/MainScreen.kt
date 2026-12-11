@@ -123,6 +123,8 @@ fun MainScreen(
     directSelector: (@Composable () -> Unit)? = null,
     childTenantName: String = "",
     unheardCount: Int = 0,
+    childBacklogCount:Int=0,
+    onPlayBacklog:(()->Unit)?=null,
     dnd: Boolean = false,
     dndChangeEnabled: Boolean = true,
     onToggleDnd: (() -> Unit)? = null,
@@ -226,6 +228,11 @@ fun MainScreen(
                     Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
                         style = MaterialTheme.typography.titleMedium, color = Color(0xFF20252A))
                     directSelector?.invoke()
+                    if(onPlayBacklog!=null && childBacklogCount>0) {
+                        TextButton(onClick=onPlayBacklog,enabled=!ptt.isReceiving && !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect && ptt.historyPlayingId==null) {
+                            Text(stringResource(Res.string.child_play_backlog,childBacklogCount),color=Color(0xFF20252A))
+                        }
+                    }
                     Spacer(Modifier.height(18.dp))
                     TalkControl(
                         status = status, enabled = canPress,

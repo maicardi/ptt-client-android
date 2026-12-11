@@ -394,4 +394,12 @@
     <string name="history_server_accepted">Acquisito dal relay</string>
     <string name="history_no_recipients">Nessun destinatario idoneo</string>
     <string name="history_receipt_counts">Consegnati %1$d/%2$d · Ascoltati %3$d</string>
+    <string name="child_play_backlog">Ascolta messaggi in attesa (%1$d)</string>
+    <string name="release_notes_reliable_group">Recapito affidabile di gruppo: recupero delle trasmissioni perse alla riconnessione.</string>
+    <string name="release_notes_direct_radio">Radio diretta: invio a un contatto indipendentemente dal canale, con ricevute mobile e desktop separate.</string>
+    <string name="release_notes_offline_tx">PTT offline e prosecuzione delle trasmissioni autorizzate durante una perdita di rete.</string>
+    <string name="release_notes_delivery_history">Cronologia ricevuti e inviati, registrazioni in coda, dettaglio consegne e limite personalizzabile.</string>
+    <string name="release_notes_reliable_dnd">DND e Multi-RX conservano le registrazioni in attesa; la ricezione live completa evita riproduzioni superflue.</string>
+    <string name="release_notes_reliable_child">Modalità bambino: ascolto dei messaggi affidabili in attesa senza aprire impostazioni o cronologia.</string>
+    <string name="release_notes_reliable_requires_server">Il recapito affidabile richiede un relay gestito aggiornato e abilitato. Questa build è destinata al collaudo controllato.</string>
 </resources>
