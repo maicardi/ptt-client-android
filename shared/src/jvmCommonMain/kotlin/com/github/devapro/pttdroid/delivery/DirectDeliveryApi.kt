@@ -75,6 +75,11 @@ class DirectDeliveryApi {
     private inline fun <reified T> decode(raw: ByteArray): T = json.decodeFromString<T>(raw.decodeToString())
     suspend fun capabilities(tenant: String, credential: TenantCredential): DeliveryCapabilities =
         decode(call(HttpMethod.Get,path(tenant)+"/capabilities",credential))
+    suspend fun withdraw(tenant:String, credential:TenantCredential, sessionId:String, at:Long) {
+        require(at>=0)
+        call(HttpMethod.Post,path(tenant)+"/presence/"+item(sessionId)+"/withdraw",credential,
+            mapOf("X-PTT-Withdrawn-Ms" to at.toString()))
+    }
     suspend fun contacts(tenant: String, credential: TenantCredential): List<DirectContact> =
         decode(call(HttpMethod.Get,path(tenant)+"/contacts",credential))
     suspend fun upload(queued: QueuedVoice, credential: TenantCredential, pcm: ByteArray): DeliveryUploadAck {

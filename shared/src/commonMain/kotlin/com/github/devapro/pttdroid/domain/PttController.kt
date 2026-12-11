@@ -240,6 +240,17 @@ class PttController(
     fun stop() = stopInternal(false)
 
     private fun stopInternal(preserveRx: Boolean) {
+        val oldAdmission=lastGroupAdmission.value
+        val oldSession=clientId
+        if(oldAdmission!=null && oldSession!=null && deliverySession!=null &&
+            (oldAdmission.tenantId in deliverySession.groupEnabled.value || reliableLiveId.value!=null)) {
+            scope.launch(start=CoroutineStart.UNDISPATCHED) {
+                try { deliverySession.withdrawPrimary(oldAdmission.tenantId,oldSession) }
+                catch(e:CancellationException) { throw e }
+                catch(e:Exception) { PttLog.w(e) { "Could not persist voluntary group departure" } }
+            }
+        }
+        clientId=null
         stopDirectCapture()
         lastGroupAdmission.value=null
         groupCapabilityJob?.cancel(); groupCapabilityJob=null

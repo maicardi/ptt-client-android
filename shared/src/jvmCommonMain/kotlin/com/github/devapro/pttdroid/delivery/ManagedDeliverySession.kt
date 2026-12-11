@@ -33,6 +33,7 @@ class ManagedDeliverySession(
     private val incoming: IncomingDeliveryPump,
     private val outbox: PersistentVoiceOutbox,
     private val contactCache: DirectContactCache,
+    private val withdrawals: GroupWithdrawalQueue,
 ) : DeliverySession {
     private val mutex=Mutex()
     private var nextCapabilityCheck=0L
@@ -82,6 +83,22 @@ class ManagedDeliverySession(
             }
             override suspend fun finish(): Boolean = withContext(Dispatchers.IO) { outbox.finish(message.id)!=null }
         }
+    }
+
+    override suspend fun withdrawPrimary(tenant:String,sessionId:String) {
+        val at=System.currentTimeMillis()
+        // Once the user deliberately leaves, a lifecycle cancellation must not erase the command.
+        val command=withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO) {
+            val credential=credentials.read() ?: return@withContext null
+            withdrawals.remember(PendingGroupWithdrawal(credential.deviceId,tenant,sessionId,at)) to credential
+        } ?: return
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(3000) {
+                api.withdraw(tenant,command.second,sessionId,command.first.at)
+                withContext(Dispatchers.IO) { withdrawals.complete(command.first) }
+            }
+        } catch(e:CancellationException) { throw e }
+        catch(_:Exception) { /* Durable retry before the next pending-message fetch. */ }
     }
 
     override suspend fun sync(settings: AppSettings): List<VoiceRecord> = mutex.withLock {
@@ -143,15 +160,25 @@ class ManagedDeliverySession(
             catch(_: Exception) { return@withLock emptyList() }
         }
         if(enabledTenants.isEmpty()) return@withLock emptyList()
-        try { outgoing.flush(credential,enabledTenants,groupTenants=_groupEnabled.value) }
+        val blocked=mutableSetOf<String>()
+        val departures=withContext(Dispatchers.IO) { withdrawals.pending(credential.deviceId) }
+        for(command in departures.filter { it.tenant in enabledTenants }) {
+            try {
+                api.withdraw(command.tenant,credential,command.sessionId,command.at)
+                withContext(Dispatchers.IO) { withdrawals.complete(command) }
+            } catch(e:CancellationException) { throw e }
+            catch(_:Exception) { blocked.add(command.tenant) }
+        }
+        val available=enabledTenants-blocked
+        try { outgoing.flush(credential,available,groupTenants=_groupEnabled.value) }
         catch(e: CancellationException) { throw e }
         catch(_: Exception) { /* retry next pass */ }
-        for(tenant in enabledTenants) {
+        for(tenant in available) {
             try { incoming.receive(tenant,credential) }
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { /* other tenants still get a chance */ }
         }
-        val records=history.records.first().filter { it.tenantId in enabledTenants && it.delivery?.deviceId==credential.deviceId && it.delivery.direction=="IN" }
+        val records=history.records.first().filter { it.tenantId in available && it.delivery?.deviceId==credential.deviceId && it.delivery.direction=="IN" }
         for(record in records.filter { !it.unheard && it.delivery?.listenedConfirmed==false && !it.delivery.livePlaybackUnverified }.take(20)) {
             val d=record.delivery ?: continue
             val slot=d.slot ?: continue
