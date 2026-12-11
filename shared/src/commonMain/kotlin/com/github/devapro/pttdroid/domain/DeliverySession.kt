@@ -19,6 +19,7 @@ interface DeliverySession {
     val outgoingPending: kotlinx.coroutines.flow.StateFlow<List<PendingVoiceSummary>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
     suspend fun sync(settings: AppSettings): List<VoiceRecord>
     suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {}
+    fun stopDirectLive() {}
     val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>
     suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft
     val groupEnabled: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())

@@ -48,6 +48,7 @@ class ManagedDeliverySession(
     private var enabledTenants=emptySet<String>()
     private var liveTenants=emptySet<String>()
     override suspend fun runDirectLive(receive:suspend (com.github.devapro.pttdroid.domain.DirectLiveEvent)->Boolean) = liveTransport.run(receive)
+    override fun stopDirectLive() { liveTransport.configure(emptySet(),null) }
     private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
     override val groupEnabled=_groupEnabled.asStateFlow()
     private val _directContacts=MutableStateFlow<Map<String,List<DirectTarget>>>(emptyMap())
@@ -182,6 +183,7 @@ class ManagedDeliverySession(
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { return@withLock emptyList() }
         }
+        liveTransport.configure(liveTenants,credential)
         if(enabledTenants.isEmpty()) return@withLock emptyList()
         val blocked=mutableSetOf<String>()
         val departures=withContext(Dispatchers.IO) { withdrawals.pending(credential.deviceId) }

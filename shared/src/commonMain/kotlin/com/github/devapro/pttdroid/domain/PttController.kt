@@ -229,6 +229,7 @@ class PttController(
                     audioSettings.value = settings
                     val admitted=lastGroupAdmission.value
                     _state.update { it.copy(offlineGroupReady=settings.offlineGroupRecordingEnabled && admitted!=null && admitted.tenantId in deliverySession?.groupEnabled?.value.orEmpty() && admitted.tenantId==it.tenantId && admitted.channel==it.channel) }
+                    if(settings.doNotDisturb) interruptDirectRx()
                     if(settings.doNotDisturb && automaticHistoryId!=null && historyPlayback.playingId.value==automaticHistoryId) stopHistoryPlayback()
                     recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation &&
                         !manualFloorInUse() && !voxManualHold.value)
@@ -266,6 +267,7 @@ class PttController(
         _state.update { it.copy(directTarget=null,offlineGroupReady=false) }
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
+        deliverySession?.stopDirectLive()
         directLiveJob?.cancel();directLiveJob=null
         deliveryJob?.cancel()
         deliveryJob = null
@@ -505,11 +507,19 @@ class PttController(
 
     /** Group RX/TX, manual replay and DND take precedence; the canonical inbox recovers
      * every preview frame not presented through the shared speaker. */
+    private suspend fun interruptDirectRx() = directRxLock.withLock {
+        if(directRxKey!=null) {
+            directRxKey=null
+            if(_state.value.isReceivingDirect) player.stop()
+            _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
+        }
+    }
+
     private suspend fun receiveDirectLive(event:DirectLiveEvent):Boolean = directRxLock.withLock {
         val key=event.tenant to event.id
         fun allowed():Boolean {
             val s=_state.value
-            return !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
+            return directLiveJob?.isActive==true && !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
                 !s.isRecordingDirect && !s.isFloorHeldByOther && !historyPlayback.isPlaying &&
                 multiRx?.state?.value?.busy!=true
         }
@@ -524,6 +534,7 @@ class PttController(
                 if(directRxKey!=key) return@withLock false
                 if(!allowed()) {
                     directRxKey=null
+                    if(_state.value.isReceivingDirect && !_state.value.isFloorHeldByOther && multiRx?.state?.value?.busy!=true) player.stop()
                     _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
                     return@withLock false
                 }
@@ -654,7 +665,7 @@ class PttController(
                     stopKeepalive()
                     stopTransmit()
                     multiRx?.finishPrimary(_state.value.channel, _state.value.tenantId)
-                    if (multiRx?.state?.value?.enabled != true) player.release()
+                    if (multiRx?.state?.value?.enabled != true && !_state.value.isReceivingDirect) player.release()
                     historyCapture.onSessionClosed()
                     stopHistoryPlayback()
                     _state.update {
@@ -670,6 +681,7 @@ class PttController(
                 }
 
                 is ConnectionEvent.Audio -> {
+                    interruptDirectRx()
                     markInbound()
                     lastLivePlayback.value = TimeSource.Monotonic.markNow()
                     // Even malformed/out-of-order audio must never be echoed by automatic TX.
@@ -831,6 +843,7 @@ class PttController(
         _state.update { it.copy(activeEncoding = floor.encoding.takeIf { floor.holderId != null }, nextEncoding = if (floor.holderId == null && it.protocolVersion == 2 && it.nextEncoding != null) floor.encoding else it.nextEncoding) }
         val heldByUs = floor.isSelf
         val heldBySomeone = floor.holderId != null
+        if(heldBySomeone) interruptDirectRx()
 
         // The capture reads the same messages the state machine does — it is a second observer of
         // the floor, not a participant in granting it.

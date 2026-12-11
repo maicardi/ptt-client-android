@@ -128,10 +128,12 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                 request={header(PttEndpoint.TOKEN_HEADER,credential.token)}) {
                 attach(peer)
                 val writer=launch {
-                    for(p in peer.queue) {
-                        outgoing.send(Frame.Text(json.encodeToString(DirectLivePacket.serializer(),p)))
-                        if(p.type=="end") ended(peer,p.id)
-                    }
+                    try {
+                        for(p in peer.queue) {
+                            outgoing.send(Frame.Text(json.encodeToString(DirectLivePacket.serializer(),p)))
+                            if(p.type=="end") ended(peer,p.id)
+                        }
+                    } finally { this@webSocket.coroutineContext[Job]?.cancel() }
                 }
                 try {
                     for(frame in incoming) {

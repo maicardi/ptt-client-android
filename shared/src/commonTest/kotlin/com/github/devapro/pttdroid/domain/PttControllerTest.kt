@@ -187,6 +187,11 @@ class PttControllerTest {
         val liveIds=mutableListOf<Pair<String,Long>>()
         val captured=mutableListOf<ByteArray>()
         var finished=0
+        lateinit var liveReceiver:suspend (DirectLiveEvent)->Boolean
+        override suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {
+            liveReceiver=receive
+            kotlinx.coroutines.awaitCancellation()
+        }
         override suspend fun sync(settings: AppSettings)=emptyList<com.github.devapro.pttdroid.history.VoiceRecord>()
         override suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft {
             assertEquals(this.target,target)
@@ -291,6 +296,36 @@ class PttControllerTest {
             assertEquals(1,delivery.finished)
             assertFalse(controller.state.value.isRecordingDirect)
         } finally { controller.shutdown() }
+    }
+
+    @Test fun directLiveUsesSharedSpeakerAndDefersOnDndOrGroupRx() = runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val cfg=MutableStateFlow(AppSettings(tenantId="family",broadcastStartBipEnabled=false))
+        val (controller,connection,audio)=harness(this,cfg.value,settingsChanges=cfg,deliverySession=delivery)
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me",1,2)))
+            val begin=DirectLiveEvent("family","live","begin","Giulia")
+            val frame=begin.copy(type="frame",pcm=ByteArray(AudioConfig.FRAME_BYTES){5})
+            assertTrue(delivery.liveReceiver(begin))
+            assertTrue(controller.state.value.isReceivingDirect)
+            assertFalse(controller.state.value.canTalk)
+            assertTrue(delivery.liveReceiver(frame))
+            assertEquals(1,audio.second.played.size)
+            cfg.value=cfg.value.copy(doNotDisturb=true)
+            assertFalse(delivery.liveReceiver(frame))
+            assertFalse(controller.state.value.isReceivingDirect)
+            delivery.liveReceiver(begin.copy(type="end"))
+            assertFalse(delivery.liveReceiver(begin))
+            cfg.value=cfg.value.copy(doNotDisturb=false)
+            assertTrue(delivery.liveReceiver(begin))
+            connection.inbound.emit(ConnectionEvent.Control(Floor("remote","Marco",false)))
+            assertFalse(controller.state.value.isReceivingDirect)
+            assertFalse(delivery.liveReceiver(frame))
+            assertFalse(delivery.liveReceiver(begin))
+            assertTrue(controller.state.value.isFloorHeldByOther)
+        } finally {controller.shutdown()}
     }
 
     private fun voxSpeechFrame() = ByteArray(AudioConfig.FRAME_BYTES).also { frame ->
