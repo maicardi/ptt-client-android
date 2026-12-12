@@ -59,6 +59,7 @@ class ManagedDeliverySession(
     private var checkedDevice: String?=null
     private var enabledTenants=emptySet<String>()
     private var liveTenants=emptySet<String>()
+    private val opusTenants=MutableStateFlow<Set<String>>(emptySet())
     override suspend fun runDirectLive(receive:suspend (com.github.devapro.pttdroid.domain.DirectLiveEvent)->Boolean) = liveTransport.run(receive)
     override fun stopDirectLive() { liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList();_directPresence.value=emptyMap() }
     private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
@@ -103,7 +104,7 @@ class ManagedDeliverySession(
         check(contactOwner.value==credential.deviceId && target in _directContacts.value[target.tenantId].orEmpty()) { "Unknown direct recipient" }
         val seconds=captureLimits.value[target.tenantId] ?: 300
         val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
-            target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis())
+            target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis(),if(target.tenantId in opusTenants.value) OPUS_CODEC else PCM_CODEC)
         localDraft(message,seconds,true)
     }
 
@@ -111,29 +112,36 @@ class ManagedDeliverySession(
         val credential=credentials.read() ?: error("No radio credential")
         check(channel in 1..20 && contactOwner.value==credential.deviceId && tenant in _groupEnabled.value)
         val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
-            tenant,RadioDestination.GROUP,channel.toString(),System.currentTimeMillis())
+            tenant,RadioDestination.GROUP,channel.toString(),System.currentTimeMillis(),if(tenant in opusTenants.value) OPUS_CODEC else PCM_CODEC)
         localDraft(message,captureLimits.value[tenant] ?: 300)
     }
 
-    override suspend fun beginLiveGroup(tenant: String, channel: Int, id: String, startedAtMs: Long): LocalVoiceDraft = withContext(Dispatchers.IO) {
+    override suspend fun beginLiveGroup(tenant: String, channel: Int, id: String, startedAtMs: Long): LocalVoiceDraft = beginLiveGroupEncoded(tenant,channel,id,startedAtMs,PCM_CODEC)
+
+    override suspend fun beginLiveGroupEncoded(tenant: String, channel: Int, id: String, startedAtMs: Long, encoding:String): LocalVoiceDraft = withContext(Dispatchers.IO) {
         val credential=credentials.read() ?: error("No radio credential")
-        require(channel in 1..20 && UUID.fromString(id).toString()==id && startedAtMs>=0)
+        require(channel in 1..20 && UUID.fromString(id).toString()==id && startedAtMs>=0 && encoding in setOf(PCM_CODEC,OPUS_CODEC))
         // The authorized relay grant carries the canonical ID/time, even if a capability
         // refresh is temporarily unavailable. Upload rechecks current tenant/channel rights.
         val message=OutgoingVoice(id,DirectDeliveryApi.SERVER_KEY,credential.deviceId,tenant,
-            RadioDestination.GROUP,channel.toString(),startedAtMs)
+            RadioDestination.GROUP,channel.toString(),startedAtMs,encoding)
         localDraft(message,captureLimits.value[tenant] ?: 300)
     }
 
     private fun localDraft(message: OutgoingVoice, seconds: Int, direct:Boolean=false): LocalVoiceDraft {
+        val encoder=if(message.codec==OPUS_CODEC) DeliveryOpus.Encoder() else null
         outbox.begin(message)
         val live=if(direct) liveTransport.begin(message) else null
         return object : LocalVoiceDraft {
             override val isLive:Boolean get()=live?.isLive==true
             private var bytes=0L
-            override suspend fun append(pcm: ByteArray): Boolean = withContext(Dispatchers.IO) {
-                if(pcm.size.toLong()>seconds*32000L-bytes) false
-                else outbox.append(message.id,pcm).also { if(it) {bytes+=pcm.size;live?.frame(pcm)} }
+            override suspend fun append(pcm: ByteArray): Boolean = appendForLive(pcm)!=null
+            override suspend fun appendForLive(pcm: ByteArray): ByteArray? = withContext(Dispatchers.IO) {
+                if(pcm.size.toLong()>seconds*32000L-bytes) return@withContext null
+                val packet=encoder?.encode(pcm) ?: pcm
+                val payload=if(encoder!=null) DeliveryOpus.frame(packet) else packet
+                if(!outbox.append(message.id,payload)) null
+                else { bytes+=pcm.size;live?.frame(packet);packet }
             }
             override suspend fun finish(): Boolean = withContext(Dispatchers.IO) {
                 live?.finish()
@@ -164,7 +172,7 @@ class ManagedDeliverySession(
         if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) {liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList();return@withLock emptyList()}
         val credential=credentials.read() ?: run {
             _directContacts.value=emptyMap(); _directPresence.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
-            liveTenants=emptySet();liveTransport.configure(emptySet(),null)
+            liveTenants=emptySet();opusTenants.value=emptySet();liveTransport.configure(emptySet(),null)
             _manualBacklog.value=emptyList();checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet(); _outgoingPending.value=emptyList()
             return@withLock emptyList()
         }
@@ -175,7 +183,7 @@ class ManagedDeliverySession(
                 _manualBacklog.value=emptyList()
                 _directContacts.value=emptyMap()
                 _directPresence.value=emptyMap()
-                liveTenants=emptySet();liveTransport.configure(emptySet(),null)
+                liveTenants=emptySet();opusTenants.value=emptySet();liveTransport.configure(emptySet(),null)
                 _groupEnabled.value=emptySet()
                 captureLimits.value=emptyMap()
                 contactOwner.value=credential.deviceId
@@ -192,12 +200,14 @@ class ManagedDeliverySession(
                 val memberIds=tenants.memberships(credential.token).map { it.tenant.id }.toSet()
                 _manualBacklog.value=_manualBacklog.value.filter { it.tenantId in memberIds }
                 liveTenants=liveTenants.intersect(memberIds)
+                opusTenants.value=opusTenants.value.intersect(memberIds)
                 _groupEnabled.value=_groupEnabled.value.intersect(memberIds)
                 _directContacts.value=_directContacts.value.filterKeys { it in memberIds }
                 captureLimits.value=captureLimits.value.filterKeys { it in memberIds }
                 enabledTenants=memberIds.filter { tenant ->
                     try {
                         val caps=api.capabilities(tenant,credential)
+                        opusTenants.value=if(caps.version==1 && caps.opus) opusTenants.value+tenant else opusTenants.value-tenant
                         liveTenants=if(caps.version==1 && caps.liveDirect) liveTenants+tenant else liveTenants-tenant
                         if(caps.version==1 && caps.group) _groupEnabled.value=_groupEnabled.value+tenant
                         else _groupEnabled.value=_groupEnabled.value-tenant
@@ -216,6 +226,7 @@ class ManagedDeliverySession(
                         if(e.status==403 || e.status==404) {
                             _manualBacklog.value=_manualBacklog.value.filter { it.tenantId!=tenant }
                             liveTenants=liveTenants-tenant
+                            opusTenants.value=opusTenants.value-tenant
                             _groupEnabled.value=_groupEnabled.value-tenant
                             _directContacts.value=_directContacts.value-tenant
                             captureLimits.value=captureLimits.value-tenant
