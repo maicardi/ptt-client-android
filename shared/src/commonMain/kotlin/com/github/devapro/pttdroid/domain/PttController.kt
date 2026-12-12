@@ -170,7 +170,8 @@ class PttController(
             for(frame in samples) {
                 currentCoroutineContext().ensureActive()
                 if(busy()) return false
-                player.play(frame)
+                val enhanced=player as? EnhancingVoicePlayer
+                if(enhanced!=null) enhanced.playUnprocessed(frame) else player.play(frame)
                 delay(40)
             }
             // Give the native output tail a chance to drain without waking VOX.

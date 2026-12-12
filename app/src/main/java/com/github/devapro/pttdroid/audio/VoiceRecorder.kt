@@ -22,16 +22,26 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
 
     private var audioRecord: AudioRecord? = null
     private var source=com.github.devapro.pttdroid.data.settings.MicrophoneSource.COMMUNICATION
-    override fun setMicrophoneSource(source:com.github.devapro.pttdroid.data.settings.MicrophoneSource) {
+    @Synchronized override fun setMicrophoneSource(source:com.github.devapro.pttdroid.data.settings.MicrophoneSource) {
         if(this.source==source) return
         release()
         this.source=source
     }
     private var aec: android.media.audiofx.AcousticEchoCanceler? = null
-    @Volatile private var wantAec = true
-    override fun setEchoCancellation(enabled: Boolean) {
+    @Volatile private var wantAec = false
+    @Synchronized override fun setEchoCancellation(enabled: Boolean) {
         wantAec = enabled
-        runCatching { aec?.enabled = enabled }
+        // Some Android audio HALs change the capture chain merely when an effect is
+        // attached. Manual PTT must not instantiate a disabled AEC on every device.
+        if(!enabled) { runCatching { aec?.release() };aec=null }
+        else audioRecord?.let { attachAec(it) }
+    }
+    private fun attachAec(record:AudioRecord) {
+        if(!wantAec || aec!=null || !android.media.audiofx.AcousticEchoCanceler.isAvailable()) return
+        runCatching { android.media.audiofx.AcousticEchoCanceler.create(record.audioSessionId) }.getOrNull()?.let { effect ->
+            aec=effect
+            runCatching { effect.enabled=true }
+        }
     }
     private var readJob: Job? = null
 
@@ -45,7 +55,7 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
     )
 
     @SuppressLint("MissingPermission")
-    private fun ensureRecord(): AudioRecord? {
+    @Synchronized private fun ensureRecord(): AudioRecord? {
         audioRecord?.let { return it }
 
         val minBuffer = AudioRecord.getMinBufferSize(
@@ -85,11 +95,7 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
 
         Timber.i("AudioRecord ready: source=%s, %d Hz, buffer %d bytes", source.name, AudioConfig.SAMPLE_RATE_HZ, bufferSize)
         audioRecord = record
-        if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
-            runCatching { android.media.audiofx.AcousticEchoCanceler.create(record.audioSessionId) }.getOrNull()?.let {
-                aec = it; runCatching { it.enabled = wantAec }
-            }
-        }
+        attachAec(record)
         return record
     }
 
@@ -112,7 +118,7 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
             // rejects outright — frame on the wire, as desktop and iOS capture already do.
             val loop = CaptureFrameLoop(
                 source = PcmReadSource { buffer -> record.read(buffer, 0, buffer.size) },
-                emit = { frame -> frames.trySend(frame) },
+                emit = { frame -> if(isActive) frames.trySend(frame) },
             )
             while (isActive && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 // The read inside step() blocks until the buffer fills, so this loop neither
@@ -138,7 +144,7 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
     }
 
     /** Idempotent; safe to call more than once. */
-    override fun release() {
+    @Synchronized override fun release() {
         stop()
         runCatching { aec?.release() }; aec = null
         audioRecord?.let { record ->

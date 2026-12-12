@@ -79,6 +79,11 @@ class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePla
         delegate.hasPendingPlayback() ||
             (lastPlayback.value?.elapsedNow()?.inWholeMilliseconds?.let { it < 1500 } ?: false)
 
+    /** Diagnostic replay must reflect TX processing, not the receiver's AGC/noise gate. */
+    fun playUnprocessed(pcm:ByteArray) {
+        lastPlayback.value=TimeSource.Monotonic.markNow()
+        delegate.play(pcm)
+    }
     override fun play(pcm: ByteArray) {
         if (!recentlyPlaying()) { processor.reset(); feedback = FeedbackGuard() }
         lastPlayback.value = TimeSource.Monotonic.markNow()
