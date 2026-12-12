@@ -17,14 +17,15 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 // Change with each feature release, not with CI build numbers.
-private const val NOTES_VERSION = "2.3.0"
+private const val RELEASE_VERSION = "2.3.0"
+private const val NOTES_VERSION = "2.3.0-final"
 
 @Composable
 fun ReleaseNotesOnLaunch(repository: SettingsRepository, enabled: Boolean) {
     val seen by repository.lastReleaseNotes.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     var dismissed by remember { mutableStateOf(false) }
-    if (!enabled || dismissed || seen == null || seen == NOTES_VERSION || AppVersion.NAME != NOTES_VERSION) return
+    if (!enabled || dismissed || seen == null || seen == NOTES_VERSION || AppVersion.NAME != RELEASE_VERSION) return
     ReleaseNotesDialog {
         dismissed = true
         scope.launch { repository.markReleaseNotes(NOTES_VERSION) }
@@ -41,7 +42,7 @@ fun ReleaseNotesButton() {
 @Composable
 private fun ReleaseNotesDialog(onClose: () -> Unit) {
     AlertDialog(onDismissRequest = onClose,
-        title = { Text(stringResource(Res.string.release_notes_title) + " · " + NOTES_VERSION) },
+        title = { Text(stringResource(Res.string.release_notes_title) + " · " + RELEASE_VERSION) },
         text = {
             Column(modifier=Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("• " + stringResource(Res.string.release_notes_reliable_group))
@@ -50,6 +51,9 @@ private fun ReleaseNotesDialog(onClose: () -> Unit) {
                 Text("• " + stringResource(Res.string.release_notes_delivery_history))
                 Text("• " + stringResource(Res.string.release_notes_reliable_dnd))
                 Text("• " + stringResource(Res.string.release_notes_reliable_child))
+                Text("• " + stringResource(Res.string.release_notes_final_audio))
+                Text("• " + stringResource(Res.string.release_notes_final_presence))
+                Text("• " + stringResource(Res.string.release_notes_final_recovery))
                 Text("• " + stringResource(Res.string.release_notes_reliable_requires_server))
             }
         },

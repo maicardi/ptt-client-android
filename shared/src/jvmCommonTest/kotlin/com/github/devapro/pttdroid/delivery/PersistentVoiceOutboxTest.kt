@@ -53,4 +53,18 @@ class PersistentVoiceOutboxTest {
             assertEquals(m,out.pending().single().message)
         } finally { dir.deleteRecursively() }
     }
+    @Test fun interruptedDraftRequiresOriginalOwnerAndExplicitChoice() {
+        val dir=Files.createTempDirectory("voice-recovery-owner").toFile()
+        try {
+            val m=message()
+            val out=PersistentVoiceOutbox(dir)
+            out.begin(m)
+            assertTrue(out.append(m.id,ByteArray(1280){3}))
+            val restored=PersistentVoiceOutbox(dir)
+            assertFalse(restored.resolveInterrupted(m.id,"other",true))
+            assertTrue(restored.pending().isEmpty())
+            assertTrue(restored.resolveInterrupted(m.id,"device",true))
+            assertEquals(m,restored.pending().single().message)
+        } finally {dir.deleteRecursively()}
+    }
 }

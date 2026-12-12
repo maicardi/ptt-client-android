@@ -451,4 +451,7 @@
     <string name="mic_test_replay">Playing recording</string>
     <string name="mic_test_record">Recording… speak now</string>
     <string name="mic_test_unavailable">Microphone unavailable or radio busy.</string>
+    <string name="release_notes_final_audio">Adjustable microphone source on Android, TX gain, automatic gain and a local recording/playback test.</string>
+    <string name="release_notes_final_presence">Clear group/direct TX selection and refreshed contact presence by device class.</string>
+    <string name="release_notes_final_recovery">Improved reconnection and explicit recovery of interrupted recordings.</string>
 </resources>

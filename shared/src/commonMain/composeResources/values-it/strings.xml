@@ -431,4 +431,7 @@
     <string name="mic_test_replay">Riascolto registrazione</string>
     <string name="mic_test_record">Registrazione… parla ora</string>
     <string name="mic_test_unavailable">Microfono non disponibile o radio occupata.</string>
+    <string name="release_notes_final_audio">Sorgente microfono selezionabile su Android, guadagno TX, AGC e test locale con registrazione e riascolto.</string>
+    <string name="release_notes_final_presence">Selettori TX gruppo/diretta più chiari e presenza dei contatti aggiornata per tipo di dispositivo.</string>
+    <string name="release_notes_final_recovery">Riconnessione migliorata e recupero esplicito delle registrazioni interrotte.</string>
 </resources>
