@@ -479,4 +479,7 @@
     <string name="release_notes_232_history">History organized into Received, Sent, Waiting and Interrupted, with clear delivery and playback receipts.</string>
     <string name="release_notes_232_presence">Direct recipient presence, Do Not Disturb duration and waiting messages on the main screen.</string>
     <string name="release_notes_232_settings">Simplified settings; central server administration is now in the web portal.</string>
+    <string name="release_notes_236_opus">Opus compression for reliable direct and group communications.</string>
+    <string name="release_notes_236_storage">Lower network usage and compressed server recordings; audio integrity and delivery receipts are preserved.</string>
+    <string name="release_notes_236_compat">Compatibility with earlier server versions, PCM recordings and older clients.</string>
 </resources>
