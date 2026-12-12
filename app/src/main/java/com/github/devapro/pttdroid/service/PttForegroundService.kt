@@ -103,7 +103,7 @@ class PttForegroundService : Service() {
                 ) {
                     Timber.d("Unrecognised action %s; starting session anyway", action)
                 }
-                scope.launch { promoteToForeground() }
+                scope.launch { promoteToForeground(explicitConnect=action==PttServiceCommands.ACTION_START) }
             }
         }
 
@@ -118,7 +118,7 @@ class PttForegroundService : Service() {
      * executing synchronously and only genuinely suspends at the resource read, which is well
      * inside the window Android allows between `onStartCommand` and `startForeground`.
      */
-    private suspend fun promoteToForeground() {
+    private suspend fun promoteToForeground(explicitConnect:Boolean=false) {
         // The channel must exist before `startForeground`: `onCreate`'s own `ensureChannel` is a
         // separate coroutine that suspends on the string read, so it can lose the race, and a
         // notification on a missing channel crashes the app with "Bad notification for
@@ -143,7 +143,7 @@ class PttForegroundService : Service() {
         // A foreground service can outlive a rejected or completed radio session.
         // start() is idempotent while the session is healthy and can restart a dead loop.
         started = true
-        controller.start()
+        if(explicitConnect) controller.connectExplicitly() else controller.start()
     }
 
     private fun observeState() {

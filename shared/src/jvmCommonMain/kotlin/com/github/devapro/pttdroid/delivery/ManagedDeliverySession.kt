@@ -77,6 +77,7 @@ class ManagedDeliverySession(
         try {
             val rows=kotlinx.coroutines.withTimeoutOrNull(4000) { api.contacts(tenant,owner) } ?: error("Presence timeout")
             if(contactOwner.value!=owner.deviceId || tenant !in _directContacts.value) return@withLock
+            _directContacts.update { old -> if(contactOwner.value==owner.deviceId && tenant in old) old+(tenant to rows.map { DirectTarget(tenant,it.nickname) }) else old }
             _directPresence.update { old -> old.filterKeys { it.tenantId!=tenant }+rows.associate { row ->
                 DirectTarget(tenant,row.nickname) to DirectPresence(when {
                     !row.presenceKnown -> ContactPresence.UNKNOWN
@@ -156,7 +157,7 @@ class ManagedDeliverySession(
     override suspend fun sync(settings: AppSettings): List<VoiceRecord> = mutex.withLock {
         if(settings.tenantId==null || settings.serverMode.isCustom || settings.hostServerEnabled) {liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList();return@withLock emptyList()}
         val credential=credentials.read() ?: run {
-            _directContacts.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
+            _directContacts.value=emptyMap(); _directPresence.value=emptyMap(); captureLimits.value=emptyMap(); contactOwner.value=null
             liveTenants=emptySet();liveTransport.configure(emptySet(),null)
             _manualBacklog.value=emptyList();checkedDevice=null; enabledTenants=emptySet(); _groupEnabled.value=emptySet(); _outgoingPending.value=emptyList()
             return@withLock emptyList()

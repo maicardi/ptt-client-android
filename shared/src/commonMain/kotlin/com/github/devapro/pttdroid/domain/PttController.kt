@@ -44,6 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineStart
@@ -244,6 +245,24 @@ class PttController(
     private var clientId: String? = null
     private var livePlaybackReady=false
 
+    private val explicitReconnectLock=Mutex()
+    /** User reconnect bypasses a stalled handshake/backoff without tearing down the outbox or microphone. */
+    fun connectExplicitly() {
+        scope.launch(start=CoroutineStart.UNDISPATCHED) {
+            explicitReconnectLock.withLock {
+                if(_state.value.isConnected) return@withLock
+                val previous=sessionJob
+                if(previous?.isActive==true) {
+                    previous.cancelAndJoin()
+                    if(sessionJob!==previous) return@withLock
+                    reconnectPolicy.reset()
+                    _channelIssue.value=null
+                    sessionJob=scope.launch { runSessionLoop() }
+                } else start()
+            }
+        }
+    }
+
     fun start() {
         if (sessionJob?.isActive == true) return
         if (settingsChanges != null) multiRx?.start(settingsChanges,
@@ -277,7 +296,10 @@ class PttController(
         } }
         presenceJob?.cancel()
         presenceJob=deliverySession?.let { scope.launch {
-            while(isActive) { refreshDirectPresence(); delay(20_000) }
+            while(isActive) {
+                try { refreshDirectPresence() } catch(e:CancellationException) { throw e } catch(_:Exception) { /* retry */ }
+                delay(20_000)
+            }
         } }
         directLiveJob=deliverySession?.let { service->scope.launch { service.runDirectLive(::receiveDirectLive) } }
         deliveryJob = deliverySession?.let { service -> scope.launch {

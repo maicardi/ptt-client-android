@@ -8,6 +8,6 @@ package com.github.devapro.pttdroid.domain
  * no-op, just a launcher with nothing to launch.
  */
 internal class DesktopPttSessionLauncher(private val controller: PttController) : PttSessionLauncher {
-    override fun start() = controller.start()
+    override fun start() = controller.connectExplicitly()
     override fun stop() = controller.stop()
 }

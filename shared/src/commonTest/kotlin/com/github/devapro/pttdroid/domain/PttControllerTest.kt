@@ -52,6 +52,19 @@ class PttControllerTest {
         } finally { controller.shutdown() }
     }
 
+    @Test fun explicitConnectRestartsStalledAttempt() = runTest(UnconfinedTestDispatcher()) {
+        val (controller,connection,_)=harness(this)
+        try {
+            controller.start()
+            assertEquals(1,connection.connectCalls)
+            controller.connectExplicitly()
+            assertEquals(2,connection.connectCalls)
+            connection.inbound.emit(ConnectionEvent.Connected)
+            controller.connectExplicitly()
+            assertEquals(2,connection.connectCalls)
+        } finally { controller.shutdown() }
+    }
+
     private class FakeConnection : PttConnection {
         val sent = mutableListOf<ClientMessage>()
         val audioFrames = mutableListOf<ByteArray>()
