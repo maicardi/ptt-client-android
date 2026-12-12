@@ -830,7 +830,7 @@ class PttController(
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
                         val audible=!audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect && !_state.value.isTransmitting
                         historyCapture.onAudioFrame(event.pcm,audible && livePlaybackReady)
-                        if (audible && livePlaybackReady) {
+                        if (audible) {
                             player.play(event.pcm)
                             _rxMeter.value = RadioAudioSample(event.pcm)
                         } else _rxMeter.value = null
