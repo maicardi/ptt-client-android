@@ -12,6 +12,7 @@ interface VoiceRecorderContract {
     /** Captured PCM frames, sized per `AudioConfig.FRAME_BYTES`. */
     val frames: ReceiveChannel<ByteArray>
     fun setEchoCancellation(enabled: Boolean) {}
+    fun setMicrophoneSource(source:com.github.devapro.pttdroid.data.settings.MicrophoneSource) {}
     fun start()
     fun stop()
     fun release()

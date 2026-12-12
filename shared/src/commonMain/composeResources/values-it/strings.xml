@@ -411,4 +411,12 @@
     <string name="direct_tx_destination">Destinazione trasmissione</string>
     <string name="direct_mode">Radio diretta</string>
     <string name="direct_rx_both">RX: gruppo e diretta</string>
+    <string name="tx_audio_title">Microfono (TX)</string>
+    <string name="mic_communication">Comunicazione vocale (predefinita)</string>
+    <string name="mic_standard">Microfono standard</string>
+    <string name="mic_recognition">Riconoscimento vocale</string>
+    <string name="tx_gain">Guadagno microfono: %1$d dB</string>
+    <string name="tx_agc">Guadagno automatico TX</string>
+    <string name="tx_agc_summary">Aumenta gradualmente la voce debole e limita i picchi per evitare la saturazione.</string>
+    <string name="mic_reset">Ripristina impostazioni microfono</string>
 </resources>

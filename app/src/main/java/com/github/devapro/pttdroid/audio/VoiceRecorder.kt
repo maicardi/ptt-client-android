@@ -21,6 +21,12 @@ import timber.log.Timber
 class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
 
     private var audioRecord: AudioRecord? = null
+    private var source=com.github.devapro.pttdroid.data.settings.MicrophoneSource.COMMUNICATION
+    override fun setMicrophoneSource(source:com.github.devapro.pttdroid.data.settings.MicrophoneSource) {
+        if(this.source==source) return
+        release()
+        this.source=source
+    }
     private var aec: android.media.audiofx.AcousticEchoCanceler? = null
     @Volatile private var wantAec = true
     override fun setEchoCancellation(enabled: Boolean) {
@@ -56,7 +62,11 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
         val bufferSize = maxOf(minBuffer, AudioConfig.FRAME_BYTES * 4)
         val record = try {
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                when(source) {
+                    com.github.devapro.pttdroid.data.settings.MicrophoneSource.COMMUNICATION -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                    com.github.devapro.pttdroid.data.settings.MicrophoneSource.STANDARD -> MediaRecorder.AudioSource.MIC
+                    com.github.devapro.pttdroid.data.settings.MicrophoneSource.RECOGNITION -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+                },
                 AudioConfig.SAMPLE_RATE_HZ,
                 AndroidAudioFormat.IN_CHANNEL_MASK,
                 AndroidAudioFormat.PCM_ENCODING,
@@ -73,7 +83,7 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
             return null
         }
 
-        Timber.i("AudioRecord ready: %d Hz, buffer %d bytes", AudioConfig.SAMPLE_RATE_HZ, bufferSize)
+        Timber.i("AudioRecord ready: source=%s, %d Hz, buffer %d bytes", source.name, AudioConfig.SAMPLE_RATE_HZ, bufferSize)
         audioRecord = record
         if (android.media.audiofx.AcousticEchoCanceler.isAvailable()) {
             runCatching { android.media.audiofx.AcousticEchoCanceler.create(record.audioSessionId) }.getOrNull()?.let {
@@ -130,11 +140,11 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
     /** Idempotent; safe to call more than once. */
     override fun release() {
         stop()
+        runCatching { aec?.release() }; aec = null
         audioRecord?.let { record ->
             runCatching { record.release() }
                 .onFailure { Timber.d("AudioRecord.release failed: %s", it.toString()) }
         }
-        runCatching { aec?.release() }; aec = null
         audioRecord = null
     }
 }

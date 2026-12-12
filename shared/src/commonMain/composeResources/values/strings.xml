@@ -431,4 +431,12 @@
     <string name="direct_tx_destination">TX destination</string>
     <string name="direct_mode">Direct radio</string>
     <string name="direct_rx_both">RX: group and direct</string>
+    <string name="tx_audio_title">Microphone (TX)</string>
+    <string name="mic_communication">Voice communication (default)</string>
+    <string name="mic_standard">Standard microphone</string>
+    <string name="mic_recognition">Voice recognition</string>
+    <string name="tx_gain">Microphone gain: %1$d dB</string>
+    <string name="tx_agc">Automatic TX gain</string>
+    <string name="tx_agc_summary">Gently increases quiet speech; limits peaks to avoid clipping.</string>
+    <string name="mic_reset">Reset microphone settings</string>
 </resources>

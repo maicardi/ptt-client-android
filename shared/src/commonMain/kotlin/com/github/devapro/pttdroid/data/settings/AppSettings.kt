@@ -80,6 +80,9 @@ data class AppSettings(
     val replayDirectAlreadyListened: Boolean = true,
     val offlineGroupRecordingEnabled: Boolean = true,
     val historyRecordLimit: Int = 500,
+    val microphoneSource:MicrophoneSource=MicrophoneSource.COMMUNICATION,
+    val txGainDb:Int=0,
+    val txAgcEnabled:Boolean=false,
 ) {
     val serverHost: String get() = if (serverMode.isCustom) customHost.trim() else DEFAULT_HOST
 
@@ -164,4 +167,9 @@ data class AppSettings(
         private fun encodeName(name: String): String =
             name.trim().take(MAX_NAME_LENGTH).encodeURLParameter(spaceToPlus = true)
     }
+}
+
+/** The native Android recording preset; desktop retains its system-selected input. */
+enum class MicrophoneSource { COMMUNICATION, STANDARD, RECOGNITION;
+    companion object { fun fromStorage(value:String?)=entries.firstOrNull { it.name==value } ?: COMMUNICATION }
 }

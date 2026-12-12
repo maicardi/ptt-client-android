@@ -7,6 +7,7 @@ import com.github.devapro.pttdroid.audio.VoxActivity
 import com.github.devapro.pttdroid.audio.VoxPreRoll
 import com.github.devapro.pttdroid.audio.FeedbackGuard
 import com.github.devapro.pttdroid.audio.PcmLevel
+import com.github.devapro.pttdroid.audio.TxAudioProcessor
 import kotlin.math.log10
 import com.github.devapro.pttdroid.audio.VoicePlayerContract
 import com.github.devapro.pttdroid.audio.VoiceRecorderContract
@@ -481,14 +482,18 @@ class PttController(
                     currentCoroutineContext().ensureActive()
                     if(!_state.value.isRecordingDirect) return@withLock
                     while(recorder.frames.tryReceive().isSuccess) Unit
+                    val cfg=settingsProvider()
+                    val tx=TxAudioProcessor(cfg.txGainDb,cfg.txAgcEnabled)
+                    recorder.setMicrophoneSource(cfg.microphoneSource)
                     recorder.setEchoCancellation(false)
                     resetMicLevel()
                     recorder.start()
                     microphone=true
                     try {
-                        for(frame in recorder.frames) {
+                        for(raw in recorder.frames) {
                             if(!_state.value.isRecordingDirect) break
-                            if(frame.size!=AudioConfig.FRAME_BYTES) continue
+                            if(raw.size!=AudioConfig.FRAME_BYTES) continue
+                            val frame=tx.process(raw)
                             if(draft?.append(frame)!=true) {
                                 _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                                 break
@@ -974,10 +979,14 @@ class PttController(
             if (!isActive) return@launch
             captureMutex.withLock {
                 if (!isActive || !_state.value.isTransmitting) return@withLock
+                val cfg=settingsProvider()
+                val tx=TxAudioProcessor(cfg.txGainDb,cfg.txAgcEnabled)
+                recorder.setMicrophoneSource(cfg.microphoneSource)
                 recorder.setEchoCancellation(false)
                 resetMicLevel()
                 recorder.start()
-                for (chunk in recorder.frames) {
+                for (raw in recorder.frames) {
+                    val chunk=tx.process(raw)
                     updateMicLevel(chunk)
                     // Manual PTT is authoritative: no tonal gate, attenuation, muting
                     // or feedback-triggered floor release for the entire transmission.
@@ -1006,6 +1015,9 @@ class PttController(
                     draft=withContext(NonCancellable) { service.beginLiveGroup(tenant,channel,id,created) }
                     currentCoroutineContext().ensureActive()
                     while(recorder.frames.tryReceive().isSuccess) Unit
+                    val cfg=settingsProvider()
+                    val tx=TxAudioProcessor(cfg.txGainDb,cfg.txAgcEnabled)
+                    recorder.setMicrophoneSource(cfg.microphoneSource)
                     recorder.setEchoCancellation(false)
                     resetMicLevel()
                     recorder.start()
@@ -1031,8 +1043,9 @@ class PttController(
                         if(settingsProvider().broadcastStartBipEnabled) {
                             for(frame in AudioConfig.broadcastStartBipFrames()) if(!capture(frame)) return@withLock
                         }
-                        for(frame in recorder.frames) {
-                            if(frame.size!=AudioConfig.FRAME_BYTES) continue
+                        for(raw in recorder.frames) {
+                            if(raw.size!=AudioConfig.FRAME_BYTES) continue
+                            val frame=tx.process(raw)
                             if(!capture(frame)) break
                             updateMicLevel(frame)
                             _txMeter.value=RadioAudioSample(frame)
@@ -1156,17 +1169,21 @@ class PttController(
         try {
             // Discard any tail left by the previous capture session.
             while (recorder.frames.tryReceive().isSuccess) Unit
-            recorder.setEchoCancellation(audioSettings.value.antiFeedback && audioSettings.value.echoCancellation)
+            val initial=audioSettings.value
+            val tx=TxAudioProcessor(initial.txGainDb,initial.txAgcEnabled)
+            recorder.setMicrophoneSource(initial.microphoneSource)
+            recorder.setEchoCancellation(initial.antiFeedback && initial.echoCancellation)
             resetMicLevel()
             recorder.start()
             while (kotlinx.coroutines.currentCoroutineContext().isActive && voxAllowed() && !manualFloorInUse()) {
                 if (requestedAt != null && !voxOwnsFloor.value) break
-                val frame = withTimeoutOrNull(200) { recorder.frames.receiveCatching().getOrNull() }
+                val raw = withTimeoutOrNull(200) { recorder.frames.receiveCatching().getOrNull() }
                 // A receive, history playback, disconnect or manual request may have raced the read.
                 if (!voxAllowed() || manualFloorInUse()) break
                 if (requestedAt != null && !voxOwnsFloor.value) break
-                if (frame == null) break
-                if (frame.size != AudioConfig.FRAME_BYTES) continue
+                if (raw == null) break
+                if (raw.size != AudioConfig.FRAME_BYTES) continue
+                val frame=tx.process(raw)
                 _state.update { if (it.voxListening) it else it.copy(voxListening = true) }
                 val cfg = audioSettings.value
                 val transmitting = voxOwnsFloor.value && (_state.value.isTransmitting || reliableVoxGrant.value!=null)

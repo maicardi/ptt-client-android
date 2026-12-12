@@ -38,6 +38,9 @@ data class SettingsFormState(
     val fingerprint: String,
     val accessToken: String,
     val accessTokenVisible: Boolean = false,
+    val microphoneSource:com.github.devapro.pttdroid.data.settings.MicrophoneSource=stored.microphoneSource,
+    val txGainDb:Int=stored.txGainDb,
+    val txAgcEnabled:Boolean=stored.txAgcEnabled,
     val rxAgcEnabled: Boolean = stored.rxAgcEnabled,
     val rxMaxGainDb: Int = stored.rxMaxGainDb,
     val rxNoiseGate: Boolean = stored.rxNoiseGate,
@@ -97,6 +100,9 @@ data class SettingsFormState(
         useTls = secure,
         certificateSha256 = CertificatePin.normalize(fingerprint),
         accessToken = accessToken.trim(),
+        microphoneSource=microphoneSource,
+        txGainDb=txGainDb,
+        txAgcEnabled=txAgcEnabled,
         rxAgcEnabled = rxAgcEnabled,
         rxMaxGainDb = rxMaxGainDb,
         rxNoiseGate = rxNoiseGate,
@@ -132,6 +138,10 @@ data class SettingsFormState(
         is SettingsEdit.EchoCancellation -> copy(echoCancellation = edit.enabled)
         is SettingsEdit.SpeechGate -> copy(speechGate = edit.enabled)
         is SettingsEdit.FeedbackHold -> copy(feedbackHoldMs = edit.ms.coerceIn(500, 5000))
+        is SettingsEdit.MicSource -> copy(microphoneSource=edit.source)
+        is SettingsEdit.TxGain -> copy(txGainDb=edit.db.coerceIn(-12,24))
+        is SettingsEdit.TxAgc -> copy(txAgcEnabled=edit.enabled)
+        SettingsEdit.ResetMic -> copy(microphoneSource=com.github.devapro.pttdroid.data.settings.MicrophoneSource.COMMUNICATION,txGainDb=0,txAgcEnabled=false)
         is SettingsEdit.RxAgc -> copy(rxAgcEnabled = edit.enabled)
         is SettingsEdit.RxGain -> copy(rxMaxGainDb = edit.db.coerceIn(6, 30))
         is SettingsEdit.RxNoiseGate -> copy(rxNoiseGate = edit.enabled)

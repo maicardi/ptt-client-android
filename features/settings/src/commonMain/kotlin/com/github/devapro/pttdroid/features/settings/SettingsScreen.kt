@@ -659,6 +659,25 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
     SectionCard(title = stringResource(Res.string.ignore_same_name)) {
         ToggleRow(stringResource(Res.string.ignore_same_name), stringResource(Res.string.ignore_same_name_summary), form.ignoreSameName, { edit(SettingsEdit.IgnoreSameName(it)) })
     }
+    SectionCard(title=stringResource(Res.string.tx_audio_title)) {
+        if(com.github.devapro.pttdroid.domain.canRouteAudioOutput) {
+            for(source in com.github.devapro.pttdroid.data.settings.MicrophoneSource.entries) {
+                val label=stringResource(when(source) {
+                    com.github.devapro.pttdroid.data.settings.MicrophoneSource.COMMUNICATION -> Res.string.mic_communication
+                    com.github.devapro.pttdroid.data.settings.MicrophoneSource.STANDARD -> Res.string.mic_standard
+                    com.github.devapro.pttdroid.data.settings.MicrophoneSource.RECOGNITION -> Res.string.mic_recognition
+                })
+                Row(Modifier.fillMaxWidth().selectable(selected=form.microphoneSource==source,onClick={edit(SettingsEdit.MicSource(source))},role=Role.RadioButton),verticalAlignment=Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected=form.microphoneSource==source,onClick=null)
+                    Text(label,Modifier.padding(10.dp))
+                }
+            }
+        }
+        Text(stringResource(Res.string.tx_gain,form.txGainDb))
+        Slider(value=form.txGainDb.toFloat(),onValueChange={edit(SettingsEdit.TxGain(it.roundToInt()))},valueRange=-12f..24f,steps=35)
+        ToggleRow(stringResource(Res.string.tx_agc),stringResource(Res.string.tx_agc_summary),form.txAgcEnabled,{edit(SettingsEdit.TxAgc(it))})
+        TextButton(onClick={edit(SettingsEdit.ResetMic)}) { Text(stringResource(Res.string.mic_reset)) }
+    }
     SectionCard(title = stringResource(Res.string.rx_audio_title)) {
         ToggleRow(stringResource(Res.string.rx_agc), stringResource(Res.string.rx_agc_summary),
             form.rxAgcEnabled, { edit(SettingsEdit.RxAgc(it)) })

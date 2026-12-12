@@ -25,6 +25,10 @@ sealed interface SettingsEdit {
     data class OfflineGroup(val enabled:Boolean):SettingsEdit
     data class ReplayDirect(val enabled:Boolean):SettingsEdit
     data class HistoryLimit(val count:Int):SettingsEdit
+    data class MicSource(val source:com.github.devapro.pttdroid.data.settings.MicrophoneSource):SettingsEdit
+    data class TxGain(val db:Int):SettingsEdit
+    data class TxAgc(val enabled:Boolean):SettingsEdit
+    data object ResetMic:SettingsEdit
     data class RxAgc(val enabled: Boolean) : SettingsEdit
     data class RxGain(val db: Int) : SettingsEdit
     data class RxNoiseGate(val enabled: Boolean) : SettingsEdit

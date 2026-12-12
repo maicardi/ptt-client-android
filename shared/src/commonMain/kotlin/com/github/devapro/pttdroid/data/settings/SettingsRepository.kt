@@ -55,6 +55,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             ),
             familyPinVerifier = prefs[KEY_FAMILY_PIN].orEmpty(),
             childMode = prefs[KEY_CHILD_MODE] ?: false,
+            microphoneSource=MicrophoneSource.fromStorage(prefs[KEY_MIC_SOURCE]),
+            txGainDb=(prefs[KEY_TX_GAIN] ?: 0).coerceIn(-12,24),
+            txAgcEnabled=prefs[KEY_TX_AGC] ?: false,
             rxAgcEnabled = prefs[KEY_RX_AGC] ?: true,
             rxMaxGainDb = (prefs[KEY_RX_GAIN] ?: 24).coerceIn(6, 30),
             rxNoiseGate = prefs[KEY_RX_GATE] ?: true,
@@ -115,6 +118,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         // fingerprint happened to be pasted.
         prefs[KEY_CERT_SHA256] = CertificatePin.normalize(settings.certificateSha256)
         prefs[KEY_ACCESS_TOKEN] = settings.accessToken.trim().take(AppSettings.MAX_TOKEN_LENGTH)
+        if(prefs[KEY_CHILD_MODE]!=true) {
+            prefs[KEY_MIC_SOURCE]=settings.microphoneSource.name
+            prefs[KEY_TX_GAIN]=settings.txGainDb.coerceIn(-12,24)
+            prefs[KEY_TX_AGC]=settings.txAgcEnabled
+        }
         prefs[KEY_RX_AGC] = settings.rxAgcEnabled
         prefs[KEY_RX_GAIN] = settings.rxMaxGainDb.coerceIn(6, 30)
         prefs[KEY_RX_GATE] = settings.rxNoiseGate
@@ -365,6 +373,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_SCREEN_DIM = booleanPreferencesKey("screen_dim_enabled")
         val KEY_SCREEN_DIM_PERCENT = intPreferencesKey("screen_dim_percent")
         val KEY_RX_CHANNELS = stringPreferencesKey("rx_channels")
+        val KEY_MIC_SOURCE=stringPreferencesKey("mic_source")
+        val KEY_TX_GAIN=intPreferencesKey("tx_gain_db")
+        val KEY_TX_AGC=booleanPreferencesKey("tx_agc_enabled")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")
         val KEY_RX_GATE = booleanPreferencesKey("rx_noise_gate")
