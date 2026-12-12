@@ -11,8 +11,9 @@ class DeliveryHistory(private val store: HistoryStore,private val liveEvidence:L
         val d=m.delivery
         require(deliveryDigest(pcm)==d.sha256 && pcm.size==d.bytes)
         val id=if(d.kind=="GROUP") "rx-${d.id}" else "rx-${d.id}-${d.slot.replace(':','-')}"
-        val duration=pcm.size/32L
-        val wav=Wav.toWav(pcm)
+        val decoded=DeliveryOpus.pcm(pcm,d.codec)
+        val duration=decoded.size/32L
+        val wav=Wav.toWav(decoded)
         val exactLive=d.kind=="DIRECT" && liveEvidence.matches(m)
         return store.addRecord(VoiceRecord(
             id=id,fileName="$id.wav",startedAtMs=d.createdAt,endedAtMs=d.createdAt+duration,
@@ -26,8 +27,9 @@ class DeliveryHistory(private val store: HistoryStore,private val liveEvidence:L
         val m=queued.message
         require(deliveryDigest(pcm)==queued.sha256 && pcm.size.toLong()==queued.pcmBytes)
         val id="tx-${m.id}"
-        val duration=pcm.size/32L
-        val wav=Wav.toWav(pcm)
+        val decoded=DeliveryOpus.pcm(pcm,m.codec)
+        val duration=decoded.size/32L
+        val wav=Wav.toWav(decoded)
         return store.addRecord(VoiceRecord(
             id=id,fileName="$id.wav",startedAtMs=m.createdAtMs,endedAtMs=m.createdAtMs+duration,
             durationMs=duration,sizeBytes=wav.size.toLong(),tenantId=m.tenantId,channel=m.destination.toIntOrNull().takeIf { m.kind==RadioDestination.GROUP },
