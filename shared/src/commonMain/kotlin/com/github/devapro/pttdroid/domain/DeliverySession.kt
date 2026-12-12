@@ -26,6 +26,8 @@ interface DeliverySession {
     val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>
     val directPresence: kotlinx.coroutines.flow.StateFlow<Map<DirectTarget,DirectPresence>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
     suspend fun refreshDirectPresence(settings:AppSettings) {}
+    suspend fun refreshOutgoingPending() {}
+    suspend fun resolveInterrupted(id:String,send:Boolean):Boolean=false
     suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft
     val groupEnabled: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
     suspend fun beginGroup(tenant: String, channel: Int): LocalVoiceDraft = error("Group delivery unavailable")

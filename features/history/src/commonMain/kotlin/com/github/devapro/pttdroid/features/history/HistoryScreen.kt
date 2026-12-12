@@ -76,6 +76,7 @@ fun HistoryScreen(
     state: HistoryState,
     onAction: (HistoryAction) -> Unit,
     modifier: Modifier = Modifier,
+    onResolveInterrupted: ((String,Boolean)->Unit)?=null,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -116,6 +117,8 @@ fun HistoryScreen(
         } else {
             var direction by remember { mutableStateOf("ALL") }
             var query by remember { mutableStateOf("") }
+            var confirmation by remember { mutableStateOf<Pair<String,Boolean>?>(null) }
+            confirmation?.let { (id,send) -> AlertDialog(onDismissRequest={confirmation=null},title={Text(stringResource(if(send) Res.string.history_recover_send else Res.string.history_discard_draft))},text={Text(stringResource(if(send) Res.string.history_recover_warning else Res.string.history_discard_warning))},confirmButton={TextButton(onClick={confirmation=null;onResolveInterrupted?.invoke(id,send)}){Text(stringResource(if(send) Res.string.history_recover_send else Res.string.history_discard_draft))}},dismissButton={TextButton(onClick={confirmation=null}){Text(stringResource(Res.string.direct_close))}}) }
             fun matches(vararg parts:String?)=query.isBlank() || parts.filterNotNull().joinToString(" ").contains(query.trim(),ignoreCase=true)
             val visible=state.records.filter { r -> (direction=="ALL" || (r.delivery?.direction ?: "IN")==direction) &&
                 matches(r.tenantId,r.channel?.toString(),r.senderName,r.delivery?.destination) }
@@ -141,6 +144,10 @@ fun HistoryScreen(
                     Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
                         Text(stringResource(Res.string.history_pending_to,item.destination),style=MaterialTheme.typography.titleMedium)
                         Text(item.tenantId+" · "+stringResource(if(item.interrupted) Res.string.history_interrupted else if(item.attention) Res.string.history_attention else Res.string.history_pending),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(item.interrupted && onResolveInterrupted!=null) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick={confirmation=item.id to true},enabled=item.pcmBytes>=2){Text(stringResource(Res.string.history_recover_send))}
+                            TextButton(onClick={confirmation=item.id to false}){Text(stringResource(Res.string.history_discard_draft),color=MaterialTheme.colorScheme.error)}
+                        }
                     }
                     HorizontalDivider()
                 }

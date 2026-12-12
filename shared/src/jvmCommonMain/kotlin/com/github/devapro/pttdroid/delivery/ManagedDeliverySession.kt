@@ -48,6 +48,13 @@ class ManagedDeliverySession(
     private var nextReceiptCheck=0L
     private var receiptCursor=0
     private fun publishPending(owner:String) { _outgoingPending.value=outbox.summaries(owner,attention.value) }
+    override suspend fun refreshOutgoingPending() { withContext(Dispatchers.IO) { val owner=credentials.read()?.deviceId; if(owner==null) _outgoingPending.value=emptyList() else publishPending(owner) } }
+    override suspend fun resolveInterrupted(id:String,send:Boolean):Boolean=withContext(Dispatchers.IO) {
+        val owner=credentials.read()?.deviceId ?: return@withContext false
+        val ok=outbox.resolveInterrupted(id,owner,send)
+        publishPending(owner)
+        ok
+    }
     private var nextCapabilityCheck=0L
     private var checkedDevice: String?=null
     private var enabledTenants=emptySet<String>()

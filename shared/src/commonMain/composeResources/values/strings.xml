@@ -439,4 +439,9 @@
     <string name="tx_agc">Automatic TX gain</string>
     <string name="tx_agc_summary">Gently increases quiet speech; limits peaks to avoid clipping.</string>
     <string name="mic_reset">Reset microphone settings</string>
+    <string name="history_recover_send">Recover and send</string>
+    <string name="history_discard_draft">Discard draft</string>
+    <string name="history_recover_warning">Send the audio saved before the interruption to its original destination? The recording may be incomplete.</string>
+    <string name="history_discard_warning">Permanently discard this local interrupted recording?</string>
+    <string name="history_draft_failed">Could not resolve the interrupted recording.</string>
 </resources>

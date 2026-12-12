@@ -419,4 +419,9 @@
     <string name="tx_agc">Guadagno automatico TX</string>
     <string name="tx_agc_summary">Aumenta gradualmente la voce debole e limita i picchi per evitare la saturazione.</string>
     <string name="mic_reset">Ripristina impostazioni microfono</string>
+    <string name="history_recover_send">Recupera e invia</string>
+    <string name="history_discard_draft">Elimina bozza</string>
+    <string name="history_recover_warning">Inviare l’audio salvato prima dell’interruzione alla destinazione originale? La registrazione potrebbe essere incompleta.</string>
+    <string name="history_discard_warning">Eliminare definitivamente questa registrazione locale interrotta?</string>
+    <string name="history_draft_failed">Impossibile gestire la registrazione interrotta.</string>
 </resources>

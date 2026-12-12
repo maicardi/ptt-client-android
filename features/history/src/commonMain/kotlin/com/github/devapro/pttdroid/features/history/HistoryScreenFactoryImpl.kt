@@ -4,6 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.github.devapro.pttdroid.shared.resources.*
+import org.jetbrains.compose.resources.stringResource
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.github.devapro.pttdroid.features.api.history.HistoryAction
@@ -39,11 +49,16 @@ class HistoryScreenFactoryImpl : HistoryScreenFactory {
 
         val state by viewModel.state.collectAsState()
 
-        LaunchedEffect(viewModel) { viewModel.onAction(HistoryAction.Open) }
+        val controller=koinInject<com.github.devapro.pttdroid.domain.PttController>()
+        val scope=rememberCoroutineScope()
+        var failed by remember { mutableStateOf(false) }
+        if(failed) AlertDialog(onDismissRequest={failed=false},title={Text(stringResource(Res.string.history_draft_failed))},confirmButton={TextButton(onClick={failed=false}){Text(stringResource(Res.string.direct_close))}})
+        LaunchedEffect(viewModel) { viewModel.onAction(HistoryAction.Open);controller.refreshOutgoingPending() }
         rememberPttUiEvents(viewModel.event, effects)
 
         HistoryScreen(
             state = state,
+            onResolveInterrupted={id,send->scope.launch { if(!controller.resolveInterrupted(id,send)) failed=true }},
             onAction = { action ->
                 viewModel.onAction(action)
                 if (action is HistoryAction.Close) navigator.pop()

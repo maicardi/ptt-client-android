@@ -108,6 +108,13 @@ class PttController(
     val directPresence=deliverySession?.directPresence ?: MutableStateFlow<Map<DirectTarget,DirectPresence>>(emptyMap()).asStateFlow()
     private var presenceJob:Job?=null
     suspend fun refreshDirectPresence() { deliverySession?.refreshDirectPresence(settingsProvider()) }
+    suspend fun refreshOutgoingPending() { if(!settingsProvider().childMode) deliverySession?.refreshOutgoingPending() }
+    suspend fun resolveInterrupted(id:String,send:Boolean):Boolean {
+        if(settingsProvider().childMode) return false
+        return try { deliverySession?.resolveInterrupted(id,send)==true }
+        catch(e:CancellationException) { throw e }
+        catch(_:Exception) { false }
+    }
     private var automaticHistoryId: String? = null
     private var sessionJob: Job? = null
     private var eventJob: Job? = null

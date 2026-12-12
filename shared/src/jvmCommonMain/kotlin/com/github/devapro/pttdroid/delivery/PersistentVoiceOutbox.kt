@@ -129,6 +129,14 @@ class PersistentVoiceOutbox(
         (directory.listFiles() ?: error("Cannot list outbox")).filter { it.isFile && it.name.endsWith(".part") }
             .map { it.name.removeSuffix(".part") }.filter { it !in active }.sorted()
 
+    /** An interrupted draft is recoverable only by the original local radio credential. */
+    @Synchronized fun resolveInterrupted(id:String,owner:String,send:Boolean):Boolean {
+        if(id in active || !draft(id).isFile) return false
+        val message=RandomAccessFile(draft(id),"r").use { header(it) }
+        if(message.id!=id || message.senderDeviceId!=owner || message.serverKey!=DirectDeliveryApi.SERVER_KEY) return false
+        return if(send) { recoverInterrupted(id);true } else draft(id).delete()
+    }
+
     /** Recovery must be explicitly classified as interrupted by the caller before upload. */
     @Synchronized fun recoverInterrupted(id: String): QueuedVoice? {
         check(id in interruptedDrafts())
