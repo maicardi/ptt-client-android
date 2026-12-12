@@ -1127,7 +1127,8 @@ class PttController(
                         suspend fun capture(frame:ByteArray):Boolean {
                             // Persist before attempting the socket. A failed/slow live write
                             // switches permanently to local-only for this same PTT gesture.
-                            if(draft?.append(frame)!=true) {
+                            val packet=draft?.appendForLive(frame)
+                            if(packet==null) {
                                 _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                                 return false
                             }
