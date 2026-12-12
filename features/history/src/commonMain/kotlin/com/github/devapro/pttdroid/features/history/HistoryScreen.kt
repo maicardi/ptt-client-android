@@ -98,31 +98,15 @@ fun HistoryScreen(
             )
         },
     ) { padding ->
-        if (state.records.isEmpty() && state.pending.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = stringResource(Res.string.history_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else {
-            var direction by remember { mutableStateOf("ALL") }
+        run {
+            var direction by remember { mutableStateOf("IN") }
             var query by remember { mutableStateOf("") }
             var confirmation by remember { mutableStateOf<Pair<String,Boolean>?>(null) }
             confirmation?.let { (id,send) -> AlertDialog(onDismissRequest={confirmation=null},title={Text(stringResource(if(send) Res.string.history_recover_send else Res.string.history_discard_draft))},text={Text(stringResource(if(send) Res.string.history_recover_warning else Res.string.history_discard_warning))},confirmButton={TextButton(onClick={confirmation=null;onResolveInterrupted?.invoke(id,send)}){Text(stringResource(if(send) Res.string.history_recover_send else Res.string.history_discard_draft))}},dismissButton={TextButton(onClick={confirmation=null}){Text(stringResource(Res.string.direct_close))}}) }
             fun matches(vararg parts:String?)=query.isBlank() || parts.filterNotNull().joinToString(" ").contains(query.trim(),ignoreCase=true)
-            val visible=state.records.filter { r -> (direction=="ALL" || (r.delivery?.direction ?: "IN")==direction) &&
+            val visible=state.records.filter { r -> ((r.delivery?.direction ?: "IN")==direction) &&
                 matches(r.tenantId,r.channel?.toString(),r.senderName,r.delivery?.destination) }
-            val pending=state.pending.filter { direction!="IN" && matches(it.tenantId,it.destination,it.kind) }
+            val pending=state.pending.filter { (direction=="PENDING" && !it.interrupted || direction=="INTERRUPTED" && it.interrupted) && matches(it.tenantId,it.destination,it.kind) }
             val today = rememberToday()
             val timeZone = TimeZone.currentSystemDefault()
             LazyColumn(
@@ -133,7 +117,12 @@ fun HistoryScreen(
                 item {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            listOf("ALL" to Res.string.history_all,"IN" to Res.string.history_received,"OUT" to Res.string.history_sent).forEach { (key,label) ->
+                            listOf("IN" to Res.string.history_received,"OUT" to Res.string.history_sent,"PENDING" to Res.string.history_pending_section,"INTERRUPTED" to Res.string.history_interrupted_section).take(2).forEach { (key,label) ->
+                                FilterChip(selected=direction==key,onClick={direction=key},label={Text(stringResource(label))})
+                            }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            listOf("PENDING" to Res.string.history_pending_section,"INTERRUPTED" to Res.string.history_interrupted_section).forEach { (key,label) ->
                                 FilterChip(selected=direction==key,onClick={direction=key},label={Text(stringResource(label))})
                             }
                         }
@@ -215,19 +204,36 @@ private fun HistoryRow(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = record.delivery?.takeIf { it.direction=="OUT" }?.let { stringResource(Res.string.history_sent_to,it.destination) } ?: record.senderName ?: stringResource(Res.string.history_unknown_sender),
+                text = record.delivery?.takeIf { it.direction=="OUT" }?.let { stringResource(Res.string.history_sent_to,it.destination) } ?: stringResource(Res.string.history_from,record.senderName ?: stringResource(Res.string.history_unknown_sender)),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             record.delivery?.let { d ->
-                Text(listOfNotNull(record.tenantId,if(d.kind=="GROUP") "CH "+d.destination else stringResource(Res.string.direct_ready),stringResource(if(d.direction=="OUT")Res.string.history_sent else Res.string.history_received)).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
+                Text(listOfNotNull(record.tenantId,if(d.kind=="GROUP") stringResource(Res.string.history_group_channel,d.destination) else stringResource(Res.string.direct_mode)).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
                 if(d.direction=="OUT") {
                     if(receipt==null) Text(stringResource(Res.string.history_server_accepted),style=MaterialTheme.typography.labelMedium)
                     else if(receipt.slots.isEmpty()) Text(stringResource(Res.string.history_no_recipients),style=MaterialTheme.typography.labelMedium)
                     else {
-                        Text(stringResource(Res.string.history_receipt_counts,receipt.slots.count { it.deliveredAt!=null },receipt.slots.size,receipt.slots.count { it.listenedAt!=null }),style=MaterialTheme.typography.labelMedium)
-                        TextButton(onClick={details=true}){Text(stringResource(Res.string.history_receipts))}
+                        val delivered=receipt.slots.count { it.deliveredAt!=null }
+                        val listened=receipt.slots.count { it.listenedAt!=null }
+                        val total=receipt.slots.size
+                        val expired=Clock.System.now().toEpochMilliseconds()>=receipt.expiresAt
+                        val status=when {
+                            d.kind=="GROUP" -> stringResource(Res.string.history_group_counts,delivered,total,listened,total)
+                            listened==total -> stringResource(Res.string.history_played_confirmed)
+                            delivered==total -> stringResource(Res.string.history_delivered)
+                            expired -> stringResource(Res.string.history_expired)
+                            delivered>0 -> stringResource(Res.string.history_partial_delivery)
+                            else -> stringResource(Res.string.history_server_accepted)
+                        }
+                        Text(status,style=MaterialTheme.typography.labelMedium,color=when {
+                            listened==total -> androidx.compose.ui.graphics.Color(0xFF16803C)
+                            expired && delivered<total -> MaterialTheme.colorScheme.error
+                            delivered<total -> androidx.compose.ui.graphics.Color(0xFFB36B00)
+                            else -> MaterialTheme.colorScheme.primary
+                        })
+                        if(receipt.slots.size>1) TextButton(onClick={details=!details}){Text(stringResource(Res.string.history_receipts))}
                     }
                 }
             }

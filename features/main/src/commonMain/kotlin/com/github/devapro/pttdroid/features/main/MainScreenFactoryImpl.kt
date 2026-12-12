@@ -288,6 +288,24 @@ class MainScreenFactoryImpl : MainScreenFactory {
                         else OutlinedButton(onClick={showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled) { Text(stringResource(Res.string.direct_mode)) }
                     }
                     Text(direct?.nickname?.let { stringResource(Res.string.direct_target,it) } ?: stringResource(Res.string.main_channel_number,state.ptt.channel),maxLines=1,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.height(22.dp))
+                    if(direct!=null) {
+                        val info=directPresence[direct]
+                        val status=info?.status ?: ContactPresence.UNKNOWN
+                        val statusText=stringResource(when(status) {
+                            ContactPresence.ONLINE -> Res.string.direct_online
+                            ContactPresence.RECENT -> Res.string.direct_recent
+                            ContactPresence.OFFLINE -> Res.string.direct_offline
+                            ContactPresence.UNKNOWN -> Res.string.direct_unknown
+                        })
+                        val mins=info?.dndSinceMs?.let { ((kotlin.time.Clock.System.now().toEpochMilliseconds()-it)/60000).coerceAtLeast(0) }
+                        val dnd=when(info?.dndState) {
+                            "ON","PARTIAL" -> if(mins!=null) stringResource(if(info.dndState=="PARTIAL") Res.string.direct_dnd_partial else Res.string.direct_dnd_minutes,mins.toInt()) else stringResource(Res.string.direct_dnd_on)
+                            "OFF" -> stringResource(Res.string.direct_dnd_off)
+                            else -> stringResource(Res.string.direct_dnd_unknown)
+                        }
+                        Text(statusText+" · "+dnd,style=MaterialTheme.typography.bodySmall,color=if(info?.dndState in setOf("ON","PARTIAL")) Color(0xFFB36B00) else MaterialTheme.colorScheme.onSurfaceVariant)
+                        info?.directUnheardCount?.let { Text(stringResource(Res.string.direct_unheard_count,it),style=MaterialTheme.typography.bodySmall) }
+                    }
                     Text(stringResource(Res.string.direct_rx_both),style=MaterialTheme.typography.labelSmall)
                 }
             }) else null,

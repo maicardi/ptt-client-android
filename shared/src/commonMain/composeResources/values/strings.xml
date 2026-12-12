@@ -458,4 +458,16 @@
     <string name="release_notes_231_connection">Fixed automatic and manual connection for adult radios without a family PIN.</string>
     <string name="release_notes_231_layout">Compact status card and adaptive layout keep Toggle, DND and the meter visible.</string>
     <string name="release_notes_231_meter">Audio meter now includes history and queued-message playback (purple).</string>
+    <string name="history_pending_section">Waiting</string>
+    <string name="history_interrupted_section">Interrupted</string>
+    <string name="history_group_counts">Delivered %1$d/%2$d · Played %3$d/%4$d</string>
+    <string name="history_partial_delivery">Partially delivered</string>
+    <string name="history_group_channel">Group · Channel %1$s</string>
+    <string name="history_from">From %1$s</string>
+    <string name="direct_dnd_minutes">DND for %1$d min</string>
+    <string name="direct_dnd_partial">Partial DND for %1$d min</string>
+    <string name="direct_dnd_on">DND on</string>
+    <string name="direct_dnd_off">DND off</string>
+    <string name="direct_dnd_unknown">DND unknown</string>
+    <string name="direct_unheard_count">Direct messages to play: %1$d</string>
 </resources>

@@ -438,4 +438,16 @@
     <string name="release_notes_231_connection">Corretta la connessione automatica e manuale delle radio adulte senza PIN famiglia.</string>
     <string name="release_notes_231_layout">Box di stato compatto e layout adattivo per mantenere visibili Toggle, DND e indicatore audio.</string>
     <string name="release_notes_231_meter">Indicatore audio anche durante la riproduzione dello storico e degli arretrati (viola).</string>
+    <string name="history_pending_section">In attesa</string>
+    <string name="history_interrupted_section">Interrotti</string>
+    <string name="history_group_counts">Consegnati %1$d/%2$d · Ascoltati %3$d/%4$d</string>
+    <string name="history_partial_delivery">Consegnato in parte</string>
+    <string name="history_group_channel">Gruppo · Canale %1$s</string>
+    <string name="history_from">Da %1$s</string>
+    <string name="direct_dnd_minutes">DND da %1$d min</string>
+    <string name="direct_dnd_partial">DND parziale da %1$d min</string>
+    <string name="direct_dnd_on">DND attivo</string>
+    <string name="direct_dnd_off">DND disattivo</string>
+    <string name="direct_dnd_unknown">DND non noto</string>
+    <string name="direct_unheard_count">Messaggi diretti da ascoltare: %1$d</string>
 </resources>
