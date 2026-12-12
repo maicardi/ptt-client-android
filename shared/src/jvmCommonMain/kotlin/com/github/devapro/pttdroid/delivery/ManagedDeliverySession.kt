@@ -75,6 +75,12 @@ class ManagedDeliverySession(
             _directPresence.value=emptyMap();return@withLock
         }
         try {
+            // Report independently of contact-list success; older relays simply lack this route.
+            for(id in _directContacts.value.keys) {
+                try { kotlinx.coroutines.withTimeoutOrNull(1500) { api.reportDnd(id,owner,settings.doNotDisturb) } }
+                catch(e:CancellationException) { throw e }
+                catch(_:Exception) { /* Presence extension unavailable. */ }
+            }
             val rows=kotlinx.coroutines.withTimeoutOrNull(4000) { api.contacts(tenant,owner) } ?: error("Presence timeout")
             if(contactOwner.value!=owner.deviceId || tenant !in _directContacts.value) return@withLock
             _directContacts.update { old -> if(contactOwner.value==owner.deviceId && tenant in old) old+(tenant to rows.map { DirectTarget(tenant,it.nickname) }) else old }
@@ -84,7 +90,7 @@ class ManagedDeliverySession(
                     row.mobileOnline || row.desktopOnline -> ContactPresence.ONLINE
                     row.recentlyOffline -> ContactPresence.RECENT
                     else -> ContactPresence.OFFLINE
-                },row.mobileOnline,row.desktopOnline)
+                },row.mobileOnline,row.desktopOnline,row.dndState,row.dndSinceMs,row.directUnheardCount)
             } }
         } catch(e:CancellationException) { throw e }
         catch(_:Exception) { _directPresence.update { old -> old.filterKeys { it.tenantId!=tenant } } }

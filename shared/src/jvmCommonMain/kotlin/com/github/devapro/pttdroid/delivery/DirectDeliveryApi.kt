@@ -17,7 +17,7 @@ import java.util.UUID
 
 @Serializable data class DeliveryCapabilities(val version: Int, val direct: Boolean, val group: Boolean, val maxSeconds: Int, val retentionDays: Int,val liveDirect:Boolean=false)
 @Serializable data class DirectContact(val nickname: String, val mobile: Boolean, val desktop: Boolean,
-    val presenceKnown:Boolean=false,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val recentlyOffline:Boolean=false)
+    val presenceKnown:Boolean=false,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val recentlyOffline:Boolean=false,val dndState:String?=null,val dndSinceMs:Long?=null,val directUnheardCount:Int?=null)
 @Serializable data class DeliveryUploadAck(val id: String, val sha256: String)
 @Serializable data class IncomingDelivery(val id: String, val slot: String, val createdAt: Long, val sha256: String,
     val bytes: Int, val senderId: String, val destination: String, val kind: String,
@@ -80,6 +80,9 @@ class DirectDeliveryApi {
         require(at>=0)
         call(HttpMethod.Post,path(tenant)+"/presence/"+item(sessionId)+"/withdraw",credential,
             mapOf("X-PTT-Withdrawn-Ms" to at.toString()))
+    }
+    suspend fun reportDnd(tenant:String,credential:TenantCredential,active:Boolean) {
+        call(HttpMethod.Post,path(tenant)+"/presence/dnd",credential,mapOf("X-PTT-DND" to active.toString()))
     }
     suspend fun contacts(tenant: String, credential: TenantCredential): List<DirectContact> =
         decode(call(HttpMethod.Get,path(tenant)+"/contacts",credential))
