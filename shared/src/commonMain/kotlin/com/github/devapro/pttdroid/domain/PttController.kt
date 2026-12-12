@@ -102,7 +102,7 @@ class PttController(
     private val directVoxHeld = MutableStateFlow(false)
     private val reliableLiveId=MutableStateFlow<String?>(null)
     private val reliableOnAir=MutableStateFlow(false)
-    private data class ReliableVoxGrant(val tenant:String,val channel:Int,val id:String,val created:Long)
+    private data class ReliableVoxGrant(val tenant:String,val channel:Int,val id:String,val created:Long,val encoding:String)
     private val reliableVoxGrant=MutableStateFlow<ReliableVoxGrant?>(null)
     private val lastGroupAdmission=MutableStateFlow<com.github.devapro.pttdroid.network.TenantChannel?>(null)
     private var groupCapabilityJob: Job? = null
@@ -590,7 +590,8 @@ class PttController(
                             if(!_state.value.isRecordingDirect) break
                             if(raw.size!=AudioConfig.FRAME_BYTES) continue
                             val frame=tx.process(raw)
-                            if(draft?.append(frame)!=true) {
+                            val packet=draft?.appendForLive(frame)
+                            if(packet==null) {
                                 _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                                 break
                             }
@@ -1030,8 +1031,8 @@ class PttController(
                 val tenant=_state.value.tenantId
                 val id=floor.deliveryId
                 val created=floor.deliveryStartedAtMs
-                if(deliverySession!=null && tenant!=null && id!=null && created!=null && floor.encoding=="pcm16le") {
-                    reliableVoxGrant.value=ReliableVoxGrant(tenant,_state.value.channel,id,created)
+                if(deliverySession!=null && tenant!=null && id!=null && created!=null && floor.encoding in setOf("pcm16le","opus")) {
+                    reliableVoxGrant.value=ReliableVoxGrant(tenant,_state.value.channel,id,created,floor.encoding)
                     reliableLiveId.value=id
                     reliableOnAir.value=true
                 }
@@ -1054,8 +1055,8 @@ class PttController(
         val tenant=_state.value.tenantId
         val id=floor.deliveryId
         val created=floor.deliveryStartedAtMs
-        if(deliverySession!=null && tenant!=null && id!=null && created!=null && floor.encoding=="pcm16le") {
-            startReliableLiveCapture(tenant,_state.value.channel,id,created)
+        if(deliverySession!=null && tenant!=null && id!=null && created!=null && floor.encoding in setOf("pcm16le","opus")) {
+            startReliableLiveCapture(tenant,_state.value.channel,id,created,floor.encoding)
             return
         }
         if (audioPumpJob?.isActive == true) return
@@ -1104,7 +1105,7 @@ class PttController(
         _state.update { it.copy(isTransmitting=false,isRequestingFloor=false,isRecordingDirect=true) }
     }
 
-    private fun startReliableLiveCapture(tenant:String, channel:Int, id:String, created:Long) {
+    private fun startReliableLiveCapture(tenant:String, channel:Int, id:String, created:Long,encoding:String) {
         val service=deliverySession ?: return
         if(directCaptureJob?.isCompleted==false) return
         reliableLiveId.value=id
@@ -1113,7 +1114,7 @@ class PttController(
             var draft:LocalVoiceDraft?=null
             try {
                 captureMutex.withLock {
-                    draft=withContext(NonCancellable) { service.beginLiveGroup(tenant,channel,id,created) }
+                    draft=withContext(NonCancellable) { service.beginLiveGroupEncoded(tenant,channel,id,created,encoding) }
                     currentCoroutineContext().ensureActive()
                     while(recorder.frames.tryReceive().isSuccess) Unit
                     val cfg=settingsProvider()
@@ -1131,7 +1132,7 @@ class PttController(
                                 return false
                             }
                             if(reliableOnAir.value) {
-                                val sent=withTimeoutOrNull(250) { connection.sendAudio(frame) }==true
+                                val sent=withTimeoutOrNull(250) { if(encoding=="opus") connection.sendOpusPacket(packet) else connection.sendAudio(packet) }==true
                                 if(!sent) {
                                     dropReliableRelay()
                                     // Close the old socket rather than retrying this burst on
@@ -1369,13 +1370,14 @@ class PttController(
             val grant=reliableVoxGrant.value
             if(grant==null) return connection.sendAudio(frame)
             if(draft==null) draft=withContext(NonCancellable) {
-                requireNotNull(deliverySession).beginLiveGroup(grant.tenant,grant.channel,grant.id,grant.created)
+                requireNotNull(deliverySession).beginLiveGroupEncoded(grant.tenant,grant.channel,grant.id,grant.created,grant.encoding)
             }
-            if(draft?.append(frame)!=true) {
+            val packet=draft?.appendForLive(frame)
+            if(packet==null) {
                 _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                 return false
             }
-            if(reliableOnAir.value && withTimeoutOrNull(250) { connection.sendAudio(frame) }!=true) {
+            if(reliableOnAir.value && withTimeoutOrNull(250) { if(grant.encoding=="opus") connection.sendOpusPacket(packet) else connection.sendAudio(packet) }!=true) {
                 dropReliableRelay()
                 scope.launch { connection.disconnect() }
             }
