@@ -450,4 +450,13 @@
     <string name="direct_dnd_off">DND disattivo</string>
     <string name="direct_dnd_unknown">DND non noto</string>
     <string name="direct_unheard_count">Messaggi diretti da ascoltare: %1$d</string>
+    <string name="settings_web_admin">Amministrazione server</string>
+    <string name="settings_web_admin_hint">Gestisci tenant, canali, autorizzazioni e inviti nel portale web sicuro. Attiva questa radio con un invito dalla sezione Accesso.</string>
+    <string name="settings_web_admin_open">Apri amministrazione web</string>
+    <string name="settings_delegated_show">Amministrazione delegata (avanzata)</string>
+    <string name="settings_delegated_hide">Nascondi amministrazione delegata</string>
+    <string name="settings_delegated_none">Nessuna autorizzazione amministrativa delegata su questo dispositivo.</string>
+    <string name="release_notes_232_history">Cronologia organizzata in Ricevuti, Inviati, In attesa e Interrotti, con ricevute di consegna e ascolto.</string>
+    <string name="release_notes_232_presence">Presenza del destinatario diretto, durata DND e messaggi da ascoltare nella schermata principale.</string>
+    <string name="release_notes_232_settings">Impostazioni semplificate; amministrazione centrale del server nel portale web.</string>
 </resources>

@@ -69,6 +69,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.painterResource
@@ -214,14 +217,16 @@ private fun SettingsScreenContent(
     val endpointUrl = form.toSettings().displayUrl()
     val shortcuts = LocalDesktopShortcutSettings.current
     val desktop = shortcuts != null
-    var section by remember { mutableStateOf(0) }
-    // One stable scroll state per desktop page; server refreshes never recreate it.
-    val pageScrolls = remember { List(10) { ScrollState(0) } }
+    val grouped = desktop || tenantPanel != null
+    var section by remember { mutableStateOf(if (tenantPanel != null && form.stored.requiresInvite) 6 else 0) }
+    var mobileMenu by remember { mutableStateOf(false) }
+    var delegated by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val pageScrolls = remember { List(8) { ScrollState(0) } }
     val sectionLabels = listOf(Res.string.desktop_general, Res.string.desktop_audio, Res.string.tenant_rx, Res.string.desktop_radio, Res.string.desktop_shortcuts, Res.string.desktop_about) +
-        if (tenantPanel != null) listOf(Res.string.tenant_access_section, Res.string.tenant_super_section) +
-            if (tenantAdminActive) listOf(Res.string.tenant_tenants_section, Res.string.desktop_channels) else emptyList()
-        else emptyList()
-    LaunchedEffect(sectionLabels.size) { if (section !in sectionLabels.indices) section = if (tenantPanel != null) 7 else 0 }
+        if (tenantPanel != null) listOf(Res.string.tenant_access_section, Res.string.settings_web_admin) else emptyList()
+    val availableSections = sectionLabels.indices.filter { desktop || it != 4 }
+    LaunchedEffect(sectionLabels.size) { if (section !in availableSections) section = 0 }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -264,7 +269,7 @@ private fun SettingsScreenContent(
                     Column {
                         HorizontalDivider()
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                            val hasLocalEdits = section in setOf(0, 1, 3, 4)
+                            val hasLocalEdits = true // Apply retains edits when navigating between categories.
                             OutlinedButton(onClick = { onAction(SettingsAction.Close) }) { Text(stringResource(if (hasLocalEdits) Res.string.desktop_cancel else Res.string.desktop_close)) }
                             if (hasLocalEdits) Button(onClick = { onAction(SettingsAction.SaveSettings) }, enabled = !form.hasError) { Text(stringResource(Res.string.desktop_apply)) }
                         }
@@ -326,17 +331,34 @@ private fun SettingsScreenContent(
                 Text(stringResource(sectionLabels[section.coerceIn(sectionLabels.indices)]), style = MaterialTheme.typography.headlineSmall)
                 HorizontalDivider()
             }
-            if (tenantPanel != null) {
-                if (!desktop) tenantPanel(TenantPanelSection.ALL)
-                else when (section) {
-                    6 -> key(section) { tenantPanel(TenantPanelSection.ACCESS) }
-                    7 -> key(section) { tenantPanel(TenantPanelSection.SUPER_ADMIN) }
-                    8 -> if (tenantAdminActive) key(section) { tenantPanel(TenantPanelSection.TENANTS) }
-                    9 -> if (tenantAdminActive) key(section) { tenantPanel(TenantPanelSection.CHANNELS) }
-                    else -> Unit
+            if (!desktop && grouped) {
+                Box {
+                    OutlinedButton(onClick = { mobileMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(sectionLabels[section.coerceIn(sectionLabels.indices)]) + " ▾")
+                    }
+                    DropdownMenu(expanded = mobileMenu, onDismissRequest = { mobileMenu = false }) {
+                        availableSections.forEach { index ->
+                            DropdownMenuItem(text = { Text(stringResource(sectionLabels[index])) }, onClick = {
+                                section = index; mobileMenu = false
+                            })
+                        }
+                    }
                 }
             }
-            if (!desktop || section == 0) {
+            if (tenantPanel != null && section == 6) key(section) { tenantPanel(TenantPanelSection.ACCESS) }
+            if (tenantPanel != null && section == 7) {
+                SectionCard(stringResource(Res.string.settings_web_admin)) {
+                    Text(stringResource(Res.string.settings_web_admin_hint))
+                    Button(onClick = { uriHandler.openUri("https://ptt.0lim.it/admin/") }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(Res.string.settings_web_admin_open))
+                    }
+                    TextButton(onClick = { delegated = !delegated }) {
+                        Text(stringResource(if (delegated) Res.string.settings_delegated_hide else Res.string.settings_delegated_show))
+                    }
+                }
+                if (delegated) key(section) { tenantPanel(TenantPanelSection.ALL) }
+            }
+            if (!grouped || section == 0) {
             ServerSection(
                 serverMode = form.serverMode,
                 address = form.address,
@@ -366,20 +388,20 @@ private fun SettingsScreenContent(
             )
 
             }
-            if (!desktop || section == 3) BroadcastSection(
+            if (!grouped || section == 3) BroadcastSection(
                 broadcastStartBipEnabled = form.broadcastStartBipEnabled,
                 onAction = onAction,
             )
 
-            if (!desktop || section == 2) {
+            if (!grouped || section == 2) {
             if (onOpenChannelAdmin != null) SectionCard(title = stringResource(Res.string.channel_admin)) {
                 Button(onClick = onOpenChannelAdmin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.channel_admin_open)) }
             }
             multiRxSettings?.invoke()
             }
-            if (!desktop || section == 1 || section == 3) FamilyAudioSection(form, onAction, showPtt = !desktop || section == 3, showAudio = !desktop || section == 1)
+            if (!grouped || section == 1 || section == 3) FamilyAudioSection(form, onAction, showPtt = !grouped || section == 3, showAudio = !grouped || section == 1)
 
-            if (!desktop || section == 0) {
+            if (!grouped || section == 0) {
 
             childModePanel?.invoke()
             if (canUseHardwareButtons) ScreenSection(form, onAction)
@@ -394,7 +416,7 @@ private fun SettingsScreenContent(
             )
 
             }
-            if ((!desktop || section == 3) && (canShowFloatingButton || canHostRelay || canUseHardwareButtons)) {
+            if ((!grouped || section == 3) && (canShowFloatingButton || canHostRelay || canUseHardwareButtons)) {
                 HandsFreeSection(
                     floatingButtonEnabled = form.floatingButtonEnabled,
                     canDrawOverlay = canDrawOverlay,
@@ -413,7 +435,7 @@ private fun SettingsScreenContent(
                 HorizontalDivider()
                 ToggleRow(stringResource(Res.string.ptt_mode_toggle), stringResource(Res.string.ptt_mode_summary), form.pttToggle, { onAction(SettingsAction.EditSettings(SettingsEdit.PttToggle(it))) })
             }
-            if (!desktop && com.github.devapro.pttdroid.ui.LocalUpdateControls.current != null) SectionCard(stringResource(Res.string.desktop_about)) {
+            if (!desktop && (!grouped || section == 5) && com.github.devapro.pttdroid.ui.LocalUpdateControls.current != null) SectionCard(stringResource(Res.string.desktop_about)) {
                 Text("Walkie Talkie " + com.github.devapro.pttdroid.shared.generated.AppVersion.NAME)
                 com.github.devapro.pttdroid.ui.UpdateControlsContent()
                 com.github.devapro.pttdroid.ui.ReleaseNotesButton()

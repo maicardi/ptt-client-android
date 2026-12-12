@@ -36,6 +36,8 @@ enum class TenantPanelSection { ALL, ACCESS, SUPER_ADMIN, TENANTS, CHANNELS }
 @Composable
 internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: String, desktop: Boolean, section: TenantPanelSection, onUseTenant: suspend (TenantChannel, String) -> Boolean) {
     val accessPage = section == TenantPanelSection.ALL || section == TenantPanelSection.ACCESS
+    val radioPage = section == TenantPanelSection.ACCESS
+    val delegatedPage = section == TenantPanelSection.ALL
     val adminPage = section == TenantPanelSection.SUPER_ADMIN
     val tenantsPage = section == TenantPanelSection.ALL || section == TenantPanelSection.TENANTS
     val channelsPage = section == TenantPanelSection.ALL || section == TenantPanelSection.CHANNELS
@@ -111,19 +113,19 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         if (lease == null) { issued = null; confirm = null }
     }
     LaunchedEffect(credential, lease, revision) {
-        val active = lease
+        val active = lease?.takeUnless { (radioPage || delegatedPage) && it.superAdmin || radioPage }
         try {
             if (adminPage) return@LaunchedEffect
             credential?.let {
                 accesses = api.memberships(it.token)
-                if (accessPage && accesses.any { row -> row.role == TenantRole.ADMIN || row.mayInvite }) {
+                if (delegatedPage && accesses.any { row -> row.role == TenantRole.ADMIN || row.mayInvite }) {
                     adminPinConfigured = api.adminPinConfigured(it.token)
                 }
             }
             tenants = if (active?.superAdmin == true && (!accessPage || desktop)) {
                 api.allTenants(active.token, active.session).filter { !accessPage || !it.suspended }
             } else accesses.map { row -> row.tenant }
-            if (!accessPage && active?.superAdmin != true) tenants = tenants.filter { row -> accesses.any { it.tenant.id == row.id && (it.role == TenantRole.ADMIN || it.mayInvite) } }
+            if (delegatedPage || (!accessPage && active?.superAdmin != true)) tenants = tenants.filter { row -> accesses.any { it.tenant.id == row.id && (it.role == TenantRole.ADMIN || it.mayInvite) } }
             if (selected !in tenants.map { it.id }) selected = tenants.firstOrNull()?.id
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = Res.string.tenant_unavailable }
@@ -135,7 +137,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             catalog = null; devices = emptyList(); invites = emptyList(); audit = emptyList()
             return@LaunchedEffect
         }
-        val active = lease
+        val active = lease?.takeUnless { (radioPage || delegatedPage) && it.superAdmin || radioPage }
         val token = if (accessPage && section != TenantPanelSection.ALL) {
             if (desktop && active?.superAdmin == true && accesses.none { it.tenant.id == id }) active.token
             else credential?.token ?: return@LaunchedEffect
@@ -152,7 +154,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         catch (_: Exception) { error = Res.string.tenant_failed }
     }
 
-    val active = lease
+    val active = lease?.takeUnless { (radioPage || delegatedPage) && it.superAdmin || radioPage }
     val directRadio = desktop && accessPage && active?.superAdmin == true
     val current = tenants.firstOrNull { it.id == selected }
     val access = accesses.firstOrNull { it.tenant.id == selected }
@@ -162,11 +164,11 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
 
     Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 10.dp)) {
         if (section == TenantPanelSection.ALL) Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleLarge)
-        if (accessPage) credential?.let { own ->
+        if (radioPage) credential?.let { own ->
             Text(stringResource(Res.string.tenant_this_device) + " · " + own.deviceId.take(8), style = MaterialTheme.typography.titleSmall)
             Text(remember { localDeviceDescription().label() }, style = MaterialTheme.typography.bodySmall)
         }
-        if (accessPage) Text(stringResource(if (directRadio) Res.string.tenant_own_radio_hint else Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
+        if (radioPage) Text(stringResource(if (directRadio) Res.string.tenant_own_radio_hint else Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
         // A fixed slot avoids moving the entire page when an operation starts/finishes.
         Box(Modifier.fillMaxWidth().height(4.dp)) {
             if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -175,7 +177,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         if (directRadio && credential == null) {
             OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
         }
-        if (!directRadio && accessPage && (active == null || section == TenantPanelSection.ACCESS)) {
+        if (!directRadio && radioPage) {
             Text(stringResource(Res.string.tenant_activation), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(code, { code = it.trim().take(43) }, label = { Text(stringResource(Res.string.tenant_code)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (credential == null) {
@@ -194,7 +196,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 }) { Text(stringResource(Res.string.tenant_activate)) }
             HorizontalDivider()
         }
-        val ordinaryAdmin = accessPage && credential != null && accesses.any { it.role == TenantRole.ADMIN || it.mayInvite }
+        val ordinaryAdmin = delegatedPage && credential != null && accesses.any { it.role == TenantRole.ADMIN || it.mayInvite }
         if (active == null && (adminPage || ordinaryAdmin)) {
                 Text(stringResource(Res.string.tenant_admin_login), style = MaterialTheme.typography.titleMedium)
                 if (superLogin && desktop) {
@@ -238,6 +240,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 OutlinedButton(onClick = { perform { sessions.logout(); issued = null; confirm = null } }, enabled = !busy) { Text(stringResource(Res.string.tenant_logout)) }
             }
         }
+        if (delegatedPage && loaded && !busy && tenants.isEmpty()) Text(stringResource(Res.string.settings_delegated_none))
         if (!adminPage) {
         HorizontalDivider()
         Text(stringResource(if (desktop) Res.string.tenant_tenants_section else Res.string.tenant_groups), style = MaterialTheme.typography.titleMedium)
@@ -273,7 +276,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     onClick = { perform { api.rename(active.token, active.session, current.id, renamed) } }) { Text(stringResource(Res.string.tenant_rename)) }
             }
             catalog?.let { data ->
-                if (accessPage && (directRadio || (credential != null && access != null && (active == null || section == TenantPanelSection.ACCESS)))) {
+                if (radioPage && credential != null && access != null) {
                     var chosen by remember(current.id) { mutableStateOf<Int?>(null) }
                     var expanded by remember(current.id) { mutableStateOf(false) }
                     Box {

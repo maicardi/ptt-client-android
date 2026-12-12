@@ -470,4 +470,13 @@
     <string name="direct_dnd_off">DND off</string>
     <string name="direct_dnd_unknown">DND unknown</string>
     <string name="direct_unheard_count">Direct messages to play: %1$d</string>
+    <string name="settings_web_admin">Server administration</string>
+    <string name="settings_web_admin_hint">Manage tenants, channels, device permissions and invites in the secure web portal. Activate this radio using an invite from the Access page.</string>
+    <string name="settings_web_admin_open">Open web administration</string>
+    <string name="settings_delegated_show">Delegated administration (advanced)</string>
+    <string name="settings_delegated_hide">Hide delegated administration</string>
+    <string name="settings_delegated_none">No delegated administrative permissions on this device.</string>
+    <string name="release_notes_232_history">History organized into Received, Sent, Waiting and Interrupted, with clear delivery and playback receipts.</string>
+    <string name="release_notes_232_presence">Direct recipient presence, Do Not Disturb duration and waiting messages on the main screen.</string>
+    <string name="release_notes_232_settings">Simplified settings; central server administration is now in the web portal.</string>
 </resources>

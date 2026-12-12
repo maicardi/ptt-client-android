@@ -76,6 +76,7 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
         if (admin && adminSettings != null) ChannelAdminDialog(directory, adminSettings) { admin = false }
         val sessions = koinInject<TenantAdminSessions>()
         val adminLease by sessions.lease.collectAsState()
+        LaunchedEffect(adminLease) { if (adminLease?.superAdmin == true) sessions.logout() }
         if (settings?.childMode == true) {
             LaunchedEffect(Unit) { sessions.logout(); exit.onClose() }
             return
