@@ -14,6 +14,8 @@ data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val s
 interface LocalVoiceDraft {
     val isLive:Boolean get()=false
     suspend fun append(pcm: ByteArray): Boolean
+    /** Persist first, then return the exact packet to send on the negotiated live socket. */
+    suspend fun appendForLive(pcm: ByteArray): ByteArray? = if(append(pcm)) pcm else null
     suspend fun finish(): Boolean
 }
 
@@ -32,5 +34,9 @@ interface DeliverySession {
     val groupEnabled: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptySet())
     suspend fun beginGroup(tenant: String, channel: Int): LocalVoiceDraft = error("Group delivery unavailable")
     suspend fun beginLiveGroup(tenant: String, channel: Int, id: String, startedAtMs: Long): LocalVoiceDraft = error("Live group delivery unavailable")
+    suspend fun beginLiveGroupEncoded(tenant:String,channel:Int,id:String,startedAtMs:Long,encoding:String):LocalVoiceDraft {
+        require(encoding=="pcm16le")
+        return beginLiveGroup(tenant,channel,id,startedAtMs)
+    }
     suspend fun withdrawPrimary(tenant: String, sessionId: String) {}
 }
