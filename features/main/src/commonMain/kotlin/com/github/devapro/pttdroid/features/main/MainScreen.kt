@@ -1,6 +1,9 @@
 package com.github.devapro.pttdroid.features.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -131,11 +134,17 @@ fun MainScreen(
     onTogglePttMode: (() -> Unit)? = null,
     txMeter: RadioAudioSample? = null,
     rxMeter: RadioAudioSample? = null,
+    playbackMeter: RadioAudioSample? = null,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
     val canPress = status.isControlLive && state.micPermissionGranted
-    val meterSample = if (ptt.isTransmitting || ptt.isRecordingDirect) txMeter else rxMeter
+    val historyPlaying = ptt.historyPlayingId != null && !ptt.isTransmitting && !ptt.isRecordingDirect
+    val meterSample = when {
+        ptt.isTransmitting || ptt.isRecordingDirect -> txMeter
+        historyPlaying -> playbackMeter
+        else -> rxMeter
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
     if (childMode) ChildRadioBody(Modifier.fillMaxSize())
@@ -241,6 +250,7 @@ fun MainScreen(
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor || ptt.isRecordingDirect,
                         toggleMode = pttToggle, onAction = onAction, childMode = true,
                         meterSample = meterSample,
+                        historyPlaying = historyPlaying,
                     )
                 }
             } else if (availableWidth > availableHeight) {
@@ -250,7 +260,7 @@ fun MainScreen(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Column(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Header(status, ptt, endpoint, onAction)
@@ -284,7 +294,9 @@ fun MainScreen(
                     TalkControl(
                         status = status,
                         enabled = canPress,
-                        diameter = discDiameter(availableWidth * 0.40f, (availableHeight - 130.dp)),
+                        diameter = (availableWidth * 0.40f).coerceIn(100.dp, 340.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        fitAvailableHeight = true,
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor || ptt.isRecordingDirect,
                         toggleMode = pttToggle,
@@ -294,6 +306,7 @@ fun MainScreen(
                         onToggleDnd = onToggleDnd,
                         onTogglePttMode = onTogglePttMode,
                         meterSample = meterSample,
+                        historyPlaying = historyPlaying,
                     )
                 }
             } else {
@@ -304,42 +317,45 @@ fun MainScreen(
                         .align(Alignment.TopCenter),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Header(status, ptt, endpoint, onAction)
-
-                    // Everything the thumb has to reach is grouped below this gap; everything
-                    // above it is a readout. Pinning only the button to the bottom left the
-                    // channel stepper stranded at the top of a 6" phone, out of reach of the
-                    // hand that is holding it.
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    AudioOut(
-                        output = audioOutput,
-                        volume = playbackVolume,
-                        canRoute = canRouteAudioOutput,
-                        onAction = onAction,
-                    )
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    channelAccess?.invoke()
-                    if (voxEnabled) voxGate?.invoke()
-                    tenantSelector?.invoke()
-                        directSelector?.invoke()
-                    ChannelSelector(
-                        channel = ptt.channel,
-                        channelName = channelName,
-                        channelNames = channelNames,
-                        occupiedChannels = occupiedChannels,
-                        availableChannels = availableChannels,
-                        // Switching channels mid-transmission would strand the floor.
-                        enabled = !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
-                        onChannelChange = { onAction(MainAction.SetChannel(it)) },
-                    )
-                    rxPanel?.invoke()
-                    Spacer(modifier = Modifier.height(if (rxPanel == null) 22.dp else 8.dp))
+                    // Measure the readout first; reserve the bottom controls and let the disc
+                    // take only the remaining height. Scroll the readout on small windows.
+                    val reserve = if (state.micPermissionGranted) 230.dp else 300.dp
+                    val readoutMax = (availableHeight - reserve).coerceAtLeast(availableHeight * 0.28f)
+                    Column(Modifier.fillMaxWidth().heightIn(max = readoutMax).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Header(status, ptt, endpoint, onAction)
+                        Spacer(Modifier.height(6.dp))
+                        AudioOut(
+                            output = audioOutput,
+                            volume = playbackVolume,
+                            canRoute = canRouteAudioOutput,
+                            onAction = onAction,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+    
+                        channelAccess?.invoke()
+                        if (voxEnabled) voxGate?.invoke()
+                        tenantSelector?.invoke()
+                            directSelector?.invoke()
+                        ChannelSelector(
+                            channel = ptt.channel,
+                            channelName = channelName,
+                            channelNames = channelNames,
+                            occupiedChannels = occupiedChannels,
+                            availableChannels = availableChannels,
+                            // Switching channels mid-transmission would strand the floor.
+                            enabled = !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
+                            onChannelChange = { onAction(MainAction.SetChannel(it)) },
+                        )
+                        rxPanel?.invoke()
+    
+                    }
                     TalkControl(
                         status = status,
                         enabled = canPress,
-                        diameter = discDiameter(availableWidth * 0.86f, availableHeight * if (rxPanel == null) 0.38f else 0.30f),
+                        diameter = (availableWidth * 0.86f).coerceIn(100.dp, 340.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 6.dp),
+                        fitAvailableHeight = true,
                         micPermissionGranted = state.micPermissionGranted,
                         isTransmitting = ptt.isTransmitting || ptt.isRequestingFloor || ptt.isRecordingDirect,
                         toggleMode = pttToggle,
@@ -349,8 +365,8 @@ fun MainScreen(
                         onToggleDnd = onToggleDnd,
                         onTogglePttMode = onTogglePttMode,
                         meterSample = meterSample,
+                        historyPlaying = historyPlaying,
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
@@ -434,18 +450,29 @@ private fun TalkControl(
     onToggleDnd: (() -> Unit)? = null,
     onTogglePttMode: (() -> Unit)? = null,
     meterSample: RadioAudioSample? = null,
+    historyPlaying: Boolean = false,
+    modifier: Modifier = Modifier,
+    fitAvailableHeight: Boolean = false,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val showModes = !childMode && (onTogglePttMode != null || onToggleDnd != null)
+        val disc: @Composable (Dp) -> Unit = { actualDiameter ->
         PTTButton(
             status = status,
             enabled = enabled,
-            diameter = diameter,
+            diameter = actualDiameter,
             onPressStart = { onAction(MainAction.Speak) },
             onPressStop = { onAction(MainAction.StopSpeak) },
             onToggle = { onAction(if (isTransmitting) MainAction.StopSpeak else MainAction.Speak) },
             toggleMode = toggleMode,
         )
+        }
+        if (fitAvailableHeight) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val fitted = minOf(diameter, maxWidth, maxHeight)
+                if (fitted > 0.dp) disc(fitted)
+            }
+        } else disc(diameter)
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.width(diameter + if (showModes) 64.dp else 0.dp).height(48.dp),
@@ -457,7 +484,7 @@ private fun TalkControl(
                     if (toggleMode) Res.drawable.ic_ptt_mode_on else Res.drawable.ic_ptt_mode,
                     stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
             }
-            AudioLevelMeter(meterSample, status, Modifier.weight(1f).padding(horizontal = 8.dp))
+            AudioLevelMeter(meterSample, status, historyPlaying, Modifier.weight(1f).padding(horizontal = 8.dp))
             if (showModes) onToggleDnd?.let { click ->
                 RadioModeButton(Modifier, dnd, !isTransmitting && dndChangeEnabled,
                     Res.drawable.ic_dnd, stringResource(if (dnd) Res.string.quick_dnd_on else Res.string.quick_dnd_off), click)
@@ -488,7 +515,7 @@ private fun TalkControl(
             style = MaterialTheme.typography.bodyMedium,
             color = if (childMode) Color(0xFF343A40) else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            minLines = 2,
+            minLines = 1,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -507,16 +534,20 @@ private fun TalkControl(
 }
 
 @Composable
-private fun AudioLevelMeter(sample: RadioAudioSample?, status: PttUiStatus, modifier: Modifier = Modifier) {
+private fun AudioLevelMeter(sample: RadioAudioSample?, status: PttUiStatus, historyPlaying: Boolean, modifier: Modifier = Modifier) {
     var fresh by remember(sample) { mutableStateOf(sample?.fresh() == true) }
     LaunchedEffect(sample) {
         delay(250)
         fresh = false
     }
     val tx = status == PttUiStatus.TRANSMITTING || status == PttUiStatus.DIRECT_RECORDING
-    val active = tx || status == PttUiStatus.RECEIVING || (fresh && status == PttUiStatus.READY)
+    val active = tx || historyPlaying || fresh
     val level = if (fresh && active) sample?.level ?: 0f else 0f
-    val color = Color(if (status == PttUiStatus.DIRECT_RECORDING) status.argb else if (tx) PttUiStatus.TRANSMITTING.argb else PttUiStatus.RECEIVING.argb)
+    val color = Color(when {
+        tx -> PttUiStatus.TRANSMITTING.argb
+        historyPlaying -> 0xFF9333EAL
+        else -> PttUiStatus.RECEIVING.argb
+    })
     val neutral = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.15f)
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(22.dp)) {
@@ -532,7 +563,7 @@ private fun AudioLevelMeter(sample: RadioAudioSample?, status: PttUiStatus, modi
                 )
             }
         }
-        Text(if (tx) "TX" else if (active) "RX" else "–",
+        Text(if (tx) "TX" else if (historyPlaying) stringResource(Res.string.audio_meter_playback) else if (active) "RX" else "–",
             style = MaterialTheme.typography.labelSmall,
             color = if (active) color else MaterialTheme.colorScheme.onSurfaceVariant)
     }

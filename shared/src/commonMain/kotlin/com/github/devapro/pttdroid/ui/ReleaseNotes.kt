@@ -17,8 +17,8 @@ import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 
 // Change with each feature release, not with CI build numbers.
-private const val RELEASE_VERSION = "2.3.0"
-private const val NOTES_VERSION = "2.3.0-final"
+private const val RELEASE_VERSION = "2.3.1"
+private const val NOTES_VERSION = "2.3.1"
 
 @Composable
 fun ReleaseNotesOnLaunch(repository: SettingsRepository, enabled: Boolean) {
@@ -45,16 +45,9 @@ private fun ReleaseNotesDialog(onClose: () -> Unit) {
         title = { Text(stringResource(Res.string.release_notes_title) + " · " + RELEASE_VERSION) },
         text = {
             Column(modifier=Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("• " + stringResource(Res.string.release_notes_reliable_group))
-                Text("• " + stringResource(Res.string.release_notes_direct_radio))
-                Text("• " + stringResource(Res.string.release_notes_offline_tx))
-                Text("• " + stringResource(Res.string.release_notes_delivery_history))
-                Text("• " + stringResource(Res.string.release_notes_reliable_dnd))
-                Text("• " + stringResource(Res.string.release_notes_reliable_child))
-                Text("• " + stringResource(Res.string.release_notes_final_audio))
-                Text("• " + stringResource(Res.string.release_notes_final_presence))
-                Text("• " + stringResource(Res.string.release_notes_final_recovery))
-                Text("• " + stringResource(Res.string.release_notes_reliable_requires_server))
+                Text("• " + stringResource(Res.string.release_notes_231_connection))
+                Text("• " + stringResource(Res.string.release_notes_231_layout))
+                Text("• " + stringResource(Res.string.release_notes_231_meter))
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.release_notes_continue)) } })

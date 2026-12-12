@@ -91,7 +91,6 @@ class MultiRxCoordinator(
             if (running.value !== this || !state.value.enabled ||
                 (!source.primary && source !in desired.value)) return@withLock
             onIncoming()
-            _rxMeter.value = RadioAudioSample(pcm)
             if (queue.audio(source, speaker(source, null), pcm, dnd)) receiveCue()
             publish()
         }
@@ -210,7 +209,10 @@ class MultiRxCoordinator(
             run.lock.withLock {
                 if (running.value === run && state.value.enabled && !run.dnd && run.canPlay() &&
                     run.queue.current != null && player.prepare()) {
-                    run.queue.next()?.let { player.play(it.pcm) }
+                    run.queue.next()?.let {
+                        player.play(it.pcm)
+                        _rxMeter.value = RadioAudioSample(it.pcm)
+                    }
                     run.publish()
                 }
             }

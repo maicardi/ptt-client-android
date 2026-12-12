@@ -2,6 +2,7 @@ package com.github.devapro.pttdroid.history
 
 import com.github.devapro.pttdroid.audio.AudioConfig
 import com.github.devapro.pttdroid.audio.VoicePlayerContract
+import com.github.devapro.pttdroid.domain.RadioAudioSample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +35,8 @@ class HistoryPlayback(
 
     private val _playingId = MutableStateFlow<String?>(null)
     val playingId: StateFlow<String?> = _playingId.asStateFlow()
+    private val _meter = MutableStateFlow<RadioAudioSample?>(null)
+    val meter = _meter.asStateFlow()
 
     suspend fun firstUnheard(candidates:List<VoiceRecord>):VoiceRecord? {
         val unread=store.records.first().filter { it.unheard }.associateBy { it.id }
@@ -42,6 +45,7 @@ class HistoryPlayback(
 
     fun play(request: VoiceRecord, onlyIfUnheard:Boolean=false) {
         job?.cancel()
+        _meter.value = null
         job = scope.launch {
             if (!isActive) return@launch
             val record=if(onlyIfUnheard) store.records.first().firstOrNull { it.id==request.id && it.unheard } ?: return@launch else request
@@ -54,7 +58,9 @@ class HistoryPlayback(
             }
             var offset = 0
             while (isActive && offset < pcm.size) {
-                player.play(pcm.copyOfRange(offset, minOf(offset + AudioConfig.FRAME_BYTES, pcm.size)))
+                val frame = pcm.copyOfRange(offset, minOf(offset + AudioConfig.FRAME_BYTES, pcm.size))
+                player.play(frame)
+                _meter.value = RadioAudioSample(frame)
                 offset += AudioConfig.FRAME_BYTES
                 if (offset < pcm.size) delay(FRAME_INTERVAL_MS)
             }
@@ -62,6 +68,7 @@ class HistoryPlayback(
             if (record.unheard || record.delivery?.livePlaybackUnverified==true) delay(FRAME_INTERVAL_MS)
             if (isActive) {
                 if (record.unheard || record.delivery?.livePlaybackUnverified==true) store.markListened(record.id)
+                _meter.value = null
                 _playingId.value = null
             }
         }
@@ -70,6 +77,7 @@ class HistoryPlayback(
     fun stop() {
         job?.cancel()
         job = null
+        _meter.value = null
         _playingId.value = null
         // Cancelling the pump only stops *future* writes — the frames already handed to the
         // player sit in its queue and device buffer and play out regardless (a record the user

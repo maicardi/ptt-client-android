@@ -167,6 +167,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val rxState by multiRx.state.collectAsState()
         val txMeter by controller.txMeter.collectAsState()
         val primaryMeter by controller.rxMeter.collectAsState()
+        val playbackMeter by controller.playbackMeter.collectAsState()
         val multiMeter by multiRx.rxMeter.collectAsState()
         var showRx by remember { mutableStateOf(false) }
         var rxPin by remember { mutableStateOf<ChannelAccessIssue?>(null) }
@@ -254,7 +255,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
         MainScreen(
             state = state,
             txMeter = txMeter,
-            rxMeter = if (rxState.enabled) multiMeter else primaryMeter,
+            rxMeter = if (state.ptt.isReceivingDirect || !rxState.enabled) primaryMeter else multiMeter,
+            playbackMeter = playbackMeter,
             endpoint = "${settings.serverHost}:${settings.serverPort}",
             snackbarHostState = effects.snackbarHostState,
             onAction = viewModel::onAction,

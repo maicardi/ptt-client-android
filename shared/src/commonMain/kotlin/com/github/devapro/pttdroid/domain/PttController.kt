@@ -91,6 +91,7 @@ class PttController(
     val txMeter = _txMeter.asStateFlow()
     private val _rxMeter = MutableStateFlow<RadioAudioSample?>(null)
     val rxMeter = _rxMeter.asStateFlow()
+    val playbackMeter = historyPlayback.meter
 
     private var deliveryJob: Job? = null
     private var directLiveJob:Job?=null
@@ -827,10 +828,12 @@ class PttController(
                     // silenced rather than ducked, and the rest of the transmission is heard.
                     stopHistoryPlayback()
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
-                        _rxMeter.value = RadioAudioSample(event.pcm)
                         val audible=!audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect && !_state.value.isTransmitting
                         historyCapture.onAudioFrame(event.pcm,audible && livePlaybackReady)
-                        if (audible) player.play(event.pcm)
+                        if (audible && livePlaybackReady) {
+                            player.play(event.pcm)
+                            _rxMeter.value = RadioAudioSample(event.pcm)
+                        } else _rxMeter.value = null
                     }
                 }
 

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import com.github.devapro.pttdroid.data.settings.SettingsRepository
+import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.data.settings.FamilyPin
 import kotlinx.coroutines.launch
 
@@ -81,7 +82,8 @@ class MainViewModel(
                     action is MainAction.SetChannel || action is MainAction.SetAudioOutput ||
                     action is MainAction.SetPlaybackVolume || action is MainAction.SavePlaybackVolume)) {
                 val settings = settingsRepository.settings.first()
-                if (settings.familyPinVerifier.isEmpty() && action == MainAction.InitConnection) return@launch
+                // A family PIN protects child mode, not an enrolled adult radio's connection.
+                if (action == MainAction.InitConnection && connectionBlockedByFamilyMode(settings)) return@launch
                 if (settings.childMode && (action == MainAction.Disconnect ||
                         action is MainAction.SetChannel || action is MainAction.SetAudioOutput ||
                         action is MainAction.SetPlaybackVolume || action is MainAction.SavePlaybackVolume)) return@launch
@@ -97,3 +99,6 @@ class MainViewModel(
         }
     }
 }
+
+internal fun connectionBlockedByFamilyMode(settings: AppSettings): Boolean =
+    settings.childMode && settings.familyPinVerifier.isEmpty()

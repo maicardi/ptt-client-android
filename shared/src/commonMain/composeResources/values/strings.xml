@@ -454,4 +454,8 @@
     <string name="release_notes_final_audio">Adjustable microphone source on Android, TX gain, automatic gain and a local recording/playback test.</string>
     <string name="release_notes_final_presence">Clear group/direct TX selection and refreshed contact presence by device class.</string>
     <string name="release_notes_final_recovery">Improved reconnection and explicit recovery of interrupted recordings.</string>
+    <string name="audio_meter_playback">PLAY</string>
+    <string name="release_notes_231_connection">Fixed automatic and manual connection for adult radios without a family PIN.</string>
+    <string name="release_notes_231_layout">Compact status card and adaptive layout keep Toggle, DND and the meter visible.</string>
+    <string name="release_notes_231_meter">Audio meter now includes history and queued-message playback (purple).</string>
 </resources>

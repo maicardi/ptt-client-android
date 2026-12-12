@@ -73,6 +73,7 @@ class HistoryPlaybackTest {
             // (advanceTimeBy stops just short of the moment it reaches, hence the runCurrent.)
             assertEquals(1, player.played.size)
             assertEquals("r1", playback.playingId.value)
+            assertTrue(playback.meter.value != null, "playback supplies a meter sample")
 
             advanceTimeBy(40)
             testScheduler.runCurrent()
@@ -82,6 +83,7 @@ class HistoryPlaybackTest {
             testScheduler.runCurrent()
             assertEquals(3, player.played.size)
             assertEquals(null, playback.playingId.value, "a finished pump reports nothing playing")
+            assertEquals(null, playback.meter.value)
             assertFalse(playback.isPlaying)
 
             assertEquals(
@@ -103,6 +105,7 @@ class HistoryPlaybackTest {
 
             playback.play(record)
             playback.stop()
+            assertEquals(null, playback.meter.value)
 
             assertEquals(1, player.played.size, "the frame already handed over cannot be recalled")
             assertEquals(

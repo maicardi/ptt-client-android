@@ -434,4 +434,8 @@
     <string name="release_notes_final_audio">Sorgente microfono selezionabile su Android, guadagno TX, AGC e test locale con registrazione e riascolto.</string>
     <string name="release_notes_final_presence">Selettori TX gruppo/diretta più chiari e presenza dei contatti aggiornata per tipo di dispositivo.</string>
     <string name="release_notes_final_recovery">Riconnessione migliorata e recupero esplicito delle registrazioni interrotte.</string>
+    <string name="audio_meter_playback">RIPR.</string>
+    <string name="release_notes_231_connection">Corretta la connessione automatica e manuale delle radio adulte senza PIN famiglia.</string>
+    <string name="release_notes_231_layout">Box di stato compatto e layout adattivo per mantenere visibili Toggle, DND e indicatore audio.</string>
+    <string name="release_notes_231_meter">Indicatore audio anche durante la riproduzione dello storico e degli arretrati (viola).</string>
 </resources>
