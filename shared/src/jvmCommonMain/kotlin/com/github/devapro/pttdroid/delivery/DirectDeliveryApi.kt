@@ -15,13 +15,13 @@ import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.UUID
 
-@Serializable data class DeliveryCapabilities(val version: Int, val direct: Boolean, val group: Boolean, val maxSeconds: Int, val retentionDays: Int,val liveDirect:Boolean=false)
+@Serializable data class DeliveryCapabilities(val version: Int, val direct: Boolean, val group: Boolean, val maxSeconds: Int, val retentionDays: Int,val liveDirect:Boolean=false,val opus:Boolean=false)
 @Serializable data class DirectContact(val nickname: String, val mobile: Boolean, val desktop: Boolean,
     val presenceKnown:Boolean=false,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val recentlyOffline:Boolean=false,val dndState:String?=null,val dndSinceMs:Long?=null,val directUnheardCount:Int?=null)
 @Serializable data class DeliveryUploadAck(val id: String, val sha256: String)
 @Serializable data class IncomingDelivery(val id: String, val slot: String, val createdAt: Long, val sha256: String,
     val bytes: Int, val senderId: String, val destination: String, val kind: String,
-    val senderName: String? = null, val otherClassListened: Boolean = false)
+    val senderName: String? = null, val otherClassListened: Boolean = false,val codec:String=PCM_CODEC)
 @Serializable data class DeliverySlotStatus(val slot: String, val deliveredBy: String?, val deliveredAt: Long?, val listenedAt: Long?)
 @Serializable data class SentDeliveryStatus(val id: String, val expiresAt: Long, val slots: List<DeliverySlotStatus>)
 
@@ -103,17 +103,17 @@ class DirectDeliveryApi {
                 "/group/$channel/"
             }
         }
-        val result=decode<DeliveryUploadAck>(call(HttpMethod.Put,path(m.tenantId)+route+item(m.id),credential,headers,pcm))
+        val result=decode<DeliveryUploadAck>(call(HttpMethod.Put,path(m.tenantId)+(if(m.codec==OPUS_CODEC) "/opus" else "")+route+item(m.id),credential,headers,pcm))
         check(result.id==m.id && result.sha256==queued.sha256) { "Invalid server ACK" }
         return result
     }
     suspend fun pending(tenant: String, credential: TenantCredential): List<IncomingDelivery> =
-        decode(call(HttpMethod.Get,path(tenant)+"/pending",credential))
+        decode(call(HttpMethod.Get,path(tenant)+"/pending",credential,mapOf(DELIVERY_OPUS_HEADER to "1")))
     private fun incomingPath(tenant: String, delivery: IncomingDelivery): String =
         path(tenant)+"/messages/"+item(delivery.id)+"/"+slot(delivery.slot)
     suspend fun audio(tenant: String, credential: TenantCredential, delivery: IncomingDelivery): ByteArray {
-        require(delivery.kind in setOf("DIRECT","GROUP") && delivery.bytes in 2..115200000 && delivery.bytes%2==0)
-        val pcm=call(HttpMethod.Get,incomingPath(tenant,delivery)+"/audio",credential,maxResponse=delivery.bytes)
+        require(delivery.kind in setOf("DIRECT","GROUP") && delivery.bytes in 2..115200000 && (delivery.codec==OPUS_CODEC || delivery.codec==PCM_CODEC && delivery.bytes%2==0))
+        val pcm=call(HttpMethod.Get,incomingPath(tenant,delivery)+"/audio",credential,headers=if(delivery.codec==OPUS_CODEC) mapOf(DELIVERY_OPUS_HEADER to "1") else emptyMap(),maxResponse=delivery.bytes)
         check(pcm.size==delivery.bytes && deliveryDigest(pcm)==delivery.sha256) { "Incomplete or invalid audio" }
         return pcm
     }
