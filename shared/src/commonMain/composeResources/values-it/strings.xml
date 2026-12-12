@@ -459,4 +459,7 @@
     <string name="release_notes_232_history">Cronologia organizzata in Ricevuti, Inviati, In attesa e Interrotti, con ricevute di consegna e ascolto.</string>
     <string name="release_notes_232_presence">Presenza del destinatario diretto, durata DND e messaggi da ascoltare nella schermata principale.</string>
     <string name="release_notes_232_settings">Impostazioni semplificate; amministrazione centrale del server nel portale web.</string>
+    <string name="release_notes_236_opus">Compressione Opus per le comunicazioni dirette e di gruppo con recapito affidabile.</string>
+    <string name="release_notes_236_storage">Meno traffico e registrazioni server compresse, mantenendo integrità audio e ricevute di consegna.</string>
+    <string name="release_notes_236_compat">Compatibilità con server precedenti, registrazioni PCM e client non aggiornati.</string>
 </resources>
