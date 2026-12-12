@@ -16,7 +16,7 @@ class LiveDirectEvidence(
     private val clock:()->Long={System.currentTimeMillis()},
 ) {
     @Serializable private data class Key(val tenant:String,val owner:String,val id:String,val slot:String,val sender:String)
-    @Serializable private data class Proof(val key:Key,val sha:String,val bytes:Int,val at:Long)
+    @Serializable private data class Proof(val key:Key,val sha:String,val bytes:Int,val at:Long,val audioCodec:String=PCM_CODEC)
     private val codec=ListSerializer(Proof.serializer())
     private val json=Json {ignoreUnknownKeys=true}
     private val entries=LinkedHashMap<Key,Proof>()
@@ -33,7 +33,7 @@ class LiveDirectEvidence(
             }
         }
     }
-    private fun valid(p:Proof)=p.bytes in 1280..115_200_000 && p.bytes%1280==0 &&
+    private fun valid(p:Proof)=p.bytes in 3..115_200_000 && (p.audioCodec==OPUS_CODEC || p.audioCodec==PCM_CODEC && p.bytes%1280==0) &&
         p.key.slot in setOf("MOBILE","DESKTOP") && p.key.tenant.isNotBlank() &&
         p.key.owner.isNotBlank() && p.key.id.isNotBlank() && p.key.sender.isNotBlank() &&
         p.sha.matches(Regex("[0-9a-f]{64}"))
@@ -58,10 +58,10 @@ class LiveDirectEvidence(
     @Synchronized fun end(tenant:String,owner:String,id:String,slot:String,sender:String) {
         active.remove(Key(tenant,owner,id,slot,sender))
     }
-    @Synchronized fun remember(tenant:String,owner:String,id:String,slot:String,sender:String,sha:String,bytes:Int) {
+    @Synchronized fun remember(tenant:String,owner:String,id:String,slot:String,sender:String,sha:String,bytes:Int,audioCodec:String=PCM_CODEC) {
         val now=clock()
         val key=Key(tenant,owner,id,slot,sender)
-        val p=Proof(key,sha,bytes,now)
+        val p=Proof(key,sha,bytes,now,audioCodec)
         if(!valid(p))return
         entries.entries.removeIf {now-it.value.at !in 0..retention}
         entries.remove(key)
@@ -74,6 +74,6 @@ class LiveDirectEvidence(
     @Synchronized fun matches(m:StagedDelivery):Boolean {
         if(m.delivery.kind!="DIRECT")return false
         val proof=entries[key(m)] ?: return false
-        return clock()-proof.at in 0..retention && m.delivery.bytes==proof.bytes && m.delivery.sha256==proof.sha
+        return clock()-proof.at in 0..retention && m.delivery.codec==proof.audioCodec && m.delivery.bytes==proof.bytes && m.delivery.sha256==proof.sha
     }
 }
