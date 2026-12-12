@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main, 'feature/multitenant', 'feature/reliable-messaging-v2.3', 'feature/v2.3.2-usability']
+    branches: [main, 'feature/multitenant', 'feature/reliable-messaging-v2.3', 'feature/v2.3.2-usability', 'feature/v2.3.6-opus-delivery']
 
 permissions:
   contents: read
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   multitenant-preview:
-    if: github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/reliable-messaging-v2.3' || github.ref == 'refs/heads/feature/v2.3.2-usability'
+    if: github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/reliable-messaging-v2.3' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
