@@ -36,6 +36,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name != 'push' }}
       - name: Test preview without credentials or distributable packages
         run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache testDebugUnitTest desktopTest :desktopApp:test lintDebug
 
@@ -54,6 +57,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Restore dependency state only; never save caches from a job using signing secrets.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
       - name: Validate archive passphrase (not passed to Gradle)
         env:
           ARCHIVE_PASSPHRASE: ${{ secrets.PTT_FAMILY_TOKEN }}
