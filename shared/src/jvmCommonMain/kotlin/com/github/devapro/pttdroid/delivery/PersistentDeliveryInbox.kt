@@ -32,7 +32,7 @@ class PersistentDeliveryInbox(private val directory: File, private val maxBytes:
         val header=ByteArray(n).also { input.readFully(it) }
         val m=json.decodeFromString(StagedDelivery.serializer(),header.decodeToString())
         val bytes=input.length()-input.filePointer
-        require(bytes==m.delivery.bytes.toLong() && bytes in 2..115200000 && bytes%2==0L)
+        require(bytes==m.delivery.bytes.toLong() && bytes in 2..115200000 && (m.delivery.codec==OPUS_CODEC || m.delivery.codec==PCM_CODEC && bytes%2==0L))
         val pcm=ByteArray(bytes.toInt()).also { input.readFully(it) }
         check(deliveryDigest(pcm)==m.delivery.sha256)
         m to pcm
@@ -52,6 +52,7 @@ class PersistentDeliveryInbox(private val directory: File, private val maxBytes:
 
     @Synchronized fun stage(m: StagedDelivery, pcm: ByteArray): Boolean {
         require(m.delivery.kind in setOf("DIRECT","GROUP") && pcm.size==m.delivery.bytes && deliveryDigest(pcm)==m.delivery.sha256)
+        if(m.delivery.codec==OPUS_CODEC) DeliveryOpus.packets(pcm).count() else require(m.delivery.codec==PCM_CODEC && pcm.size%2==0)
         val staged=file(m,false); val confirmed=file(m,true)
         for (f in listOf(staged,confirmed)) if(f.exists()) {
             val old=read(f).first
