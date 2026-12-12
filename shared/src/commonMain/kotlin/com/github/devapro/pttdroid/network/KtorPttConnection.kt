@@ -88,7 +88,7 @@ class KtorPttConnection : PttConnection {
             http.webSocket(
                 urlString = endpoint.url,
                 request = {
-                    if (codec != null) header("X-PTT-Protocol", "2")
+                    if (codec != null) { header("X-PTT-Protocol", "2"); header("X-PTT-Reliable-Opus","1") }
                     if(endpoint.url.startsWith("wss://ptt.0lim.it/") && !endpoint.receiveOnly)
                         header("X-PTT-Reliable-Group","1")
                     if (endpoint.ignoreSameName) header("X-PTT-Ignore-Same-Name", "1")
@@ -275,6 +275,19 @@ class KtorPttConnection : PttConnection {
                 }
                 false
             }
+    }
+
+    override suspend fun sendOpusPacket(packet: ByteArray): Boolean {
+        require(packet.size in 1..1275)
+        val active=sessionLock.withLock {
+            if(version2 && txFloor?.encoding=="opus") session else null
+        } ?: return false
+        return try {
+            active.send(Frame.Binary(true,packet))
+            diagnostics.update { it.copy(txBytes=it.txBytes+packet.size,txPcmBytes=it.txPcmBytes+1280) }
+            true
+        } catch(e:CancellationException) { throw e }
+        catch(e:Exception) { PttLog.d { "Opus packet send failed" }; false }
     }
 
     fun shutdown() {
