@@ -435,6 +435,50 @@ class PttControllerTest {
         } finally { controller.shutdown() }
     }
 
+    @Test fun directVoxUsesDirectDraftAndEndsOnSilenceWithoutGroupTraffic() = runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val cfg=MutableStateFlow(AppSettings(tenantId="family",voxEnabled=true,voxHangMs=200,antiFeedback=false))
+        val (controller,connection,audio)=harness(this,cfg.value,settingsChanges=cfg,deliverySession=delivery)
+        try {
+            controller.start()
+            controller.selectDirect(delivery.target)
+            advanceTimeBy(110)
+            audio.first.frames.send(voxSpeechFrame())
+            assertTrue(controller.state.value.voxListening)
+            assertFalse(controller.state.value.isRecordingDirect)
+            audio.first.frames.send(voxSpeechFrame())
+            assertTrue(controller.state.value.isRecordingDirect)
+            assertEquals(2,delivery.captured.size)
+            repeat(5) { audio.first.frames.send(ByteArray(AudioConfig.FRAME_BYTES)) }
+            assertFalse(controller.state.value.isRecordingDirect)
+            assertEquals(1,delivery.finished)
+            assertTrue(delivery.groupDestinations.isEmpty())
+            assertTrue(connection.audioFrames.isEmpty())
+            assertTrue(TalkRequest !in connection.sent)
+        } finally { controller.shutdown() }
+    }
+
+    @Test fun directVoxManualHoldAndDisableFinalizeTheDraft() = runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val cfg=MutableStateFlow(AppSettings(tenantId="family",voxEnabled=true,voxHangMs=200,antiFeedback=false))
+        val (controller,connection,audio)=harness(this,cfg.value,settingsChanges=cfg,deliverySession=delivery)
+        try {
+            controller.start()
+            controller.selectDirect(delivery.target)
+            advanceTimeBy(110)
+            repeat(2) { audio.first.frames.send(voxSpeechFrame()) }
+            assertTrue(controller.state.value.isRecordingDirect)
+            controller.requestTalk()
+            repeat(6) { audio.first.frames.send(ByteArray(AudioConfig.FRAME_BYTES)) }
+            assertTrue(controller.state.value.isRecordingDirect)
+            cfg.value=cfg.value.copy(voxEnabled=false)
+            assertFalse(controller.state.value.isRecordingDirect)
+            assertEquals(1,delivery.finished)
+            assertTrue(connection.audioFrames.isEmpty())
+            assertTrue(TalkRequest !in connection.sent)
+        } finally { controller.shutdown() }
+    }
+
     @Test fun grantedVoxContinuesLocallyButNeverStartsOffline() = runTest(UnconfinedTestDispatcher()) {
         val delivery=FakeDelivery()
         val settings=MutableStateFlow(AppSettings(tenantId="family",voxEnabled=true,broadcastStartBipEnabled=false,antiFeedback=false))

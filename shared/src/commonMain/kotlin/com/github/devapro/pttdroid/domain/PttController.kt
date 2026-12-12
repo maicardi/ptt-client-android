@@ -98,6 +98,8 @@ class PttController(
     private val directRxLock=Mutex()
     private var directRxKey:Pair<String,String>?=null
     private var directCaptureJob: Job? = null
+    private val directVoxActive = MutableStateFlow(false)
+    private val directVoxHeld = MutableStateFlow(false)
     private val reliableLiveId=MutableStateFlow<String?>(null)
     private val reliableOnAir=MutableStateFlow(false)
     private data class ReliableVoxGrant(val tenant:String,val channel:Int,val id:String,val created:Long)
@@ -370,6 +372,8 @@ class PttController(
             }
         }
         clientId=null
+        directVoxActive.value=false
+        directVoxHeld.value=false
         stopDirectCapture()
         lastGroupAdmission.value=null
         groupCapabilityJob?.cancel(); groupCapabilityJob=null
@@ -473,7 +477,10 @@ class PttController(
         if(microphoneTestOwner.value!=null) return
         if(directCaptureJob?.isCompleted==false) return
         val direct = _state.value.directTarget
-        if(direct!=null) { startDirectCapture(direct); return }
+        if(direct!=null) {
+            if(directVoxActive.value) directVoxHeld.value=true else startDirectCapture(direct)
+            return
+        }
         val current=_state.value
         if(!current.isConnected && current.offlineGroupReady && audioSettings.value.offlineGroupRecordingEnabled && current.tenantId!=null) {
             startDirectCapture(null,com.github.devapro.pttdroid.network.TenantChannel(current.tenantId,current.channel)); return
@@ -517,6 +524,7 @@ class PttController(
     }
 
     fun releaseTalk() {
+        if(directVoxActive.compareAndSet(true,false)) { directVoxHeld.value=false; return }
         if(reliableVoxGrant.value!=null) {
             // The VOX loop owns the microphone and the final durable flush.
             voxOwnsFloor.value=false
@@ -1230,9 +1238,123 @@ class PttController(
                 captureMutex.withLock {
                     if (voxAllowed() && !manualFloorInUse()) captureVox()
                 }
+            } else {
+                val target = _state.value.directTarget
+                if (target != null && directVoxAllowed(target, false)) captureMutex.withLock {
+                    if (directVoxAllowed(target, false)) captureDirectVox(target)
+                }
             }
             // Avoid repeatedly reopening a failed microphone or a channel that is still busy.
             delay(100)
+        }
+    }
+
+    // Direct VOX owns the same microphone mutex as manual PTT, but never requests a group floor.
+    private fun directVoxAllowed(target: DirectTarget, recording: Boolean): Boolean {
+        val s = _state.value
+        val cfg = audioSettings.value
+        if (microphoneTestOwner.value != null || deliverySession == null ||
+            s.directTarget != target || target !in directContacts.value[target.tenantId].orEmpty() ||
+            directCaptureJob?.isCompleted == false || !cfg.voxEnabled ||
+            (!cfg.voxBackground && !foregroundProvider.isForeground() && !directVoxHeld.value) ||
+            s.isTransmitting || s.isRequestingFloor || s.isReceivingDirect || s.isFloorHeldByOther ||
+            multiRx?.state?.value?.busy == true || historyPlayback.isPlaying || s.historyPlayingId != null ||
+            s.isRecordingDirect != recording || (recording && !directVoxActive.value)) return false
+        val blocked = cfg.antiFeedback && (feedbackAt.value?.elapsedNow()?.inWholeMilliseconds?.let { it < cfg.feedbackHoldMs } ?: false)
+        _feedbackBlocked.value = blocked
+        return !blocked && !((player as? EnhancingVoicePlayer)?.recentlyPlaying() ?: false) &&
+            (lastLivePlayback.value?.elapsedNow()?.inWholeMilliseconds?.let { it >= 1500 } ?: true) &&
+            (recording || !cfg.antiFeedback || (lastLocalTx.value?.elapsedNow()?.inWholeMilliseconds?.let { it >= cfg.feedbackHoldMs } ?: true))
+    }
+
+    private suspend fun captureDirectVox(target: DirectTarget) {
+        val service = deliverySession ?: return
+        val detector = VoxActivity()
+        val guard = FeedbackGuard(confirmFrames = 8)
+        val buffer = VoxPreRoll()
+        var draft: LocalVoiceDraft? = null
+        var ownsRecording = false
+        voxCapturing.value = true
+        try {
+            while(recorder.frames.tryReceive().isSuccess) Unit
+            val initial = audioSettings.value
+            val tx = TxAudioProcessor(initial.txGainDb, initial.txAgcEnabled)
+            recorder.setMicrophoneSource(initial.microphoneSource)
+            recorder.setEchoCancellation(initial.antiFeedback && initial.echoCancellation)
+            resetMicLevel()
+            recorder.start()
+            while(currentCoroutineContext().isActive && directVoxAllowed(target, ownsRecording)) {
+                val raw = withTimeoutOrNull(200) { recorder.frames.receiveCatching().getOrNull() } ?: break
+                if (!directVoxAllowed(target, ownsRecording)) break
+                if (raw.size != AudioConfig.FRAME_BYTES) continue
+                val frame = tx.process(raw)
+                _state.update { it.copy(voxListening = true) }
+                updateMicLevel(frame)
+                val cfg = audioSettings.value
+                val finding = if (cfg.antiFeedback && !directVoxHeld.value) guard.inspect(frame) else null
+                if (finding?.confirmed == true) { markFeedback(); break }
+                val rejected = finding != null && (finding.tonal || (cfg.speechGate && !finding.speechLike))
+                val speech = detector.observe(if (rejected) ByteArray(frame.size) else frame,
+                    thresholdOverride.value ?: cfg.voxSensitivity, ownsRecording)
+                val safe = if (rejected) ByteArray(frame.size) else if (finding != null) guard.suppress(frame, finding) else frame
+                if (!ownsRecording) {
+                    buffer.remember(safe)
+                    if (!speech) continue
+                    // Claim the recording atomically; a concurrent manual press or target change wins.
+                    val before = _state.value
+                    if (!directVoxAllowed(target,false) || before.directTarget != target ||
+                        before.isRecordingDirect || before.isReceiving || before.isTransmitting || before.isRequestingFloor ||
+                        !_state.compareAndSet(before,before.copy(isRecordingDirect=true))) break
+                    ownsRecording = true
+                    directVoxHeld.value = false
+                    directVoxActive.value = true
+                    withContext(NonCancellable) { draft = service.beginDirect(target) }
+                    currentCoroutineContext().ensureActive()
+                    if (!directVoxAllowed(target,true)) break
+                    // Flush the bounded pre-roll to preserve the first syllable.
+                    var accepted = true
+                    while (directVoxAllowed(target,true)) {
+                        val buffered = buffer.next() ?: break
+                        if (draft?.append(buffered) != true) { accepted=false; break }
+                    }
+                    if (!accepted) {
+                        _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
+                        break
+                    }
+                } else {
+                    if (draft?.append(safe) != true) {
+                        _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
+                        break
+                    }
+                }
+                _state.update { it.copy(isDirectOnAir=draft?.isLive==true) }
+                _txMeter.value = RadioAudioSample(safe)
+                if (!directVoxHeld.value && detector.quietMs >= cfg.voxHangMs) break
+            }
+        } catch(e: CancellationException) { throw e }
+        catch(e: Exception) {
+            PttLog.w(e) { "Direct VOX recording failed" }
+            _state.update { it.copy(lastError="Local recording failed") }
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { recorder.stop() }
+                try { draft?.finish() }
+                catch(e: Exception) {
+                    PttLog.w(e) { "Direct VOX finalization failed" }
+                    _state.update { it.copy(lastError="Local recording could not be finalized") }
+                }
+                if (ownsRecording) {
+                    directVoxActive.value=false
+                    directVoxHeld.value=false
+                    lastLocalTx.value=TimeSource.Monotonic.markNow()
+                    _txMeter.value=null
+                    _state.update { it.copy(isRecordingDirect=false,isDirectOnAir=false) }
+                }
+                while(recorder.frames.tryReceive().isSuccess) Unit
+                voxCapturing.value=false
+                resetMicLevel()
+                _state.update { it.copy(voxListening=false) }
+            }
         }
     }
 
