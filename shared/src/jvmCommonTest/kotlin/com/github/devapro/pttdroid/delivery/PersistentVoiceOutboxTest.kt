@@ -56,7 +56,7 @@ class PersistentVoiceOutboxTest {
     @Test fun interruptedDraftRequiresOriginalOwnerAndExplicitChoice() {
         val dir=Files.createTempDirectory("voice-recovery-owner").toFile()
         try {
-            val m=message()
+            val m=message().copy(serverKey=DirectDeliveryApi.SERVER_KEY)
             val out=PersistentVoiceOutbox(dir)
             out.begin(m)
             assertTrue(out.append(m.id,ByteArray(1280){3}))
