@@ -54,4 +54,7 @@ interface PttConnection {
 
     /** Sends one audio frame as a binary frame. Returns false if not currently connected. */
     suspend fun sendAudio(pcm: ByteArray): Boolean
+
+    /** Exact already-encoded packet from the reliable outbox. Never encode it a second time. */
+    suspend fun sendOpusPacket(packet: ByteArray): Boolean = false
 }
