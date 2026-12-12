@@ -21,7 +21,7 @@ import java.security.MessageDigest
 @Serializable internal data class DirectLivePacket(
     val type:String,val id:String="",val recipient:String="",val createdAt:Long=0,
     val senderId:String="",val senderName:String="",val slot:String="",val pcm:String="",
-    val sequence:Int=0,val recipients:Int=0,
+    val sequence:Int=0,val recipients:Int=0,val codec:String=PCM_CODEC,
 )
 
 /** Best-effort live path, independent of durable upload. Never blocks microphone capture. */
@@ -32,9 +32,10 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     private class Peer(val tenant:String,val credential:TenantCredential) {
         val queue=Channel<DirectLivePacket>(64)
         var ready=false
+        var opus=false
         var send:LiveSend?=null
     }
-    class LiveSend internal constructor(private val enqueue:(DirectLivePacket)->Boolean,val id:String) {
+    class LiveSend internal constructor(private val enqueue:(DirectLivePacket)->Boolean,val id:String,private val codec:String) {
         private var sequence=0
         private val onAir=MutableStateFlow(false)
         val isLive get()=onAir.value
@@ -43,7 +44,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         @Synchronized internal fun lost() { finished=true;onAir.value=false }
         @Synchronized fun frame(pcm:ByteArray) {
             if(finished) return
-            if(!enqueue(DirectLivePacket("frame",id,pcm=Base64.getEncoder().encodeToString(pcm),sequence=sequence++))) lost()
+            if(!enqueue(DirectLivePacket("frame",id,pcm=Base64.getEncoder().encodeToString(pcm),sequence=sequence++,codec=codec))) lost()
         }
         @Synchronized fun finish() {
             if(!finished) enqueue(DirectLivePacket("end",id))
@@ -54,14 +55,14 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         desired.value=if(credential==null) emptyMap() else tenants.associateWith { credential }
     }
     @Synchronized fun begin(m:OutgoingVoice):LiveSend? {
-        val p=peers[m.tenantId]?.takeIf{it.ready && it.credential.deviceId==m.senderDeviceId && it.send==null} ?: return null
+        val p=peers[m.tenantId]?.takeIf{it.ready && it.credential.deviceId==m.senderDeviceId && it.send==null && (m.codec==PCM_CODEC || it.opus)} ?: return null
         val send=LiveSend({ packet ->
             val ok=p.queue.trySend(packet).isSuccess
             if(!ok) p.queue.cancel()
             ok
-        },m.id)
+        },m.id,m.codec)
         p.send=send
-        if(!p.queue.trySend(DirectLivePacket("start",m.id,m.destination,m.createdAtMs)).isSuccess) {
+        if(!p.queue.trySend(DirectLivePacket("start",m.id,m.destination,m.createdAtMs,codec=m.codec)).isSuccess) {
             p.send=null;p.queue.cancel();return null
         }
         return send
@@ -76,7 +77,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     @Synchronized private fun started(p:Peer,packet:DirectLivePacket) {
         p.send?.takeIf{it.id==packet.id}?.audience(packet.recipients)
     }
-    @Synchronized private fun ready(p:Peer) { if(peers[p.tenant]===p)p.ready=true }
+    @Synchronized private fun ready(p:Peer,packet:DirectLivePacket) { if(peers[p.tenant]===p){p.ready=true;p.opus=packet.codec==OPUS_CODEC} }
     @Synchronized private fun ended(p:Peer,id:String) {
         if(p.send?.id==id){p.send?.lost();p.send=null}
     }
@@ -101,6 +102,8 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     private class Preview(val begin:DirectLivePacket) {
         val digest=MessageDigest.getInstance("SHA-256")
         var frames=0
+        var bytes=0
+        val decoder=if(begin.codec==OPUS_CODEC) DeliveryOpus.Decoder() else null
         var audible=true
     }
     private suspend fun connect(tenant:String,credential:TenantCredential,receive:suspend (DirectLiveEvent)->Boolean) {
@@ -110,7 +113,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         var preview:Preview?=null
         try {
             http.webSocket(urlString="wss://ptt.0lim.it/api/v3/tenants/$tenant/delivery/live",
-                request={header(PttEndpoint.TOKEN_HEADER,credential.token)}) {
+                request={header(PttEndpoint.TOKEN_HEADER,credential.token);header(DELIVERY_OPUS_HEADER,"1")}) {
                 attach(peer)
                 val writer=launch {
                     try {
@@ -125,10 +128,11 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                         if(frame !is Frame.Text || frame.data.size>4096) break
                         val p=json.decodeFromString(DirectLivePacket.serializer(),frame.readText())
                         when(p.type) {
-                            "ready"->ready(peer)
+                            "ready"->ready(peer,p)
                             "started","audience"->started(peer,p)
                             "begin"->{
                                 require(preview==null && UUID.fromString(p.id).toString()==p.id && p.slot in setOf("MOBILE","DESKTOP"))
+                                require(p.codec in setOf(PCM_CODEC,OPUS_CODEC))
                                 val v=Preview(p)
                                 preview=v
                                 evidence.begin(tenant,credential.deviceId,p.id,p.slot,p.senderId)
@@ -137,9 +141,11 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                             "frame"->{
                                 val v=preview ?: break
                                 require(p.id==v.begin.id && p.sequence==v.frames && p.pcm.length<=1720 && v.frames<90000)
-                                val pcm=Base64.getDecoder().decode(p.pcm)
-                                require(pcm.size==1280)
-                                v.digest.update(pcm);v.frames++
+                                require(p.codec==v.begin.codec)
+                                val payload=Base64.getDecoder().decode(p.pcm)
+                                val canonical=if(p.codec==OPUS_CODEC) DeliveryOpus.frame(payload) else payload.also { require(it.size==1280) }
+                                val pcm=v.decoder?.decode(payload) ?: payload
+                                v.digest.update(canonical);v.bytes+=canonical.size;v.frames++
                                 if(!receive(DirectLiveEvent(tenant,p.id,"frame",v.begin.senderName,pcm)))v.audible=false
                             }
                             "end"->{
@@ -149,7 +155,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                                 if(completed && v.audible && v.frames>0 && v.frames==p.sequence) {
                                     val sha=v.digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
                                     withContext(Dispatchers.IO) {
-                                        evidence.remember(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId,sha,v.frames*1280)
+                                        evidence.remember(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId,sha,v.bytes,v.begin.codec)
                                     }
                                 }
                                 evidence.end(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId)
