@@ -1,6 +1,7 @@
 package com.github.devapro.pttdroid.features.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,7 +80,7 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
             LaunchedEffect(Unit) { sessions.logout(); exit.onClose() }
             return
         }
-        SettingsScreen(
+        CompositionLocalProvider(LocalMicrophoneTestController provides controller) { SettingsScreen(
             tenantAdminActive = adminLease != null && settings?.childMode == false,
             childModePanel = if (settings?.childMode == false && com.github.devapro.pttdroid.data.settings.FamilyPin.supported) ({ ChildModeSettings(repository, settings?.familyPinVerifier.isNullOrEmpty()) {
                 sessions.logout()
@@ -111,6 +112,6 @@ class SettingsScreenFactoryImpl : SettingsScreenFactory {
                 viewModel.onAction(action)
                 if (action is SettingsAction.Close) exit.onClose()
             },
-        )
+        ) }
     }
 }

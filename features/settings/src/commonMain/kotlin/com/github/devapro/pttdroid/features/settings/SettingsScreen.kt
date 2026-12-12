@@ -56,10 +56,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -111,6 +116,7 @@ import org.jetbrains.compose.resources.stringResource
  * [SettingsFormState] is the single source of truth now, seeded once when Settings is opened.
  */
 val LocalDesktopShortcutSettings = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+internal val LocalMicrophoneTestController=staticCompositionLocalOf<com.github.devapro.pttdroid.domain.PttController?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -677,6 +683,7 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
         Slider(value=form.txGainDb.toFloat(),onValueChange={edit(SettingsEdit.TxGain(it.roundToInt()))},valueRange=-12f..24f,steps=35)
         ToggleRow(stringResource(Res.string.tx_agc),stringResource(Res.string.tx_agc_summary),form.txAgcEnabled,{edit(SettingsEdit.TxAgc(it))})
         TextButton(onClick={edit(SettingsEdit.ResetMic)}) { Text(stringResource(Res.string.mic_reset)) }
+        MicrophoneDiagnostic(form)
     }
     SectionCard(title = stringResource(Res.string.rx_audio_title)) {
         ToggleRow(stringResource(Res.string.rx_agc), stringResource(Res.string.rx_agc_summary),
@@ -710,6 +717,32 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
         ToggleRow(stringResource(Res.string.vox_background), stringResource(Res.string.vox_background_summary),
             form.voxBackground, { edit(SettingsEdit.VoxBackground(it)) })
     }
+}
+
+@Composable
+private fun MicrophoneDiagnostic(form:SettingsFormState) {
+    val controller=LocalMicrophoneTestController.current ?: return
+    val scope=rememberCoroutineScope()
+    var job by remember { mutableStateOf<Job?>(null) }
+    var running by remember { mutableStateOf(false) }
+    var replay by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var level by remember { mutableStateOf(-60f) }
+    val radio by controller.state.collectAsState()
+    Text(stringResource(Res.string.mic_test_notice),style=MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth().height(22.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+        val n=((level+60)/60*16).roundToInt().coerceIn(0,16)
+        repeat(16) { i -> Box(Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(3.dp)).background(if(i<n) when { i>=14->Color(0xFFD23C36);i>=11->Color(0xFFDB7900);else->Color(0xFF16803C) } else MaterialTheme.colorScheme.surfaceVariant)) }
+    }
+    Text(stringResource(Res.string.mic_test_level,level.roundToInt()),style=MaterialTheme.typography.bodySmall)
+    OutlinedButton(enabled=running || (!radio.isReceiving && !radio.isTransmitting && !radio.isRecordingDirect && !radio.isRequestingFloor),onClick={
+        if(running) job?.cancel() else {
+            running=true;failed=false;replay=false
+            job=scope.launch { try { failed=!controller.testMicrophone(form.toSettings(),{level=it},{replay=true}) } finally { running=false;replay=false;level=-60f } }
+        }
+    }) { Text(stringResource(if(running) Res.string.mic_test_stop else Res.string.mic_test_start)) }
+    if(running) Text(stringResource(if(replay) Res.string.mic_test_replay else Res.string.mic_test_record))
+    if(failed) Text(stringResource(Res.string.mic_test_unavailable),color=MaterialTheme.colorScheme.error)
 }
 
 /** The start-of-transmission bip toggle. */

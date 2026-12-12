@@ -129,6 +129,60 @@ class PttController(
     private val audioSettings = MutableStateFlow(AppSettings())
     // Both paths share a single microphone. A manual press can preempt idle VOX capture.
     private val captureMutex = Mutex()
+    private val microphoneTestOwner=MutableStateFlow<Job?>(null)
+    private val microphoneTestPlaying=MutableStateFlow(false)
+    private fun cancelMicrophoneTest() {
+        microphoneTestOwner.value?.cancel()
+        if(microphoneTestPlaying.compareAndSet(true,false)) player.stop()
+    }
+
+    /** Local-only three-second diagnostic. Never acquires a floor, creates history, or uploads. */
+    suspend fun testMicrophone(settings:AppSettings,onLevel:(Float)->Unit,onReplay:()->Unit):Boolean {
+        val owner=currentCoroutineContext()[Job] ?: return false
+        fun busy():Boolean { val s=_state.value;return s.isTransmitting || s.isRequestingFloor || s.isRecordingDirect || s.isReceiving || historyPlayback.isPlaying || multiRx?.state?.value?.busy==true }
+        if(settingsProvider().childMode || busy() || !microphoneTestOwner.compareAndSet(null,owner)) return false
+        val samples=ArrayList<ByteArray>(75)
+        try {
+            captureMutex.withLock {
+                if(busy()) return false
+                val tx=TxAudioProcessor(settings.txGainDb,settings.txAgcEnabled)
+                while(recorder.frames.tryReceive().isSuccess) Unit
+                recorder.setMicrophoneSource(settings.microphoneSource)
+                recorder.setEchoCancellation(false)
+                try {
+                    recorder.start()
+                    withTimeoutOrNull(4500) {
+                        while(samples.size<75) {
+                            val raw=recorder.frames.receiveCatching().getOrNull() ?: break
+                            if(raw.size!=AudioConfig.FRAME_BYTES) continue
+                            val frame=tx.process(raw)
+                            samples.add(frame.copyOf())
+                            onLevel((20*log10(PcmLevel.rms(frame).coerceAtLeast(0.001))).toFloat().coerceIn(-60f,0f))
+                        }
+                    }
+                } finally { recorder.stop();while(recorder.frames.tryReceive().isSuccess) Unit }
+            }
+            currentCoroutineContext().ensureActive()
+            if(samples.isEmpty() || busy() || !player.prepare()) return false
+            onReplay()
+            microphoneTestPlaying.value=true
+            for(frame in samples) {
+                currentCoroutineContext().ensureActive()
+                if(busy()) return false
+                player.play(frame)
+                delay(40)
+            }
+            // Give the native output tail a chance to drain without waking VOX.
+            withTimeoutOrNull(2000) { while(player.hasPendingPlayback()) delay(40) }
+            return true
+        } catch(e:CancellationException) { throw e }
+        catch(e:Exception) { PttLog.w(e) { "Local microphone test failed" };return false }
+        finally {
+            if(microphoneTestPlaying.compareAndSet(true,false)) player.stop()
+            microphoneTestOwner.compareAndSet(owner,null)
+            onLevel(-60f)
+        }
+    }
     private val voxCapturing = MutableStateFlow(false)
     private val voxOwnsFloor = MutableStateFlow(false)
     private val voxManualHold = MutableStateFlow(false)
@@ -195,6 +249,7 @@ class PttController(
         if (settingsChanges != null) multiRx?.start(settingsChanges,
             canPlay = { !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !_state.value.isReceivingDirect && !historyPlayback.isPlaying },
             onIncoming = {
+                cancelMicrophoneTest()
                 if (voxOwnsFloor.value && !voxManualHold.value && (reliableVoxGrant.value==null || reliableOnAir.value)) releaseTalk()
                 stopHistoryPlayback()
             },
@@ -231,7 +286,7 @@ class PttController(
                     val ready=service.sync(settingsProvider())
                     val settings=settingsProvider()
                     val current=_state.value
-                    if(settings.tenantId!=null && !settings.doNotDisturb && !current.isTransmitting &&
+                    if(microphoneTestOwner.value==null && settings.tenantId!=null && !settings.doNotDisturb && !current.isTransmitting &&
                         !current.isRequestingFloor && !current.isRecordingDirect && !current.isReceivingDirect && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
                         multiRx?.state?.value?.busy!=true) {
                         ready.firstOrNull()?.let { record ->
@@ -279,6 +334,7 @@ class PttController(
     fun stop() = stopInternal(false)
 
     private fun stopInternal(preserveRx: Boolean) {
+        cancelMicrophoneTest()
         val oldAdmission=lastGroupAdmission.value
         val oldSession=clientId
         if(oldAdmission!=null && oldSession!=null && deliverySession!=null &&
@@ -390,6 +446,7 @@ class PttController(
      * confirming it is ours, so two people pressing at once cannot both transmit.
      */
     fun requestTalk() {
+        if(microphoneTestOwner.value!=null) return
         if(directCaptureJob?.isCompleted==false) return
         val direct = _state.value.directTarget
         if(direct!=null) { startDirectCapture(direct); return }
@@ -553,7 +610,7 @@ class PttController(
         val key=event.tenant to event.id
         fun allowed():Boolean {
             val s=_state.value
-            return directLiveJob?.isActive==true && !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
+            return microphoneTestOwner.value==null && directLiveJob?.isActive==true && !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
                 !s.isRecordingDirect && !s.isFloorHeldByOther && !historyPlayback.isPlaying &&
                 multiRx?.state?.value?.busy!=true
         }
@@ -604,6 +661,7 @@ class PttController(
      * direction — live audio always outranks history, and the floor states are what say when.
      */
     fun playNextBacklog() {
+        if(microphoneTestOwner.value!=null) return
         val current=_state.value
         if(current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceiving ||
             historyPlayback.isPlaying || multiRx?.state?.value?.busy==true) return
@@ -617,6 +675,7 @@ class PttController(
     }
 
     fun playHistory(record: VoiceRecord) {
+        if(microphoneTestOwner.value!=null) return
         val current = _state.value
         if (current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceivingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
         automaticHistoryId = null
@@ -735,6 +794,7 @@ class PttController(
                 }
 
                 is ConnectionEvent.Audio -> {
+                    cancelMicrophoneTest()
                     interruptDirectRx()
                     markInbound()
                     lastLivePlayback.value = TimeSource.Monotonic.markNow()
@@ -897,7 +957,7 @@ class PttController(
         _state.update { it.copy(activeEncoding = floor.encoding.takeIf { floor.holderId != null }, nextEncoding = if (floor.holderId == null && it.protocolVersion == 2 && it.nextEncoding != null) floor.encoding else it.nextEncoding) }
         val heldByUs = floor.isSelf
         val heldBySomeone = floor.holderId != null
-        if(heldBySomeone) interruptDirectRx()
+        if(heldBySomeone) { cancelMicrophoneTest();interruptDirectRx() }
 
         // The capture reads the same messages the state machine does — it is a second observer of
         // the floor, not a participant in granting it.
@@ -1114,6 +1174,7 @@ class PttController(
     }
 
     private fun voxAllowed(): Boolean {
+        if(microphoneTestOwner.value!=null) return false
         val s = _state.value
         val cfg = audioSettings.value
         if(reliableVoxGrant.value!=null) {

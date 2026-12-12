@@ -424,4 +424,11 @@
     <string name="history_recover_warning">Inviare l’audio salvato prima dell’interruzione alla destinazione originale? La registrazione potrebbe essere incompleta.</string>
     <string name="history_discard_warning">Eliminare definitivamente questa registrazione locale interrotta?</string>
     <string name="history_draft_failed">Impossibile gestire la registrazione interrotta.</string>
+    <string name="mic_test_notice">Test locale: parla per tre secondi, poi riascolta. Nulla viene trasmesso o conservato.</string>
+    <string name="mic_test_level">Livello TX: %1$d dBFS</string>
+    <string name="mic_test_start">Test microfono</string>
+    <string name="mic_test_stop">Interrompi test</string>
+    <string name="mic_test_replay">Riascolto registrazione</string>
+    <string name="mic_test_record">Registrazione… parla ora</string>
+    <string name="mic_test_unavailable">Microfono non disponibile o radio occupata.</string>
 </resources>

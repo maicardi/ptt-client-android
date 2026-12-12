@@ -444,4 +444,11 @@
     <string name="history_recover_warning">Send the audio saved before the interruption to its original destination? The recording may be incomplete.</string>
     <string name="history_discard_warning">Permanently discard this local interrupted recording?</string>
     <string name="history_draft_failed">Could not resolve the interrupted recording.</string>
+    <string name="mic_test_notice">Local test: speak for three seconds, then listen. Nothing is transmitted or stored.</string>
+    <string name="mic_test_level">TX level: %1$d dBFS</string>
+    <string name="mic_test_start">Test microphone</string>
+    <string name="mic_test_stop">Stop test</string>
+    <string name="mic_test_replay">Playing recording</string>
+    <string name="mic_test_record">Recording… speak now</string>
+    <string name="mic_test_unavailable">Microphone unavailable or radio busy.</string>
 </resources>
