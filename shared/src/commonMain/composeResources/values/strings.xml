@@ -516,4 +516,8 @@
     <string name="account_guest_direct">Direct user</string>
     <string name="account_guest_hours">Access duration (hours)</string>
     <string name="account_guest_target">Destination</string>
+    <string name="release_notes_240_identity">Named accounts and single-use eight-character activation codes.</string>
+    <string name="release_notes_240_devices">Associate and revoke personal devices; memberships follow the account.</string>
+    <string name="release_notes_240_web">Web client for registered users and guests, with optional PWA installation.</string>
+    <string name="release_notes_240_admin">Global administration moves to the web portal; tenant administrators retain delegated controls.</string>
 </resources>
