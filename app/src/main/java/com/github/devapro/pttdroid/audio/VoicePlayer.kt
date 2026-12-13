@@ -99,7 +99,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
     }
     override fun configurePriority(settings:AppSettings){priority.configure(settings);refreshLevel()}
     override fun setPreferredVolume(volume:Float){priority.setTarget(volume);refreshLevel()}
-    override fun commitVolume(volume:Float){priority.commitManual(volume);refreshLevel()}
+    override fun commitVolume(volume:Float){priority.commitTarget(volume);refreshLevel()}
     override fun interruptPriority(){priority.interrupt()}
     override fun setCallBlocked(blocked:Boolean){
         if(callBlocked==blocked)return
