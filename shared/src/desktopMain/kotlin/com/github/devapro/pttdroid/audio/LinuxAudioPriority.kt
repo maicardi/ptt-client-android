@@ -21,7 +21,7 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
     val callActivity=call.asStateFlow()
     @Volatile private var detectCalls=false
     private var monitor:Job?=null
-    private var subscriber:Process?=null
+    @Volatile private var subscriber:Process?=null
     private data class Sink(val name:String,val index:Int,val values:List<Int>,val muted:Boolean,val port:String)
     private fun deadline(ms:Long=250)=System.nanoTime()+ms*1_000_000L
     private fun command(end:Long,vararg args:String):String? {
@@ -118,6 +118,7 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
             }
         }
     }
+    fun close(){monitor?.cancel();subscriber?.destroy()}
     override fun acquire(settings:AppSettings,target:Float):AudioPriorityLease? {
         // A slow DBus player or mixer must not hold up the beginning of a radio message.
         val end=deadline(100)
