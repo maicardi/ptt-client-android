@@ -47,12 +47,14 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
                     var existing = credential
                     if (existing == null) {
                         if (!vault.canStore()) { error = Res.string.invite_storage_failed; return@withContext }
-                        existing = api.activate(code, name)
+                        existing = if (normalizeShortInvite(code) != null) api.activateNamed(code) else api.activate(code, name)
                         if (!vault.store(existing)) { error = Res.string.invite_storage_failed; return@withContext }
                         credential = existing
                         code = ""
                     }
                     val enrolled = checkNotNull(existing)
+                    val profile = try { api.myUser(enrolled.token) } catch (e: TenantApiException) { if (e.status == 404) null else throw e }
+                    if (profile != null) name = profile.user.name
                     val access = api.memberships(enrolled.token)
                     val selected = access.firstNotNullOfOrNull { row ->
                         val catalog = api.catalog(enrolled.token, row.tenant.id)
@@ -80,7 +82,7 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
                 Text(stringResource(Res.string.invite_setup_title), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(Res.string.invite_setup_hint))
                 if (credential == null) {
-                    OutlinedTextField(name, { name = it.take(AppSettings.MAX_NAME_LENGTH) }, label = { Text(stringResource(Res.string.settings_display_name)) }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (code.length == 43 && normalizeShortInvite(code) == null) OutlinedTextField(name, { name = it.take(AppSettings.MAX_NAME_LENGTH) }, label = { Text(stringResource(Res.string.settings_display_name)) }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(code, { code = it.trim().take(43) }, label = { Text(stringResource(Res.string.tenant_code)) }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth())
                     InviteScanButton(!busy) { scanned ->
                         if (validInviteCode(scanned)) { code = scanned; error = null }
@@ -89,7 +91,7 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
                 }
                 if (busy || !loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                Button(onClick = ::activate, enabled = loaded && !busy && (credential != null || (name.isNotBlank() && validInviteCode(code))), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = ::activate, enabled = loaded && !busy && (credential != null || (validInviteCode(code) && (normalizeShortInvite(code) != null || name.isNotBlank()))), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (credential == null) Res.string.tenant_activate else Res.string.invite_retry))
                 }
                 TextButton(onClick = onCustom, enabled = !busy) { Text(stringResource(Res.string.invite_custom)) }
