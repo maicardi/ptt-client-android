@@ -31,14 +31,13 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
-enum class TenantPanelSection { ALL, ACCESS, SUPER_ADMIN, TENANTS, CHANNELS }
+enum class TenantPanelSection { ALL, ACCESS, TENANTS, CHANNELS }
 
 @Composable
 internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: String, desktop: Boolean, section: TenantPanelSection, onUseTenant: suspend (TenantChannel, String) -> Boolean) {
     val accessPage = section == TenantPanelSection.ALL || section == TenantPanelSection.ACCESS
     val radioPage = section == TenantPanelSection.ACCESS
-    val delegatedPage = section == TenantPanelSection.ALL
-    val adminPage = section == TenantPanelSection.SUPER_ADMIN
+    val delegatedPage = !radioPage
     val tenantsPage = section == TenantPanelSection.ALL || section == TenantPanelSection.TENANTS
     val channelsPage = section == TenantPanelSection.ALL || section == TenantPanelSection.CHANNELS
     val api = remember { TenantApi() }
@@ -69,10 +68,6 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     var adminPinConfigured by remember { mutableStateOf<Boolean?>(null) }
     var pinConfirm by remember { mutableStateOf("") }
     var adminPin by remember { mutableStateOf("") }
-    var superToken by remember { mutableStateOf("") }
-    val superLogin = adminPage
-    var savedSuperToken by remember { mutableStateOf<String?>(null) }
-    var newTenantName by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun perform(block: suspend () -> Unit) {
@@ -96,9 +91,6 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     LaunchedEffect(Unit) {
         try {
             credential = vault.read()
-            if (desktop && adminPage) {
-                savedSuperToken = vault.readSuperAdminToken()
-            }
         }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = Res.string.tenant_storage_failed }
@@ -115,9 +107,8 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         if (lease == null) { issued = null; confirm = null }
     }
     LaunchedEffect(credential, lease, revision) {
-        val active = lease?.takeUnless { (radioPage || delegatedPage) && it.superAdmin || radioPage }
+        val active = lease?.takeUnless { it.superAdmin || radioPage }
         try {
-            if (adminPage) return@LaunchedEffect
             credential?.let {
                 accesses = api.memberships(it.token)
                 if (radioPage) {
@@ -128,10 +119,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                     adminPinConfigured = api.adminPinConfigured(it.token)
                 }
             }
-            tenants = if (active?.superAdmin == true && (!accessPage || desktop)) {
-                api.allTenants(active.token, active.session).filter { !accessPage || !it.suspended }
-            } else accesses.map { row -> row.tenant }
-            if (delegatedPage || (!accessPage && active?.superAdmin != true)) tenants = tenants.filter { row -> accesses.any { it.tenant.id == row.id && (it.role == TenantRole.ADMIN || it.mayInvite) } }
+            tenants = accesses.map { it.tenant }.filter { row -> !delegatedPage || accesses.any { it.tenant.id == row.id && it.role == TenantRole.ADMIN } }
             if (selected !in tenants.map { it.id }) selected = tenants.firstOrNull()?.id
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = Res.string.tenant_unavailable }
@@ -143,14 +131,11 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             catalog = null; devices = emptyList(); invites = emptyList(); audit = emptyList()
             return@LaunchedEffect
         }
-        val active = lease?.takeUnless { (radioPage || delegatedPage) && it.superAdmin || radioPage }
-        val token = if (accessPage && section != TenantPanelSection.ALL) {
-            if (desktop && active?.superAdmin == true && accesses.none { it.tenant.id == id }) active.token
-            else credential?.token ?: return@LaunchedEffect
-        } else active?.token ?: credential?.token ?: return@LaunchedEffect
+        val active = lease?.takeUnless { it.superAdmin || radioPage }
+        val token = credential?.token ?: return@LaunchedEffect
         try {
             if (accessPage || channelsPage || tenantsPage) catalog = api.catalog(token, id)
-            if (tenantsPage && active != null && (active.superAdmin || accesses.any { it.tenant.id == id && it.role == TenantRole.ADMIN })) {
+            if (tenantsPage && active != null && (accesses.any { it.tenant.id == id && it.role == TenantRole.ADMIN })) {
                 val refreshedDevices = api.devices(active.token, active.session, id)
                 val refreshedInvites = api.invites(active.token, active.session, id)
                 val refreshedAudit = api.audit(active.token, active.session, id)
@@ -160,11 +145,10 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         catch (_: Exception) { error = Res.string.tenant_failed }
     }
 
-    val active = lease?.takeUnless { (radioPage || delegatedPage) && it.superAdmin || radioPage }
-    val directRadio = desktop && accessPage && active?.superAdmin == true
+    val active = lease?.takeUnless { it.superAdmin || radioPage }
     val current = tenants.firstOrNull { it.id == selected }
     val access = accesses.firstOrNull { it.tenant.id == selected }
-    val canAdmin = active != null && (active.superAdmin || access?.role == TenantRole.ADMIN)
+    val canAdmin = active != null && access?.role == TenantRole.ADMIN
     val canInvite = active != null && current != null && !current.suspended &&
         canAdmin
 
@@ -174,15 +158,12 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             Text(stringResource(Res.string.tenant_this_device) + " · " + own.deviceId.take(8), style = MaterialTheme.typography.titleSmall)
             Text(remember { localDeviceDescription().label() }, style = MaterialTheme.typography.bodySmall)
         }
-        if (radioPage) Text(stringResource(if (directRadio) Res.string.tenant_own_radio_hint else Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
+        if (radioPage) Text(stringResource(Res.string.tenant_preview_note), style = MaterialTheme.typography.bodySmall)
         // A fixed slot avoids moving the entire page when an operation starts/finishes.
         Box(Modifier.fillMaxWidth().height(4.dp)) {
             if (!loaded || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        if (directRadio && credential == null) {
-            OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-        }
         if (radioPage && profile != null && credential != null) {
             val own = checkNotNull(credential)
             val snapshot = checkNotNull(profile)
@@ -218,7 +199,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             }
             HorizontalDivider()
         }
-        if (!directRadio && radioPage && (credential == null || profile == null)) {
+        if (radioPage && (credential == null || profile == null)) {
             Text(stringResource(Res.string.tenant_activation), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(code, { code = it.trim().take(43) }, label = { Text(stringResource(Res.string.tenant_code)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (credential == null && code.length == 43 && normalizeShortInvite(code) == null) {
@@ -237,52 +218,32 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 }) { Text(stringResource(Res.string.tenant_activate)) }
             HorizontalDivider()
         }
-        val ordinaryAdmin = delegatedPage && credential != null && accesses.any { it.role == TenantRole.ADMIN || it.mayInvite }
-        if (active == null && (adminPage || ordinaryAdmin)) {
+        val ordinaryAdmin = delegatedPage && credential != null && accesses.any { it.role == TenantRole.ADMIN }
+        if (active == null && ordinaryAdmin) {
                 Text(stringResource(Res.string.tenant_admin_login), style = MaterialTheme.typography.titleMedium)
-                if (superLogin && desktop) {
-                    if (savedSuperToken == null) {
-                        OutlinedTextField(superToken, { superToken = it.trim().take(128) }, label = { Text(stringResource(Res.string.tenant_super_token)) },
-                            visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    } else {
-                        Text(stringResource(Res.string.tenant_super_saved), style = MaterialTheme.typography.bodySmall)
-                        TextButton(enabled = !busy, onClick = { perform {
-                            vault.forgetSuperAdminToken()
-                            savedSuperToken = null
-                            adminPin = ""; superToken = ""
-                        } }) { Text(stringResource(Res.string.tenant_super_forget)) }
-                    }
-                }
-                val newPin = !superLogin && adminPinConfigured == false
-                val canSubmit = loaded && !busy && adminPin.length == 6 && (if (superLogin && desktop) (savedSuperToken ?: superToken).matches(Regex("[0-9a-fA-F]{64,128}")) else credential != null && adminPinConfigured != null && (!newPin || pinConfirm == adminPin))
+                val newPin = adminPinConfigured == false
+                val canSubmit = loaded && !busy && adminPin.length == 6 && credential != null && adminPinConfigured != null && (!newPin || pinConfirm == adminPin)
                 fun submit() {
                     if (!canSubmit || busy) return
-                    val isSuper = desktop && superLogin
-                    val token = if (isSuper) savedSuperToken ?: superToken else credential?.token.orEmpty()
+                    val token = credential?.token ?: return
                     val pin = adminPin
-                    adminPin = ""; superToken = ""; pinConfirm = ""
+                    adminPin = ""; pinConfirm = ""
                     perform {
                         if (newPin) { api.enrollAdminPin(token, pin); adminPinConfigured = true }
-                        sessions.login(token, pin, isSuper)
-                        // Persist only after the server has authenticated the bootstrap token and PIN.
-                        if (isSuper && savedSuperToken == null) {
-                            if (vault.storeSuperAdminToken(token)) savedSuperToken = token
-                            else error = Res.string.tenant_super_save_failed
-                        }
+                        sessions.login(token, pin, false)
                     }
                 }
                 TenantPinField(adminPin, { adminPin = it }, if (newPin) Res.string.tenant_new_pin else Res.string.tenant_admin_pin,
                     enabled = !busy, onSubmit = ::submit)
                 if (newPin) TenantPinField(pinConfirm, { pinConfirm = it }, Res.string.tenant_pin_confirm, enabled = !busy, onSubmit = ::submit)
                 Button(enabled = canSubmit, onClick = ::submit) { Text(stringResource(Res.string.tenant_admin_login)) }
-        } else if (active != null && (adminPage || (accessPage && !active.superAdmin))) {
+        } else if (active != null && delegatedPage) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (active.superAdmin) Res.string.tenant_super_admin else Res.string.tenant_admin_session), Modifier.weight(1f))
+                Text(stringResource(Res.string.tenant_admin_session), Modifier.weight(1f))
                 OutlinedButton(onClick = { perform { sessions.logout(); issued = null; confirm = null } }, enabled = !busy) { Text(stringResource(Res.string.tenant_logout)) }
             }
         }
         if (delegatedPage && loaded && !busy && tenants.isEmpty()) Text(stringResource(Res.string.settings_delegated_none))
-        if (!adminPage) {
         HorizontalDivider()
         Text(stringResource(if (desktop) Res.string.tenant_tenants_section else Res.string.tenant_groups), style = MaterialTheme.typography.titleMedium)
         tenants.forEach { tenant -> key(tenant.id) {
@@ -290,32 +251,12 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 RadioButton(selected == tenant.id, { selected = tenant.id; issued = null; confirm = null }, enabled = !busy)
                 Column(Modifier.weight(1f)) {
                     Text(tenant.name)
-                    Text(stringResource(if (tenant.suspended) Res.string.tenant_suspended else if (directRadio) {
-                        if (accesses.any { it.tenant.id == tenant.id }) Res.string.tenant_own_radio_registered else Res.string.tenant_own_radio_available
-                    } else if (tenant.id == "family") Res.string.tenant_primary else Res.string.tenant_group), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(if (tenant.suspended) Res.string.tenant_suspended else if (tenant.id == "family") Res.string.tenant_primary else Res.string.tenant_group), style = MaterialTheme.typography.bodySmall)
                 }
             }
         } }
-        if (tenantsPage && active?.superAdmin == true && tenants.size < 4) {
-            OutlinedTextField(newTenantName, { newTenantName = it.take(64) }, label = { Text(stringResource(Res.string.tenant_new_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Button(enabled = !busy && newTenantName.isNotBlank(), onClick = {
-                val n = newTenantName; newTenantName = ""
-                perform { selected = api.createTenant(active.token, active.session, n).id }
-            }) { Text(stringResource(Res.string.tenant_create)) }
-        }
         if (current != null) {
             if (section != TenantPanelSection.CHANNELS) Text(current.name, style = MaterialTheme.typography.titleLarge)
-            if (tenantsPage && active?.superAdmin == true) {
-                TenantConfigEditor(current, busy) { cfg -> perform { api.configureTenant(active.token, active.session, current.id, cfg) } }
-                if (current.id != "family") OutlinedButton(enabled = !busy, onClick = {
-                    confirm = { perform { api.deleteTenant(active.token, active.session, current.id); selected = null; issued = null } }
-                }) { Text(stringResource(Res.string.tenant_delete)) }
-            } else if (tenantsPage && active != null && canAdmin) {
-                var renamed by remember(current.id, current.name) { mutableStateOf(current.name) }
-                OutlinedTextField(renamed, { renamed = it.take(64) }, label = { Text(stringResource(Res.string.tenant_new_name)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(enabled = !busy && renamed.isNotBlank() && renamed != current.name,
-                    onClick = { perform { api.rename(active.token, active.session, current.id, renamed) } }) { Text(stringResource(Res.string.tenant_rename)) }
-            }
             catalog?.let { data ->
                 if (radioPage && credential != null && access != null) {
                     var chosen by remember(current.id) { mutableStateOf<Int?>(null) }
@@ -326,32 +267,12 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                             data.channels.filter { it.enabled }.forEach { channel -> DropdownMenuItem(text = { Text(channel.label()) }, onClick = { chosen = channel.id; expanded = false }) }
                         }
                     }
-                    val needsEnrollment = directRadio && access == null
                     Button(enabled = loaded && !busy && name.isNotBlank() && data.channels.any { it.id == chosen && it.enabled }, onClick = {
                         val id = chosen ?: return@Button
                         perform {
-                            if (needsEnrollment) {
-                                val admin = active?.takeIf { it.superAdmin } ?: return@perform
-                                // Finish secure storage even if the settings window closes during the request.
-                                withContext(NonCancellable) {
-                                    val existing = credential
-                                    if (existing == null && !vault.canStore()) {
-                                        error = Res.string.tenant_storage_failed
-                                        return@withContext
-                                    }
-                                    val enrolled = api.enrollOwnRadio(admin.token, admin.session, current.id, name, existing)
-                                    if (existing == null && (!vault.store(enrolled) || vault.read() != enrolled)) {
-                                        error = Res.string.tenant_storage_failed
-                                        return@withContext
-                                    }
-                                    check(existing == null || existing == enrolled)
-                                    credential = enrolled
-                                }
-                                if (error != null) return@perform
-                            }
                             if (!onUseTenant(TenantChannel(current.id, id), name)) error = Res.string.tenant_failed
                         }
-                    }) { Text(stringResource(if (needsEnrollment) Res.string.tenant_own_radio_activate else Res.string.tenant_use_radio)) }
+                    }) { Text(stringResource(Res.string.tenant_use_radio)) }
                 }
                 if (channelsPage && active != null && canAdmin) {
                     if (!desktop) Text(stringResource(Res.string.desktop_channels), style = MaterialTheme.typography.titleMedium)
@@ -430,22 +351,17 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 Text(stringResource(Res.string.tenant_devices), style = MaterialTheme.typography.titleMedium)
                 devices.forEach { device -> key(device.id) {
                     val self = device.id == credential?.deviceId
-                    val protectedSelf = self && active.superAdmin
+                    val protectedSelf = self
                     TenantDeviceRow(device, busy, desktop, self, protectedSelf,
-                        onRole = if (active.superAdmin && (!protectedSelf || device.role != TenantRole.ADMIN)) ({
-                            perform { api.setRole(active.token, active.session, current.id, device.id,
-                                if (device.role == TenantRole.ADMIN) TenantRole.MEMBER else TenantRole.ADMIN, false) }
-                        }) else null,
-                        onInvites = if (device.role == TenantRole.MEMBER && current.id != "family" && current.memberInvites && (!protectedSelf || !device.mayInvite)) ({ allowed ->
-                            perform { api.setMemberInvite(active.token, active.session, current.id, device.id, allowed) }
-                        }) else null,
-                        onMultiRx = if ((active.superAdmin || device.role == TenantRole.MEMBER) && (!protectedSelf || !device.mayMultiRx)) ({ allowed ->
+                        onRole = null,
+                        onInvites = null,
+                        onMultiRx = if (device.role == TenantRole.MEMBER && (!protectedSelf || !device.mayMultiRx)) ({ allowed ->
                             perform { api.setMultiRx(active.token, active.session, current.id, device.id, allowed) }
                         }) else null,
-                        onDisconnect = if (!protectedSelf && (active.superAdmin || device.role == TenantRole.MEMBER)) ({
+                        onDisconnect = if (!protectedSelf && device.role == TenantRole.MEMBER) ({
                             perform { api.disconnectDevice(active.token, active.session, current.id, device.id) }
                         }) else null,
-                        onRevoke = if (!protectedSelf && (active.superAdmin || (device.role == TenantRole.MEMBER && current.id != "family"))) ({
+                        onRevoke = if (!protectedSelf && (device.role == TenantRole.MEMBER && current.id != "family")) ({
                             confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
                         }) else null)
                     HorizontalDivider()
@@ -453,7 +369,6 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                 Text(stringResource(Res.string.tenant_audit), style = MaterialTheme.typography.titleMedium)
                 audit.takeLast(20).asReversed().forEach { Text(it.action + " · " + it.actor.take(8), style = MaterialTheme.typography.bodySmall) }
             }
-        }
         }
         confirm?.let { action ->
             AlertDialog(onDismissRequest = { confirm = null }, title = { Text(stringResource(Res.string.tenant_confirm)) },
