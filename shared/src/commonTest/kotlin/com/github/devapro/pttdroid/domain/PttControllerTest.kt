@@ -150,6 +150,10 @@ class PttControllerTest {
     private class FakePlayer : com.github.devapro.pttdroid.audio.VoicePlayerContract {
         override val callActivity=MutableStateFlow(false)
         var callMuted=false
+        var playbackGate:CompletableDeferred<Boolean>?=null
+        private var playbackEpoch=0L
+        override fun playbackCheckpoint()=playbackGate?.let { com.github.devapro.pttdroid.audio.PlaybackCheckpoint(playbackEpoch,played.size.toLong()) }
+        override suspend fun awaitPlayback(checkpoint:com.github.devapro.pttdroid.audio.PlaybackCheckpoint):Boolean=playbackGate?.await()==true && checkpoint.epoch==playbackEpoch
         override fun setCallBlocked(blocked:Boolean){callMuted=blocked}
         var prepared = 0
         var released = 0
@@ -165,7 +169,7 @@ class PttControllerTest {
             return prepareSucceeds
         }
         override fun play(pcm: ByteArray) { played += pcm }
-        override fun stop() = Unit
+        override fun stop() {playbackEpoch++}
         override fun setOutput(output: com.github.devapro.pttdroid.data.settings.AudioOutput) {
             lastOutput = output
         }
@@ -357,6 +361,35 @@ class PttControllerTest {
             assertEquals(1,delivery.finished)
             assertFalse(controller.state.value.isRecordingDirect)
         } finally { controller.shutdown() }
+    }
+
+    @Test fun directLiveReceiptWaitsForPlaybackWithoutBlockingNextBurst()=runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val cfg=MutableStateFlow(AppSettings(tenantId="family",broadcastStartBipEnabled=false))
+        val (controller,connection,audio)=harness(this,cfg.value,settingsChanges=cfg,deliverySession=delivery)
+        val player=audio.second
+        val gate=CompletableDeferred<Boolean>()
+        player.playbackGate=gate
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me",1,2)))
+            val begin=DirectLiveEvent("family","one","begin","Giulia")
+            assertTrue(delivery.liveReceiver(begin))
+            assertTrue(delivery.liveReceiver(begin.copy(type="frame",pcm=ByteArray(AudioConfig.FRAME_BYTES))))
+            val proof=CompletableDeferred<Boolean>()
+            assertTrue(delivery.liveReceiver(begin.copy(type="end",verification=proof)))
+            assertFalse(proof.isCompleted)
+            val next=begin.copy(id="two")
+            assertTrue(delivery.liveReceiver(next))
+            gate.complete(true)
+            assertTrue(proof.await())
+            assertTrue(controller.state.value.isReceivingDirect)
+            cfg.value=cfg.value.copy(doNotDisturb=true)
+            val interrupted=CompletableDeferred<Boolean>()
+            assertFalse(delivery.liveReceiver(next.copy(type="end",verification=interrupted)))
+            assertFalse(interrupted.await())
+        } finally {controller.shutdown()}
     }
 
     @Test fun directLiveUsesSharedSpeakerAndDefersOnDndOrGroupRx() = runTest(UnconfinedTestDispatcher()) {
