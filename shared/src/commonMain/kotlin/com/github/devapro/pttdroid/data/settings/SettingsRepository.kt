@@ -53,6 +53,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             playbackVolume = AppSettings.clampVolume(
                 prefs[KEY_PLAYBACK_VOLUME] ?: AppSettings.DEFAULT_PLAYBACK_VOLUME,
             ),
+            autoDeviceVolume = prefs[KEY_AUTO_VOLUME] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
+            pauseOtherMedia = prefs[KEY_PAUSE_MEDIA] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
+            resumeOtherMedia = prefs[KEY_RESUME_MEDIA] ?: false,
+            audioReleaseSeconds = (prefs[KEY_AUDIO_RELEASE] ?: 5).coerceIn(0,30),
+            autoCallDnd = prefs[KEY_CALL_DND] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
             familyPinVerifier = prefs[KEY_FAMILY_PIN].orEmpty(),
             childMode = prefs[KEY_CHILD_MODE] ?: false,
             microphoneSource=MicrophoneSource.fromStorage(prefs[KEY_MIC_SOURCE]),
@@ -123,6 +128,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             prefs[KEY_TX_GAIN]=settings.txGainDb.coerceIn(-12,24)
             prefs[KEY_TX_AGC]=settings.txAgcEnabled
         }
+        prefs[KEY_AUTO_VOLUME] = settings.autoDeviceVolume
+        prefs[KEY_PAUSE_MEDIA] = settings.pauseOtherMedia
+        prefs[KEY_RESUME_MEDIA] = settings.resumeOtherMedia
+        prefs[KEY_AUDIO_RELEASE] = settings.audioReleaseSeconds.coerceIn(0,30)
+        prefs[KEY_CALL_DND] = settings.autoCallDnd
         prefs[KEY_RX_AGC] = settings.rxAgcEnabled
         prefs[KEY_RX_GAIN] = settings.rxMaxGainDb.coerceIn(6, 30)
         prefs[KEY_RX_GATE] = settings.rxNoiseGate
@@ -376,6 +386,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_MIC_SOURCE=stringPreferencesKey("mic_source")
         val KEY_TX_GAIN=intPreferencesKey("tx_gain_db")
         val KEY_TX_AGC=booleanPreferencesKey("tx_agc_enabled")
+        val KEY_AUTO_VOLUME = booleanPreferencesKey("auto_device_volume")
+        val KEY_PAUSE_MEDIA = booleanPreferencesKey("pause_other_media")
+        val KEY_RESUME_MEDIA = booleanPreferencesKey("resume_other_media")
+        val KEY_AUDIO_RELEASE = intPreferencesKey("audio_release_seconds")
+        val KEY_CALL_DND = booleanPreferencesKey("auto_call_dnd")
         val KEY_RX_AGC = booleanPreferencesKey("rx_agc_enabled")
         val KEY_RX_GAIN = intPreferencesKey("rx_max_gain_db")
         val KEY_RX_GATE = booleanPreferencesKey("rx_noise_gate")
