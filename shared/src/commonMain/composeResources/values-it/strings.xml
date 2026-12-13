@@ -476,11 +476,12 @@
     <string name="audio_rx_target">Volume ricezione</string>
     <string name="audio_system_volume">Volume dispositivo</string>
     <string name="audio_fallback_volume">Volume WT (controllo sistema non disponibile)</string>
-    <string name="audio_device_current">Dispositivo: %1$d%%</string>
+    <string name="audio_device_current">Dispositivo: %1$d</string>
     <string name="release_notes_237_volume">Volume di ricezione del dispositivo, indicatore del volume reale e ripristino a fine sessione.</string>
     <string name="release_notes_237_priority">Pausa e ripresa multimediale configurabili. DND automatico durante le chiamate rilevate.</string>
     <string name="release_notes_237_desktop">Gestione automatica disattivata di default su Desktop e correzione dell’icona Linux.</string>
     <string name="audio_rx_target_disabled">Volume RX memorizzato · automatismo disattivato</string>
     <string name="audio_rx_target_unavailable">Volume automatico non disponibile per questa uscita</string>
     <string name="release_notes_238_slider">Lo slider imposta solo il volume delle future ricezioni, senza modificare immediatamente il volume del dispositivo. La tacchetta mostra il volume reale anche ad automatismo disattivato.</string>
+    <string name="release_notes_239_direct">Corretto il conteggio dei messaggi diretti: una ricezione live completa, verificata dal player e confermata dal recapito affidabile, aggiorna la ricevuta di ascolto. I messaggi storici non verificati non vengono azzerati.</string>
 </resources>
