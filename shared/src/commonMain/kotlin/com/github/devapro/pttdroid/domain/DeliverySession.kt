@@ -9,7 +9,7 @@ enum class ContactPresence { ONLINE, RECENT, OFFLINE, UNKNOWN }
 data class DirectPresence(val status:ContactPresence,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val dndState:String?=null,val dndSinceMs:Long?=null,val directUnheardCount:Int?=null)
 data class PendingVoiceSummary(val id:String,val tenantId:String,val kind:String,val destination:String,val createdAt:Long,val pcmBytes:Long,val attention:Boolean=false,val interrupted:Boolean=false)
 
-data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val senderName:String="",val pcm:ByteArray?=null)
+data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val senderName:String="",val pcm:ByteArray?=null,val verification:kotlinx.coroutines.CompletableDeferred<Boolean>?=null)
 
 interface LocalVoiceDraft {
     val isLive:Boolean get()=false
