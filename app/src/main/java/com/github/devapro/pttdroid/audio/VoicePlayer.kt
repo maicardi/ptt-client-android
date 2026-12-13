@@ -83,7 +83,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
     private val calls=AndroidCallMonitor(context,audioManager){communicationRouteHeld}
     override val callActivity get()=calls.state
     fun refreshSystemAudio(){calls.refresh();refreshLevel()}
-    private val backend=AndroidAudioPriority(context.applicationContext,audioManager,{audioTrack},{output},{callBlocked},::yieldPriority)
+    private val backend=AndroidAudioPriority(context.applicationContext,audioManager,{audioTrack},{output},{calls.state.value},::yieldPriority)
     private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
     override val deviceVolume get()=priority.deviceVolume
     override val automaticVolumeAvailable get()=priority.automaticVolumeAvailable
@@ -217,14 +217,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
         prepare()
     }
 
-    override fun setVolume(volume: Float) {
-        val clamped = AppSettings.clampVolume(volume)
-        if (this.volume == clamped) return
-        this.volume = clamped
-        val track = audioTrack ?: return
-        runCatching { track.setVolume(clamped) }
-            .onFailure { Timber.w(it, "AudioTrack.setVolume(%f) rejected", clamped) }
-    }
+    override fun setVolume(volume: Float) = setPreferredVolume(volume)
 
     /**
      * Hands one received frame to the drain thread; returns without waiting on the device.
