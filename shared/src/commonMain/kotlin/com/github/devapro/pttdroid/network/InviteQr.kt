@@ -10,4 +10,9 @@ expect object InviteQr {
     /** Decode an image supplied by a platform scanner; reject unrelated QR content. */
     fun decode(argb: IntArray, width: Int, height: Int): String?
 }
-fun validInviteCode(code: String) = code.matches(Regex("[A-Za-z0-9_-]{43}"))
+fun normalizeShortInvite(code: String): String? {
+    if (code.length > 32 || code.any { it.code > 127 }) return null
+    val normalized = code.filterNot { it == '-' || it == ' ' || it == '\t' }.uppercase()
+    return normalized.takeIf { it.matches(Regex("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}")) }
+}
+fun validInviteCode(code: String) = normalizeShortInvite(code) != null || code.matches(Regex("[A-Za-z0-9_-]{43}"))
