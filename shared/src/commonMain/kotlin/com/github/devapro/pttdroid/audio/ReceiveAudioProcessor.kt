@@ -67,6 +67,7 @@ class EnhancingVoicePlayer(private val delegate: VoicePlayerContract) : VoicePla
     private val lastPlayback = MutableStateFlow<TimeMark?>(null)
 
     fun configure(settings: AppSettings) {
+        delegate.configurePriority(settings)
         val updated = Config(settings.rxAgcEnabled, settings.rxMaxGainDb, settings.rxNoiseGate, settings.antiFeedback)
         if (config.value != updated) {
             processor.reset()
