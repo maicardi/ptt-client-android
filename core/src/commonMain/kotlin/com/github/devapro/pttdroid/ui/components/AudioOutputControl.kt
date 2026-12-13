@@ -57,8 +57,8 @@ import org.jetbrains.compose.resources.stringResource
  * word and its glyph and not only its colour.
  *
  * The slider keeps its own [live] copy of the level so the thumb tracks the finger without
- * waiting for a DataStore round trip. [onVolumeChange] fires continuously and only reaches the
- * speaker; [onVolumeCommit] fires once on release and is what gets written down. That split is
+ * waiting for a DataStore round trip. [onVolumeChange] fires continuously and only updates the receive target;
+ * neither dragging nor committing changes the device volume; [onVolumeCommit] fires once on release and is what gets written down. That split is
  * why keying `remember` on [volume] is safe: [volume] cannot change mid-drag, because nothing
  * mid-drag writes it.
  */
@@ -73,10 +73,11 @@ fun AudioOutputControl(
     modifier: Modifier = Modifier,
     deviceVolume:Float?=null,
     autoDeviceVolume:Boolean=false,
+    automaticVolumeAvailable:Boolean=false,
 ) {
     var live by remember(volume) { mutableStateOf(AppSettings.clampVolume(volume)) }
     // Resolved outside the semantics lambda: that block is not a composable scope.
-    val volumeDescription = stringResource(if(deviceVolume==null)Res.string.audio_fallback_volume else if(autoDeviceVolume)Res.string.audio_rx_target else Res.string.audio_system_volume)
+    val volumeDescription = stringResource(if(deviceVolume==null)Res.string.audio_fallback_volume else Res.string.audio_rx_target)
     val markerColor=MaterialTheme.colorScheme.primary
 
     Column(
@@ -149,7 +150,7 @@ fun AudioOutputControl(
                         .semantics { contentDescription = volumeDescription }
                         .drawWithContent {
                             drawContent()
-                            if(autoDeviceVolume && deviceVolume!=null) {
+                            if(deviceVolume!=null) {
                                 val margin=10.dp.toPx()
                                 val x=margin+(size.width-2*margin).coerceAtLeast(0f)*deviceVolume.coerceIn(0f,1f)
                                 drawLine(markerColor,Offset(x,size.height/2+8.dp.toPx()),Offset(x,size.height/2+17.dp.toPx()),strokeWidth=2.dp.toPx())
@@ -158,8 +159,12 @@ fun AudioOutputControl(
                 )
             }
         }
-        Text(text=volumeDescription+" · "+(live*100).roundToInt()+"%"+(if(autoDeviceVolume && deviceVolume!=null)"  |  "+stringResource(Res.string.audio_device_current,(deviceVolume*100).roundToInt()) else ""),
+        Text(text=volumeDescription+" · "+(live*100).roundToInt()+"%"+(if(deviceVolume!=null)"  |  "+stringResource(Res.string.audio_device_current,(deviceVolume*100).roundToInt()) else ""),
             style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(deviceVolume!=null && (!autoDeviceVolume || !automaticVolumeAvailable)) {
+            Text(stringResource(if(!autoDeviceVolume)Res.string.audio_rx_target_disabled else Res.string.audio_rx_target_unavailable),
+                style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
