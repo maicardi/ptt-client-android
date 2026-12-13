@@ -57,6 +57,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     var selected by remember { mutableStateOf<String?>(null) }
     var catalog by remember(selected, credential, lease) { mutableStateOf<ChannelCatalog?>(null) }
     var devices by remember(selected, credential, lease) { mutableStateOf<List<TenantDevice>>(emptyList()) }
+    var members by remember(selected, credential, lease) { mutableStateOf<List<UserProfile>>(emptyList()) }
     var invites by remember(selected, credential, lease) { mutableStateOf<List<TenantInviteInfo>>(emptyList()) }
     var audit by remember(selected, credential, lease) { mutableStateOf<List<TenantAudit>>(emptyList()) }
     var issued by remember { mutableStateOf<TenantInvite?>(null) }
@@ -128,7 +129,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         val id = selected ?: return@LaunchedEffect
         val t = tenants.firstOrNull { it.id == id } ?: return@LaunchedEffect
         if (t.suspended) {
-            catalog = null; devices = emptyList(); invites = emptyList(); audit = emptyList()
+            catalog = null; devices = emptyList(); members = emptyList(); invites = emptyList(); audit = emptyList()
             return@LaunchedEffect
         }
         val active = lease?.takeUnless { it.superAdmin || radioPage }
@@ -137,9 +138,10 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             if (accessPage || channelsPage || tenantsPage) catalog = api.catalog(token, id)
             if (tenantsPage && active != null && (accesses.any { it.tenant.id == id && it.role == TenantRole.ADMIN })) {
                 val refreshedDevices = api.devices(active.token, active.session, id)
+                val refreshedMembers = api.tenantUsers(active.token, active.session, id)
                 val refreshedInvites = api.invites(active.token, active.session, id)
                 val refreshedAudit = api.audit(active.token, active.session, id)
-                devices = refreshedDevices; invites = refreshedInvites; audit = refreshedAudit
+                devices = refreshedDevices; members = refreshedMembers; invites = refreshedInvites; audit = refreshedAudit
             }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = Res.string.tenant_failed }
@@ -199,18 +201,15 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             }
             HorizontalDivider()
         }
-        if (radioPage && (credential == null || profile == null)) {
+        if (radioPage && credential == null) {
             Text(stringResource(Res.string.tenant_activation), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(code, { code = it.trim().take(43) }, label = { Text(stringResource(Res.string.tenant_code)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            if (credential == null && code.length == 43 && normalizeShortInvite(code) == null) {
-                OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            Button(enabled = loaded && !busy && validInviteCode(code) && ((credential == null && normalizeShortInvite(code) != null) || (normalizeShortInvite(code) == null && name.isNotBlank())),
+            OutlinedTextField(code, { code = it.take(32) }, label = { Text(stringResource(Res.string.tenant_code)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(enabled = loaded && !busy && validInviteCode(code),
                 onClick = {
                     val submittedCode = code
                     perform {
                         if (credential == null && !vault.canStore()) { error = Res.string.tenant_storage_failed; return@perform }
-                        val activated = if (normalizeShortInvite(submittedCode) != null) api.activateNamed(submittedCode) else api.activate(submittedCode, name, existing = credential)
+                        val activated = api.activateNamed(submittedCode)
                         if (!vault.store(activated)) { error = Res.string.tenant_storage_failed; return@perform }
                         credential = activated
                         code = ""
@@ -343,10 +342,26 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             if (tenantsPage && active != null && canAdmin) {
                 invites.forEach { invite ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(invite.id.take(8), Modifier.weight(1f))
+                        Text(invite.name ?: invite.id.take(8), Modifier.weight(1f))
                         TextButton(enabled = !busy, onClick = { perform { api.revokeInvite(active.token, active.session, current.id, invite.id); issued = null } }) { Text(stringResource(Res.string.tenant_revoke)) }
                     }
                 }
+                HorizontalDivider()
+                Text(stringResource(Res.string.tenant_members), style = MaterialTheme.typography.titleMedium)
+                members.forEach { member -> key(member.user.id) {
+                    val membership = member.user.memberships.firstOrNull { it.tenantId == current.id }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(member.user.name)
+                            Text(stringResource(Res.string.tenant_member_device_count, member.devices.size), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (membership?.role == TenantRole.MEMBER && current.id != "family" && member.devices.none { it.id == credential?.deviceId }) {
+                            TextButton(enabled = !busy, onClick = {
+                                confirm = { perform { api.removeTenantUser(active.token, active.session, current.id, member.user.id) } }
+                            }) { Text(stringResource(Res.string.tenant_remove_member)) }
+                        }
+                    }
+                } }
                 HorizontalDivider()
                 Text(stringResource(Res.string.tenant_devices), style = MaterialTheme.typography.titleMedium)
                 devices.forEach { device -> key(device.id) {
@@ -361,9 +376,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
                         onDisconnect = if (!protectedSelf && device.role == TenantRole.MEMBER) ({
                             perform { api.disconnectDevice(active.token, active.session, current.id, device.id) }
                         }) else null,
-                        onRevoke = if (!protectedSelf && (device.role == TenantRole.MEMBER && current.id != "family")) ({
-                            confirm = { perform { api.revokeDevice(active.token, active.session, current.id, device.id) } }
-                        }) else null)
+                        onRevoke = null)
                     HorizontalDivider()
                 } }
                 Text(stringResource(Res.string.tenant_audit), style = MaterialTheme.typography.titleMedium)
