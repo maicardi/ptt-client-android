@@ -68,12 +68,6 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
         val level=(target.coerceIn(0f,1f)*65536).roundToInt()
         return s.values.map { if(max==0)level else (it.toDouble()/max*level).roundToInt() }
     }
-    override fun setManualVolume(volume:Float):Boolean {
-        val end=deadline()
-        val s=sink(end)?:return false
-        // Explicit UI action only. Do not silently override an OS mute.
-        return set(end,s,wanted(s,volume))
-    }
     private fun own(stream:JsonObject)=str(obj(stream["properties"])?.get("application.process.id"))==pid
     private fun competing(end:Long,s:Sink):Boolean {
         val inputs=list(end,"sink-inputs")?:return true
