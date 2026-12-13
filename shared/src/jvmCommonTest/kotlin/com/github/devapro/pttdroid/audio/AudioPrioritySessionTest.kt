@@ -3,7 +3,6 @@ package com.github.devapro.pttdroid.audio
 import com.github.devapro.pttdroid.data.settings.AppSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.runCurrent
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -12,11 +11,9 @@ class AudioPrioritySessionTest {
         var level:Float?=.3f
         var begins=0
         var ends=0
-        var manual=0
         var supported=true
         override fun readVolume()=level
         override fun supportsAutomaticVolume()=supported
-        override fun setManualVolume(volume:Float):Boolean {manual++;level=volume;return true}
         override fun acquire(settings:AppSettings,target:Float):AudioPriorityLease {
             begins++
             val old=level
@@ -74,7 +71,7 @@ class AudioPrioritySessionTest {
         session.interrupt()
     }
 
-    @Test fun disabledAutomationNeverChangesSystemVolumeUntilExplicitCommit()=runTest {
+    @Test fun disabledAutomationStoresTargetWithoutChangingSystemVolumeEvenOnCommit()=runTest {
         val backend=Backend()
         val session=AudioPrioritySession(backgroundScope,backend,{false})
         session.configure(AppSettings(autoDeviceVolume=false,pauseOtherMedia=false,playbackVolume=.8f))
@@ -84,10 +81,41 @@ class AudioPrioritySessionTest {
         assertEquals(0,backend.begins)
         assertEquals(.3f,backend.level)
         session.setTarget(.5f)
-        assertEquals(0,backend.manual)
-        session.commitManual(.5f)
-        runCurrent()
-        assertEquals(1,backend.manual)
-        assertEquals(.5f,backend.level)
+        session.commitTarget(.7f)
+        assertEquals(.3f,backend.level)
+        assertEquals(.3f,session.deviceVolume.value)
+        assertTrue(session.beforeWrite())
+        assertEquals(.3f,backend.level)
+        assertEquals(0,backend.begins)
+    }
+
+    @Test fun enabledAutomationAppliesCommittedTargetOnlyWhenPlaybackStartsAndRestores()=runTest {
+        val backend=Backend()
+        val session=AudioPrioritySession(backgroundScope,backend,{false})
+        session.configure(AppSettings(autoDeviceVolume=true,pauseOtherMedia=false,playbackVolume=.8f))
+        session.refreshVolume()
+        session.setTarget(.5f)
+        session.commitTarget(.7f)
+        assertEquals(.3f,backend.level)
+        assertEquals(.3f,session.deviceVolume.value)
+        assertEquals(0,backend.begins)
+        assertTrue(session.beforeWrite())
+        assertEquals(.7f,backend.level)
+        assertEquals(1,backend.begins)
+        session.interrupt()
+        assertEquals(.3f,backend.level)
+        assertEquals(1,backend.ends)
+    }
+
+    @Test fun unavailableAutomaticControlDoesNotTurnSliderIntoSystemVolumeControl()=runTest {
+        val backend=Backend().apply{supported=false}
+        val session=AudioPrioritySession(backgroundScope,backend,{false})
+        session.configure(AppSettings(autoDeviceVolume=true,pauseOtherMedia=false))
+        session.refreshVolume()
+        assertFalse(session.automaticVolumeAvailable.value)
+        session.commitTarget(.9f)
+        assertEquals(.3f,backend.level)
+        assertEquals(.3f,session.deviceVolume.value)
+        assertEquals(0,backend.begins)
     }
 }
