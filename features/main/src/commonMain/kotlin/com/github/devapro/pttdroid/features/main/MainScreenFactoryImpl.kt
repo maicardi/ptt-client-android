@@ -320,8 +320,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
             unheardCount = unheardCount,
             childBacklogCount=backlog.count { it.id in unreadIds },
             onPlayBacklog=if(settings.childMode) controller::playNextBacklog else null,
-            dnd = settings.doNotDisturb,
-            dndChangeEnabled = !state.ptt.isReceiving && !rxState.busy && state.ptt.historyPlayingId == null,
+            dnd = settings.doNotDisturb || state.ptt.automaticDnd,
+            dndChangeEnabled = !state.ptt.automaticDnd && !state.ptt.isReceiving && !rxState.busy && state.ptt.historyPlayingId == null,
             onTogglePttMode = if (settings.childMode) null else ({
                 val live = controller.state.value
                 if (!live.isTransmitting && !live.isRequestingFloor && !live.isRecordingDirect) scope.launch { settingsRepository.setPttToggle(!settings.pttToggle) }
@@ -364,6 +364,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onToggleChildMode = if (!FamilyPin.supported || !settings.childMode) null else ({ unlock = true; Unit }),
             audioOutput = settings.audioOutput,
             playbackVolume = settings.playbackVolume,
+            deviceVolume = controller.deviceVolume.collectAsState().value,
+            autoDeviceVolume = settings.autoDeviceVolume,
         )
     }
 }
