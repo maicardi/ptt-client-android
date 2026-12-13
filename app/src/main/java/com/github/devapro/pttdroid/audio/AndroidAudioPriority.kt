@@ -65,6 +65,7 @@ internal class AndroidAudioPriority(
         journal.edit().clear().apply()
     }
     @Synchronized override fun acquire(settings:AppSettings,target:Float):AudioPriorityLease? {
+        recover()
         if(callMode())return null
         val s=stream()
         val currentTrack=track()
