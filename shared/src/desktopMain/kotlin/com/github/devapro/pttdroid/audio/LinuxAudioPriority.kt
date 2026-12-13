@@ -75,7 +75,7 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
     private fun competing(end:Long,s:Sink):Boolean {
         val inputs=list(end,"sink-inputs")?:return true
         // Missing/malformed corked flags fail closed rather than amplifying another application.
-        return inputs.any { int(it["sink"])==s.index && !own(it) && bool(it["corked"])!=true }
+        return inputs.any { (int(it["sink"])==null||int(it["sink"])==s.index) && !own(it) && bool(it["corked"])!=true }
     }
     private fun updateCalls() {
         if(!detectCalls){call.value=false;return}
@@ -148,8 +148,9 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
                     set(finish,current,old.values)
                 }
             }
+            val resumeEnd=deadline(100)
             if(settings.resumeOtherMedia && !call.value)for(name in paused) {
-                val finish=deadline()
+                val finish=resumeEnd
                 if(command(finish,"playerctl","-p",name,"status")=="Paused")command(finish,"playerctl","-p",name,"play")
             }
         }
