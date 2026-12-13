@@ -48,13 +48,16 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
         command(end,"pactl","-f","json","list",type)?.let { data ->
             runCatching { Json.parseToJsonElement(data).jsonArray.map { it.jsonObject } }.getOrNull()
         }
-    private fun sink(end:Long,name:String?=null):Sink? {
-        val wanted=name?:command(end,"pactl","get-default-sink")?:return null
-        val s=list(end,"sinks")?.firstOrNull { str(it["name"])==wanted }?:return null
+    private fun sink(end:Long,name:String?=null,requireOwn:Boolean=false):Sink? {
+        val ownIndexes=if(name==null)list(end,"sink-inputs")?.filter(::own)?.mapNotNull { int(it["sink"]) }?.distinct().orEmpty() else emptyList()
+        if(name==null && (ownIndexes.size>1 || (requireOwn && ownIndexes.isEmpty())))return null
+        val ownIndex=ownIndexes.singleOrNull()
+        val wanted=name?:if(ownIndex==null)command(end,"pactl","get-default-sink")?:return null else null
+        val s=list(end,"sinks")?.firstOrNull { if(ownIndex!=null)int(it["index"])==ownIndex else str(it["name"])==wanted }?:return null
         val channels=obj(s["volume"])?.values?.map { int(obj(it)?.get("value"))?:return null }?:return null
         if(channels.isEmpty())return null
         val port=str(s["active_port"])?:str(obj(s["active_port"])?.get("name")).orEmpty()
-        return Sink(wanted,int(s["index"])?:return null,channels,bool(s["mute"])?:return null,port)
+        return Sink(str(s["name"])?:return null,int(s["index"])?:return null,channels,bool(s["mute"])?:return null,port)
     }
     private fun average(s:Sink)=if(s.muted)0f else (s.values.average()/65536).toFloat().coerceIn(0f,1f)
     override fun readVolume()=sink(deadline())?.let(::average)
@@ -109,7 +112,7 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
                     p.inputStream.bufferedReader().use { reader ->
                         while(isActive) {
                             val event=reader.readLine()?:break
-                            if(event.contains(" on sink #")||event.contains(" on server #"))changed()
+                            if(event.contains(" on sink #")||event.contains(" on server #")||event.contains(" on sink-input #"))changed()
                             if(detectCalls&&(event.contains(" on sink-input #")||event.contains(" on source-output #")))updateCalls()
                         }
                     }
@@ -133,7 +136,7 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
             }
         }
         if(settings.autoDeviceVolume && !call.value) {
-            val s=sink(end)
+            val s=sink(end,requireOwn=true)
             if(s!=null && !s.muted && !competing(end,s)) {
                 val values=wanted(s,target)
                 if(s.values!=values && set(end,s,values)){original=s;applied=values}
