@@ -86,6 +86,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
     private val backend=AndroidAudioPriority(context.applicationContext,audioManager,{audioTrack},{output},{callBlocked},::yieldPriority)
     private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
     override val deviceVolume get()=priority.deviceVolume
+    override val automaticVolumeAvailable get()=priority.automaticVolumeAvailable
     private fun yieldPriority(){scope.launch { priority.yieldFocus() }}
     private fun refreshLevel(){priority.refreshVolume();runCatching { audioTrack?.setVolume(priority.gain()) }}
     init {
@@ -186,7 +187,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
         audioTrack = track
         drainLoop = drain
         var lastRoute=track.routedDevice?.id
-        track.addOnRoutingChangedListener({ router ->
+        track.addOnRoutingChangedListener(android.media.AudioRouting.OnRoutingChangedListener { router ->
             val next=router.routedDevice?.id
             if(next!=null){
                 if(lastRoute!=null && lastRoute!=next)scope.launch { priority.interrupt() }
@@ -294,8 +295,8 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
             AudioOutput.SPEAKER -> releaseCommunicationRoute()
 
             AudioOutput.EARPIECE -> runCatching {
-                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
                 communicationRouteHeld = true
+                audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val earpiece = audioManager.availableCommunicationDevices
                         .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
