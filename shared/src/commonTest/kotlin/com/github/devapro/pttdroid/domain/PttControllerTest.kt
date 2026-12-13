@@ -65,6 +65,36 @@ class PttControllerTest {
         } finally { controller.shutdown() }
     }
 
+    @Test fun automaticCallDndPreservesManualDndAndBlocksPtt()=runTest(UnconfinedTestDispatcher()) {
+        val cfg=MutableStateFlow(AppSettings(autoCallDnd=true,doNotDisturb=true,broadcastStartBipEnabled=false))
+        val (controller,connection,devices)=harness(this,cfg.value,settingsProvider={cfg.value},settingsChanges=cfg)
+        val player=devices.second
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            player.callActivity.value=true
+            assertTrue(controller.state.value.automaticDnd)
+            assertTrue(player.callMuted)
+            assertFalse(controller.state.value.canTalk)
+            controller.requestTalk()
+            assertFalse(connection.sent.any { it==TalkRequest })
+            val before=player.played.size
+            connection.inbound.emit(ConnectionEvent.Audio(ByteArray(AudioConfig.FRAME_BYTES)))
+            assertEquals(before,player.played.size)
+            player.callActivity.value=false
+            assertFalse(controller.state.value.automaticDnd)
+            assertFalse(player.callMuted)
+            connection.inbound.emit(ConnectionEvent.Audio(ByteArray(AudioConfig.FRAME_BYTES)))
+            assertEquals(before,player.played.size,"manual DND must survive the end of the call")
+            cfg.value=cfg.value.copy(doNotDisturb=false)
+            connection.inbound.emit(ConnectionEvent.Audio(ByteArray(AudioConfig.FRAME_BYTES)))
+            assertEquals(before+1,player.played.size)
+            cfg.value=cfg.value.copy(autoCallDnd=false)
+            player.callActivity.value=true
+            assertFalse(controller.state.value.automaticDnd)
+        } finally {controller.shutdown()}
+    }
+
     private class FakeConnection : PttConnection {
         val sent = mutableListOf<ClientMessage>()
         val audioFrames = mutableListOf<ByteArray>()
@@ -118,6 +148,9 @@ class PttControllerTest {
     }
 
     private class FakePlayer : com.github.devapro.pttdroid.audio.VoicePlayerContract {
+        override val callActivity=MutableStateFlow(false)
+        var callMuted=false
+        override fun setCallBlocked(blocked:Boolean){callMuted=blocked}
         var prepared = 0
         var released = 0
         /** What the next [prepare] call reports — flip to false to simulate a setup failure. */
