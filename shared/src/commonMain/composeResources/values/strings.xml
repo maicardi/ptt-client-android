@@ -269,7 +269,7 @@
     <string name="tenant_groups">Groups and access</string>
     <string name="tenant_preview_note">Experimental mode: explicitly select a tenant and channel to activate the radio. Administrative changes take effect immediately.</string>
     <string name="tenant_activation">Add access</string>
-    <string name="tenant_code">Activation code</string>
+    <string name="tenant_code">Activation code (8 characters)</string>
     <string name="tenant_device_name">Radio name</string>
     <string name="tenant_new_pin">New server administration PIN (6 digits)</string>
     <string name="tenant_activate">Activate</string>
@@ -520,4 +520,10 @@
     <string name="release_notes_240_devices">Associate and revoke personal devices; memberships follow the account.</string>
     <string name="release_notes_240_web">Web client for registered users and guests, with optional PWA installation.</string>
     <string name="release_notes_240_admin">Global administration moves to the web portal; tenant administrators retain delegated controls.</string>
+    <string name="tenant_members">Tenant members</string>
+    <string name="tenant_member_device_count">%1$d devices</string>
+    <string name="tenant_remove_member">Remove from tenant</string>
+    <string name="release_notes_242_invites">Eight-character invitations only: legacy invitations have been retired.</string>
+    <string name="release_notes_242_members">Account-level membership management; devices retain their credentials.</string>
+    <string name="release_notes_242_admin">The Super Admin can add an existing user to a tenant without an invitation.</string>
 </resources>
