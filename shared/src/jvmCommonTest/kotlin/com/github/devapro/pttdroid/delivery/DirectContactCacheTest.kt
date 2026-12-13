@@ -16,6 +16,12 @@ class DirectContactCacheTest {
             val row=assertNotNull(restored.read("phone"))
             assertEquals(listOf("Giulia"),row.contacts["family"])
             assertEquals(600,row.maxSeconds["family"])
+            val a="00000000-0000-0000-0000-000000000001"
+            val b="00000000-0000-0000-0000-000000000002"
+            assertTrue(cache.write("phone",mapOf("family" to listOf(DirectTarget("family","Marco",a),DirectTarget("family","Marco",b))),mapOf("family" to 600)))
+            val identities=assertNotNull(restored.read("phone"))
+            assertEquals(listOf("Marco","Marco"),identities.contacts["family"])
+            assertEquals(listOf(a,b),identities.recipientIds["family"])
             assertTrue(cache.write("phone",emptyMap(),emptyMap()))
             assertTrue(assertNotNull(restored.read("phone")).contacts.isEmpty())
         } finally { dir.deleteRecursively() }
