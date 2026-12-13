@@ -7,6 +7,12 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.database.ContentObserver
+import android.provider.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.data.settings.AudioOutput
 import timber.log.Timber
@@ -55,12 +61,13 @@ import timber.log.Timber
  * from its own thread, and the device buffer is deepened to [DEVICE_BUFFER_FRAMES] so ordinary
  * network jitter drains frames already handed over instead of starving the speaker.
  */
-class VoicePlayer(context: Context) : VoicePlayerContract {
+class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePlayerContract {
 
     private val audioManager =
         context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    private var audioTrack: AudioTrack? = null
+    @Volatile private var audioTrack: AudioTrack? = null
+    @Volatile private var callBlocked=false
 
     /** Owns the drain thread feeding [audioTrack]; built with the track in [prepare], torn down in [release]. */
     @Volatile private var drainLoop: PlaybackDrainLoop? = null
@@ -72,7 +79,29 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
      * with the same answer.
      */
     private var output: AudioOutput = AudioOutput.DEFAULT
-    private var volume: Float = AppSettings.DEFAULT_PLAYBACK_VOLUME
+    private val backend=AndroidAudioPriority(context.applicationContext,audioManager,{audioTrack},{output},{callBlocked},::yieldPriority)
+    private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
+    override val deviceVolume get()=priority.deviceVolume
+    private fun yieldPriority(){scope.launch { priority.yieldFocus() }}
+    private fun refreshLevel(){priority.refreshVolume();runCatching { audioTrack?.setVolume(priority.gain()) }}
+    init {
+        // Observe hardware-key and external system volume changes without polling per frame.
+        runCatching { context.applicationContext.contentResolver.registerContentObserver(Settings.System.CONTENT_URI,true,
+            object:ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange:Boolean){scope.launch { refreshLevel() }}
+            }) }
+        scope.launch { refreshLevel() }
+    }
+    override fun configurePriority(settings:AppSettings){priority.configure(settings);refreshLevel()}
+    override fun setPreferredVolume(volume:Float){priority.setTarget(volume);refreshLevel()}
+    override fun commitVolume(volume:Float){priority.commitManual(volume);refreshLevel()}
+    override fun interruptPriority(){priority.interrupt()}
+    override fun setCallBlocked(blocked:Boolean){
+        if(callBlocked==blocked)return
+        callBlocked=blocked
+        priority.setBlocked(blocked)
+        if(blocked)stop() else {runCatching { audioTrack?.play();backend.recover() };refreshLevel()}
+    }
 
     /** True only while we hold `MODE_IN_COMMUNICATION`, so [release] restores nothing it did not take. */
     private var communicationRouteHeld = false
@@ -126,8 +155,8 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
             return false
         }
 
-        runCatching { track.setVolume(volume) }
-            .onFailure { Timber.w(it, "AudioTrack.setVolume(%f) rejected", volume) }
+        priority.refreshVolume()
+        runCatching { track.setVolume(priority.gain()) }
 
         runCatching { track.play() }
             .onFailure {
@@ -137,7 +166,9 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
             }
 
         val drain = PlaybackDrainLoop(
-            sink = PcmWriteSink { buffer, offset, count -> track.write(buffer, offset, count) },
+            sink = PcmWriteSink { buffer, offset, count ->
+                if(!priority.beforeWrite()) count else track.write(buffer, offset, count)
+            },
             maxQueuedBytes = AudioConfig.FRAME_BYTES * DRAIN_QUEUE_FRAMES,
             deviceTailMs = maxOf(1500L, bufferSize.toLong() * 1000 / (AudioConfig.SAMPLE_RATE_HZ * AudioConfig.BYTES_PER_SAMPLE) + 500),
         )
@@ -151,6 +182,16 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
         )
         audioTrack = track
         drainLoop = drain
+        var lastRoute=track.routedDevice?.id
+        track.addOnRoutingChangedListener({ router ->
+            val next=router.routedDevice?.id
+            if(next!=null){
+                if(lastRoute!=null && lastRoute!=next)scope.launch { priority.interrupt() }
+                lastRoute=next
+                scope.launch { runCatching { backend.recover() };refreshLevel() }
+            }
+        }, Handler(Looper.getMainLooper()))
+        scope.launch { runCatching { backend.recover() };refreshLevel() }
         return true
     }
 
@@ -161,7 +202,9 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
      */
     override fun setOutput(output: AudioOutput) {
         if (this.output == output) return
+        priority.interrupt()
         this.output = output
+        refreshLevel()
         if (audioTrack == null) {
             // Nothing playing yet: applied for real by the next prepare().
             return
@@ -186,7 +229,7 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
     override fun hasPendingPlayback(): Boolean = drainLoop?.hasPendingPlayback() ?: false
 
     override fun play(pcm: ByteArray) {
-        drainLoop?.enqueue(pcm)
+        if(!callBlocked)drainLoop?.enqueue(pcm)
     }
 
     /**
@@ -205,17 +248,18 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
         runCatching {
             track.pause()
             track.flush()
-            track.play()
+            if(!callBlocked)track.play()
         }.onFailure { Timber.d("AudioTrack stop/flush failed: %s", it.toString()) }
     }
 
     /** Idempotent; safe to call more than once and from either side of a reconnect. */
     override fun release() {
-        releaseCommunicationRoute()
         // Stop feeding the track before tearing it down: queued frames die with the loop, and
         // [play] on a released player must not enqueue onto a thread writing to a dead track.
         drainLoop?.shutdown()
         drainLoop = null
+        priority.interrupt()
+        releaseCommunicationRoute()
         val track = audioTrack ?: return
         audioTrack = null
         runCatching {
@@ -242,6 +286,7 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
      * lever is the deprecated speakerphone flag, which is why it is still here.
      */
     private fun applyRoute() {
+        if(callBlocked)return
         when (output) {
             AudioOutput.SPEAKER -> releaseCommunicationRoute()
 
@@ -272,7 +317,7 @@ class VoicePlayer(context: Context) : VoicePlayerContract {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 audioManager.clearCommunicationDevice()
             }
-            audioManager.mode = AudioManager.MODE_NORMAL
+            if(!callBlocked && audioManager.mode==AudioManager.MODE_IN_COMMUNICATION)audioManager.mode = AudioManager.MODE_NORMAL
         }.onFailure { Timber.w(it, "Could not restore the normal audio mode") }
     }
 
