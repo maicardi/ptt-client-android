@@ -111,6 +111,8 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         val peer=Peer(tenant,credential)
         val http=createPttHttpClient(PttEndpoint("wss://ptt.0lim.it"))
         var preview:Preview?=null
+        // Verification outlives the end packet, but is cancelled with this tenant worker.
+        val verificationScope=CoroutineScope(currentCoroutineContext())
         try {
             http.webSocket(urlString="wss://ptt.0lim.it/api/v3/tenants/$tenant/delivery/live",
                 request={header(PttEndpoint.TOKEN_HEADER,credential.token);header(DELIVERY_OPUS_HEADER,"1")}) {
@@ -151,15 +153,25 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                             "end"->{
                                 val v=preview ?: break
                                 require(p.id==v.begin.id)
-                                val completed=receive(DirectLiveEvent(tenant,p.id,"end",v.begin.senderName))
+                                val proof=CompletableDeferred<Boolean>()
+                                val completed=receive(DirectLiveEvent(tenant,p.id,"end",v.begin.senderName,verification=proof))
+                                preview=null
                                 if(completed && v.audible && v.frames>0 && v.frames==p.sequence) {
                                     val sha=v.digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-                                    withContext(Dispatchers.IO) {
-                                        evidence.remember(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId,sha,v.bytes,v.begin.codec)
+                                    // Do not block the websocket or a subsequent burst while the native
+                                    // buffer drains. Keep the durable inbox gated until the proof settles.
+                                    verificationScope.launch(start=CoroutineStart.UNDISPATCHED) {
+                                        try {
+                                            if(withTimeoutOrNull(6500) { proof.await() }==true) withContext(Dispatchers.IO) {
+                                                evidence.remember(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId,sha,v.bytes,v.begin.codec,verifiedPlayback=true)
+                                            }
+                                        } finally {
+                                            evidence.end(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId)
+                                        }
                                     }
+                                } else {
+                                    evidence.end(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId)
                                 }
-                                evidence.end(tenant,credential.deviceId,p.id,v.begin.slot,v.begin.senderId)
-                                preview=null
                             }
                             else->break
                         }
