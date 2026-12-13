@@ -85,6 +85,13 @@ class AudioPrioritySession(
         finish()
         return false
     }
+    /** Focus taken by another app: do not reclaim it on the next 40 ms frame. */
+    @Synchronized fun yieldFocus() {
+        val held=lease
+        lease=null
+        runCatching { held?.release() }
+        refreshVolume()
+    }
     fun setBlocked(value:Boolean) {
         blocked=value
         if(value) interrupt()
