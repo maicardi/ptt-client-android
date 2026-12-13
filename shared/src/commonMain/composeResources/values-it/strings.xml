@@ -249,7 +249,7 @@
     <string name="tenant_groups">Gruppi e accessi</string>
     <string name="tenant_preview_note">Modalità sperimentale: seleziona esplicitamente tenant e canale per attivare la radio. Le modifiche amministrative sono immediate.</string>
     <string name="tenant_activation">Aggiungi accesso</string>
-    <string name="tenant_code">Codice di attivazione</string>
+    <string name="tenant_code">Codice di attivazione (8 caratteri)</string>
     <string name="tenant_device_name">Nome radio</string>
     <string name="tenant_new_pin">Nuovo PIN amministrativo server (6 cifre)</string>
     <string name="tenant_activate">Attiva</string>
@@ -500,4 +500,10 @@
     <string name="release_notes_240_devices">Associa e revoca i tuoi dispositivi; i tenant seguono il tuo account.</string>
     <string name="release_notes_240_web">Client Web per utenti registrati e ospiti, con installazione PWA facoltativa.</string>
     <string name="release_notes_240_admin">Amministrazione globale nel portale Web; gli amministratori dei tenant mantengono le funzioni delegate.</string>
+    <string name="tenant_members">Membri del tenant</string>
+    <string name="tenant_member_device_count">%1$d dispositivi</string>
+    <string name="tenant_remove_member">Rimuovi dal tenant</string>
+    <string name="release_notes_242_invites">Inviti esclusivamente a otto caratteri: i vecchi inviti sono stati ritirati.</string>
+    <string name="release_notes_242_members">Gestione dei membri a livello utente; i dispositivi mantengono le proprie credenziali.</string>
+    <string name="release_notes_242_admin">Il Super Admin può aggiungere un utente già registrato a un tenant senza invito.</string>
 </resources>
