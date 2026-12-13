@@ -4,7 +4,7 @@ import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.history.VoiceRecord
 
 /** Optional managed-relay delivery service; legacy/custom relays remain unchanged. */
-data class DirectTarget(val tenantId: String, val nickname: String)
+data class DirectTarget(val tenantId: String, val nickname: String, val recipientId: String? = null)
 enum class ContactPresence { ONLINE, RECENT, OFFLINE, UNKNOWN }
 data class DirectPresence(val status:ContactPresence,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val dndState:String?=null,val dndSinceMs:Long?=null,val directUnheardCount:Int?=null)
 data class PendingVoiceSummary(val id:String,val tenantId:String,val kind:String,val destination:String,val createdAt:Long,val pcmBytes:Long,val attention:Boolean=false,val interrupted:Boolean=false)
