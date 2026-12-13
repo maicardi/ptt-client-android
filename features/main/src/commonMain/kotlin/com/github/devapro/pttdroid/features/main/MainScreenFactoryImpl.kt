@@ -365,7 +365,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
             audioOutput = settings.audioOutput,
             playbackVolume = settings.playbackVolume,
             deviceVolume = controller.deviceVolume.collectAsState().value,
-            autoDeviceVolume = settings.autoDeviceVolume && controller.automaticVolumeAvailable.collectAsState().value,
+            autoDeviceVolume = settings.autoDeviceVolume,
+            automaticVolumeAvailable = controller.automaticVolumeAvailable.collectAsState().value,
         )
     }
 }
