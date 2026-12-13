@@ -707,6 +707,21 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
         TextButton(onClick={edit(SettingsEdit.ResetMic)}) { Text(stringResource(Res.string.mic_reset)) }
         MicrophoneDiagnostic(form)
     }
+    SectionCard(title = stringResource(Res.string.audio_priority_title)) {
+        ToggleRow(stringResource(Res.string.audio_auto_volume),stringResource(Res.string.audio_auto_volume_summary),form.autoDeviceVolume,{edit(SettingsEdit.AutoDeviceVolume(it))})
+        ToggleRow(stringResource(Res.string.audio_pause_media),stringResource(Res.string.audio_pause_media_summary),form.pauseOtherMedia,{edit(SettingsEdit.PauseOtherMedia(it))})
+        if(form.pauseOtherMedia)ToggleRow(stringResource(Res.string.audio_resume_media),stringResource(Res.string.audio_resume_media_summary),form.resumeOtherMedia,{edit(SettingsEdit.ResumeOtherMedia(it))})
+        if(form.autoDeviceVolume||form.pauseOtherMedia) {
+            Text(stringResource(Res.string.audio_release_seconds,form.audioReleaseSeconds))
+            val times=listOf(0,1,3,5,10,30)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                times.forEach { seconds ->
+                    TextButton(onClick={edit(SettingsEdit.AudioReleaseSeconds(seconds))}){Text(if(seconds==form.audioReleaseSeconds) "[$seconds]" else seconds.toString())}
+                }
+            }
+        }
+        ToggleRow(stringResource(Res.string.audio_call_dnd),stringResource(Res.string.audio_call_dnd_summary),form.autoCallDnd,{edit(SettingsEdit.AutoCallDnd(it))})
+    }
     SectionCard(title = stringResource(Res.string.rx_audio_title)) {
         ToggleRow(stringResource(Res.string.rx_agc), stringResource(Res.string.rx_agc_summary),
             form.rxAgcEnabled, { edit(SettingsEdit.RxAgc(it)) })
