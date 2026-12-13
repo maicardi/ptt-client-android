@@ -449,7 +449,7 @@
     <string name="direct_dnd_on">DND attivo</string>
     <string name="direct_dnd_off">DND disattivo</string>
     <string name="direct_dnd_unknown">DND non noto</string>
-    <string name="direct_unheard_count">Messaggi diretti da ascoltare: %1$d</string>
+    <string name="direct_unheard_count">Diretti in attesa di conferma sul destinatario: %1$d</string>
     <string name="settings_web_admin">Amministrazione server</string>
     <string name="settings_web_admin_hint">Gestisci tenant, canali, autorizzazioni e inviti nel portale web sicuro. Attiva questa radio con un invito dalla sezione Accesso.</string>
     <string name="settings_web_admin_open">Apri amministrazione web</string>
