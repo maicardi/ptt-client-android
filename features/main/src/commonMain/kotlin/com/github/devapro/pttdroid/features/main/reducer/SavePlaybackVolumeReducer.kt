@@ -27,7 +27,7 @@ class SavePlaybackVolumeReducer(
         action: MainAction.SavePlaybackVolume,
         state: MainState,
     ): Reducer.Result<MainState, MainAction, UiEvent?> {
-        controller.setPlaybackVolume(action.volume)
+        controller.commitPlaybackVolume(action.volume)
         settingsRepository.setPlaybackVolume(action.volume)
         return Reducer.Result(state)
     }
