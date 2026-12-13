@@ -102,6 +102,8 @@ class PttController(
     private var directLiveJob:Job?=null
     private val directRxLock=Mutex()
     private var directRxKey:Pair<String,String>?=null
+    private var directRxStart:com.github.devapro.pttdroid.audio.PlaybackCheckpoint?=null
+    private var directRxFrames=0
     private var directCaptureJob: Job? = null
     private val directVoxActive = MutableStateFlow(false)
     private val directVoxHeld = MutableStateFlow(false)
@@ -677,6 +679,8 @@ class PttController(
             "begin" -> {
                 if(directRxKey!=null || !allowed() || !player.prepare()) return@withLock false
                 directRxKey=key
+                directRxStart=player.playbackCheckpoint()
+                directRxFrames=0
                 _state.update { it.copy(isReceivingDirect=true,directSenderName=event.senderName) }
                 true
             }
@@ -692,10 +696,21 @@ class PttController(
                 lastLivePlayback.value=TimeSource.Monotonic.markNow()
                 _rxMeter.value=RadioAudioSample(pcm)
                 player.play(pcm)
+                directRxFrames++
                 true
             }
             "end" -> {
-                if(directRxKey!=key)return@withLock false
+                if(directRxKey!=key){event.verification?.complete(false);return@withLock false}
+                val start=directRxStart
+                val end=player.playbackCheckpoint()
+                val complete=start!=null && end!=null && start.epoch==end.epoch && directRxFrames>0 && end.sequence-start.sequence==directRxFrames.toLong() && allowed()
+                event.verification?.let { result ->
+                    if(complete && end!=null)scope.launch {
+                        try {result.complete(player.awaitPlayback(end))} finally {result.complete(false)}
+                    } else result.complete(false)
+                }
+                directRxStart=null
+                directRxFrames=0
                 directRxKey=null
                 _rxMeter.value=null
                 _state.update { it.copy(isReceivingDirect=false,directSenderName=null) }
