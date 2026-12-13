@@ -19,6 +19,7 @@ data class OutgoingVoice(
     val destination: String,
     val createdAtMs: Long,
     val codec: String = PCM_CODEC,
+    val recipientId: String? = null,
 )
 
 data class QueuedVoice(val message: OutgoingVoice, val pcmBytes: Long, val sha256: String, val durationMs: Long = pcmBytes / 32)
