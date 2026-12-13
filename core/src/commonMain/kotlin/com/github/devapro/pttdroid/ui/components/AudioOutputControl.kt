@@ -22,6 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -68,10 +71,13 @@ fun AudioOutputControl(
     onVolumeChange: (Float) -> Unit,
     onVolumeCommit: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    deviceVolume:Float?=null,
+    autoDeviceVolume:Boolean=false,
 ) {
     var live by remember(volume) { mutableStateOf(AppSettings.clampVolume(volume)) }
     // Resolved outside the semantics lambda: that block is not a composable scope.
-    val volumeDescription = stringResource(Res.string.cd_audio_volume)
+    val volumeDescription = stringResource(if(deviceVolume==null)Res.string.audio_fallback_volume else if(autoDeviceVolume)Res.string.audio_rx_target else Res.string.audio_system_volume)
+    val markerColor=MaterialTheme.colorScheme.primary
 
     Column(
         modifier = modifier,
@@ -140,10 +146,20 @@ fun AudioOutputControl(
                         // Asymmetric: the thumb sits on the value, so at 100% it would
                         // otherwise ride the pill's rounded edge.
                         .padding(start = 12.dp, end = 18.dp)
-                        .semantics { contentDescription = volumeDescription },
+                        .semantics { contentDescription = volumeDescription }
+                        .drawWithContent {
+                            drawContent()
+                            if(autoDeviceVolume && deviceVolume!=null) {
+                                val margin=10.dp.toPx()
+                                val x=margin+(size.width-2*margin).coerceAtLeast(0f)*deviceVolume.coerceIn(0f,1f)
+                                drawLine(markerColor,Offset(x,size.height/2+8.dp.toPx()),Offset(x,size.height/2+17.dp.toPx()),strokeWidth=2.dp.toPx())
+                            }
+                        },
                 )
             }
         }
+        Text(text=volumeDescription+" · "+(live*100).roundToInt()+"%"+(if(autoDeviceVolume && deviceVolume!=null)"  |  "+stringResource(Res.string.audio_device_current,(deviceVolume*100).roundToInt()) else ""),
+            style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
