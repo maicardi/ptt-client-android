@@ -79,6 +79,8 @@ fun main() {
 
     application {
         val repository = koinInject<SettingsRepository>()
+        val audioController=koinInject<com.github.devapro.pttdroid.domain.PttController>()
+        DisposableEffect(audioController){onDispose { audioController.shutdown() }}
         val settings by repository.settings.collectAsState(initial = AppSettings())
         val settingsViewModel = koinInject<SettingsViewModel>()
         val updateControls = remember { com.github.devapro.pttdroid.ui.UpdateControls() }
