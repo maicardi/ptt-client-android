@@ -42,6 +42,14 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable private data class MemberInviteRequest(val allowed: Boolean)
 @Serializable private data class NameRequest(val name: String)
 @Serializable private data class InviteRequest(val role: TenantRole, val mayInvite: Boolean)
+@Serializable data class UserMembership(val tenantId: String, val role: TenantRole = TenantRole.MEMBER, val mayInvite: Boolean = false, val mayMultiRx: Boolean = false)
+@Serializable data class UserIdentity(val id: String, val name: String, val memberships: List<UserMembership>, val maxDevices: Int? = 3, val selfPair: Boolean = true, val suspended: Boolean = false, val legacy: Boolean = false)
+@Serializable data class UserDevice(val id: String, val description: DeviceDescription? = null, val current: Boolean = false)
+@Serializable data class UserProfile(val user: UserIdentity, val devices: List<UserDevice>)
+@Serializable data class IssuedUserInvite(val userId: String, val invite: TenantInvite)
+@Serializable private data class ShortActivationRequest(val code: String) {
+    override fun toString() = "ShortActivationRequest(code=<redacted>)"
+}
 @Serializable private data class ActivateRequest(val code: String, val name: String, val pin: String)
 class TenantApiException(val status: Int) : Exception("Tenant API returned HTTP $status")
 
@@ -85,7 +93,7 @@ class TenantCredentials(private val repository: SettingsRepository) {
  */
 class TenantApi {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val origin = "https://ptt.0lim.it/api/v3"
+    private val origin = "https://ptt.0lim.it/api/"
     private val trust = PttEndpoint("wss://ptt.0lim.it")
     private fun path(id: String): String { require(validTenantId(id)); return "/tenants/$id" }
     private fun item(id: String): String {
@@ -93,11 +101,11 @@ class TenantApi {
         return id
     }
     private suspend fun call(method: HttpMethod, path: String, token: String? = null,
-        session: TenantAdminSession? = null, body: String? = null, pins: String? = null): String {
+        session: TenantAdminSession? = null, body: String? = null, pins: String? = null, version: Int = 3): String {
         val http = createPttHttpClient(trust)
         try {
             return withTimeout(12_000) {
-                val response = http.request(origin + path) {
+                val response = http.request(origin + "v" + version + path) {
                     this.method = method
                     if (token != null) header(PttEndpoint.TOKEN_HEADER, token)
                     if (session != null) header("X-PTT-Admin-Session", session.token)
@@ -112,6 +120,20 @@ class TenantApi {
     private inline fun <reified T> decode(raw: String): T = json.decodeFromString<T>(raw)
     suspend fun activate(code: String, name: String, pin: String = "", existing: TenantCredential? = null): TenantCredential =
         decode(call(HttpMethod.Post, "/activate", existing?.token, body = json.encodeToString(ActivateRequest.serializer(), ActivateRequest(code, name, pin))))
+    suspend fun activateNamed(code: String): TenantCredential {
+        val normalized = requireNotNull(normalizeShortInvite(code))
+        return decode(call(HttpMethod.Post, "/activate", body = json.encodeToString(ShortActivationRequest.serializer(), ShortActivationRequest(normalized)), version = 4))
+    }
+    suspend fun myUser(token: String): UserProfile =
+        decode(call(HttpMethod.Get, "/me", token, version = 4))
+    suspend fun pairDevice(token: String): TenantInvite =
+        decode(call(HttpMethod.Post, "/me/devices/invite", token, version = 4))
+    suspend fun revokeOwnDevice(token: String, device: String) {
+        call(HttpMethod.Delete, "/me/devices/" + item(device), token, version = 4)
+    }
+    suspend fun inviteNamedUser(token: String, session: TenantAdminSession, tenant: String, name: String): IssuedUserInvite =
+        decode(call(HttpMethod.Post, path(tenant) + "/users/invite", token, session,
+            json.encodeToString(NameRequest.serializer(), NameRequest(name)), version = 4))
     suspend fun enrollOwnRadio(token: String, session: TenantAdminSession, tenant: String, name: String, existing: TenantCredential?): TenantCredential =
         decode(call(HttpMethod.Post, "/super" + path(tenant) + "/own-radio", token, session,
             json.encodeToString(OwnRadioRequest.serializer(), OwnRadioRequest(name, existing?.token))))
