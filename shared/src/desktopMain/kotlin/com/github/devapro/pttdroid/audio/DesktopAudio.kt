@@ -148,7 +148,7 @@ class DesktopVoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderCon
  */
 class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContract {
 
-    private var line: SourceDataLine? = null
+    @Volatile private var line: SourceDataLine? = null
     private var drainJob: Job? = null
     private var loggedFailure = false
 
@@ -159,6 +159,21 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
      */
     @Volatile
     private var volume: Float = AppSettings.DEFAULT_PLAYBACK_VOLUME
+    @Volatile private var callBlocked=false
+    private val backend=LinuxAudioPriority(scope)
+    private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
+    override val deviceVolume get()=priority.deviceVolume
+    override val callActivity get()=backend.callActivity
+    init { backend.monitor(priority::refreshVolume) }
+    override fun configurePriority(settings:AppSettings){backend.configure(settings);priority.configure(settings)}
+    override fun setPreferredVolume(volume:Float){priority.setTarget(volume)}
+    override fun commitVolume(volume:Float){priority.commitManual(volume)}
+    override fun interruptPriority(){priority.interrupt()}
+    override fun setCallBlocked(blocked:Boolean){
+        if(callBlocked==blocked)return
+        callBlocked=blocked;priority.setBlocked(blocked)
+        if(blocked)stop()
+    }
 
     // Recreated on every prepare() so a release() while frames are queued cannot have them played
     // back stale on the next reconnect.
@@ -223,8 +238,10 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
                 }
                 playbackInFlight = true
                 try {
-                    val scaled = PcmGain.scale(frame, volume)
-                    runCatching { opened.write(scaled, 0, scaled.size) }
+                    if(priority.beforeWrite() && !callBlocked) {
+                        val scaled = PcmGain.scale(frame, priority.gain())
+                        runCatching { opened.write(scaled, 0, scaled.size) }
+                    }
                 } finally {
                     lastWriteNanos = System.nanoTime()
                     playbackInFlight = false
@@ -257,12 +274,12 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
     }
 
     override fun setVolume(volume: Float) {
-        this.volume = AppSettings.clampVolume(volume)
+        setPreferredVolume(volume)
     }
 
     /** Writes one received frame. No logging here — this runs per audio frame. */
     override fun play(pcm: ByteArray) {
-        if (pcm.isEmpty()) return
+        if (pcm.isEmpty() || callBlocked) return
         if (line == null) return
         pending.trySend(pcm)
     }
@@ -283,6 +300,7 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
         drainJob = null
         pending.close()
         pending = newPendingChannel()
+        priority.interrupt()
         runCatching {
             if (current.isRunning) current.stop()
             current.close()
