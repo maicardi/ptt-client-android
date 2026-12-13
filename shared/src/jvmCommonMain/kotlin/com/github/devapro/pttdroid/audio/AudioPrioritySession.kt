@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.asStateFlow
 interface AudioPriorityBackend {
     fun readVolume(): Float?
     fun supportsAutomaticVolume():Boolean = true
-    fun setManualVolume(volume: Float): Boolean
     fun acquire(settings: AppSettings, target: Float): AudioPriorityLease?
 }
 fun interface AudioPriorityLease { fun release() }
@@ -52,15 +51,8 @@ class AudioPrioritySession(
         current.value=runCatching { backend.readVolume() }.getOrNull()
         available.value=current.value!=null&&runCatching { backend.supportsAutomaticVolume() }.getOrDefault(false)
     }
-    fun commitManual(value:Float) {
-        setTarget(value)
-        if((!settings.autoDeviceVolume||!available.value) && !blocked) scope.launch {
-            synchronized(this@AudioPrioritySession) {
-                if((!settings.autoDeviceVolume||!available.value) && !blocked) runCatching { backend.setManualVolume(target) }
-            }
-            refreshVolume()
-        }
-    }
+    /** A slider commit only changes the target for the next playback lease. */
+    fun commitTarget(value:Float) { setTarget(value) }
     /** Null volume is the explicit unsupported-device fallback, not a system mute. */
     fun gain():Float = if(current.value==null) target else 1f
     @Synchronized fun beforeWrite():Boolean {
