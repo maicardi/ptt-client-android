@@ -89,6 +89,7 @@ class PttController(
     val state: StateFlow<PttState> = _state.asStateFlow()
     val audioDiagnostics get() = connection.audioDiagnostics
     val deviceVolume get()=player.deviceVolume
+    val automaticVolumeAvailable get()=player.automaticVolumeAvailable
     private fun callDnd(settings:AppSettings)=settings.autoCallDnd && player.callActivity.value
     private fun effectiveAudio(settings:AppSettings)=settings.copy(doNotDisturb=settings.doNotDisturb||callDnd(settings))
     private val _txMeter = MutableStateFlow<RadioAudioSample?>(null)
