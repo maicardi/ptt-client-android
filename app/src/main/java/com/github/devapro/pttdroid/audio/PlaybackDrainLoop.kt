@@ -50,9 +50,11 @@ internal class PlaybackDrainLoop(
      *  the drain thread consumes in real time, so this is only ever hit by a wedged device. */
     private val enqueueTimeoutMs: Long = 200,
     private val deviceTailMs: Long = 1500,
+    private val progress:PlaybackProgress=PlaybackProgress(),
 ) {
     private val running = AtomicBoolean(false)
-    private val queue = LinkedBlockingQueue<ByteArray>()
+    private data class QueuedFrame(val pcm:ByteArray,val ticket:PlaybackCheckpoint)
+    private val queue = LinkedBlockingQueue<QueuedFrame>()
 
     /** True while the drain thread holds a frame mid-write, so "idle" excludes a partial in flight. */
     private val inFlight = AtomicBoolean(false)
@@ -79,6 +81,7 @@ internal class PlaybackDrainLoop(
 
     fun shutdown() {
         running.set(false)
+        progress.invalidate()
         val thread = drainThread
         drainThread = null
         // The drain thread exits on its next poll; joining a never-started or self-joined
@@ -96,13 +99,15 @@ internal class PlaybackDrainLoop(
      * audio is the audio still worth hearing — until there is room.
      */
     fun enqueue(pcm: ByteArray) {
-        if (pcm.isEmpty() || !running.get()) return
+        if (pcm.isEmpty() || !running.get()) { progress.invalidate();return }
         var fullWarned = false
         while (running.get()) {
             while (queue.size * frameBytes >= maxQueuedBytes) {
                 if (queue.poll() === null) break
+                progress.invalidate()
             }
-            if (queue.offer(pcm, enqueueTimeoutMs, TimeUnit.MILLISECONDS)) return
+            if (queue.offer(QueuedFrame(pcm,progress.submit()), enqueueTimeoutMs, TimeUnit.MILLISECONDS)) return
+            progress.invalidate()
             // Only reachable when the drain thread is not consuming — a wedged or dead device,
             // since the byte cap above keeps the queue below `offer`'s own capacity. Drop toward
             // the fresh end rather than growing latency without bound.
@@ -116,6 +121,7 @@ internal class PlaybackDrainLoop(
 
     /** Drops everything queued but not yet handed to the device. Safe while running. */
     fun clear() {
+        progress.invalidate()
         queue.clear()
     }
 
@@ -154,7 +160,7 @@ internal class PlaybackDrainLoop(
                 val frame = queue.poll(20, TimeUnit.MILLISECONDS) ?: continue
                 inFlight.set(true)
                 val ok = try {
-                    drainFrame(frame)
+                    drainFrame(frame.pcm).also { if(it)progress.complete(frame.ticket) else progress.invalidate() }
                 } finally {
                     lastWriteNanos = System.nanoTime()
                     inFlight.set(false)
@@ -165,6 +171,7 @@ internal class PlaybackDrainLoop(
             // Shutdown of the thread itself; nothing queued survives it.
             Thread.currentThread().interrupt()
         } finally {
+            progress.invalidate()
             queue.clear()
             if (running.get()) Timber.w("Playback drain thread stopped on a device write failure")
             else Timber.i("Playback drain thread stopped")
