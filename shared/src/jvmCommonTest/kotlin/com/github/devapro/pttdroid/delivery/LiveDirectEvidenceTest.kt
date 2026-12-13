@@ -5,6 +5,34 @@ import java.nio.file.Files
 
 class LiveDirectEvidenceTest {
     private val hash="a".repeat(64)
+    @Test fun verifiedNativePlaybackAllowsReceiptOnlyForMatchingDurableMessage()=kotlinx.coroutines.test.runTest {
+        val pcm=ByteArray(1280){42}
+        val sha=deliveryDigest(pcm)
+        val cache=LiveDirectEvidence()
+        val d=IncomingDelivery("id","MOBILE",1000,sha,pcm.size,"sender","Marco","DIRECT")
+        val m=StagedDelivery("family","phone",d)
+        val history=com.github.devapro.pttdroid.history.FakeHistoryStore()
+        val delivery=DeliveryHistory(history,cache)
+        // Old evidence suppresses duplicate playback but must not fabricate a receipt.
+        cache.remember(m.tenant,m.deviceId,d.id,d.slot,d.senderId,sha,pcm.size)
+        assertFalse(cache.verified(m))
+        assertTrue(delivery.received(m,pcm))
+        assertTrue(history.recordsNow().first().delivery!!.livePlaybackUnverified)
+        // New evidence requires the same recipient, codec, hash and exact length.
+        cache.remember(m.tenant,m.deviceId,d.id,d.slot,d.senderId,sha,pcm.size,verifiedPlayback=true)
+        assertTrue(cache.verified(m))
+        assertFalse(cache.verified(m.copy(deviceId="other")))
+        assertFalse(cache.verified(m.copy(delivery=d.copy(sha256="b".repeat(64)))))
+        assertTrue(delivery.received(m,pcm))
+        val record=history.recordsNow().first()
+        assertFalse(record.unheard)
+        assertFalse(record.delivery!!.livePlaybackUnverified)
+        assertFalse(record.delivery!!.listenedConfirmed)
+        // The normal sync path can now send the listened receipt; no ACK is fabricated locally.
+        assertTrue(delivery.received(m.copy(deviceId="other"),pcm))
+        assertTrue(history.recordsNow().first().unheard)
+    }
+
     @Test fun evidenceIsScopedToRecipientAndExactBytes() {
         val cache=LiveDirectEvidence()
         val d=IncomingDelivery("id","MOBILE",1000,hash,1280,"sender","Marco","DIRECT")
