@@ -379,8 +379,10 @@ class MainReducersTest {
             val fixture = Fixture(backgroundScope, order)
             val reducer = SetPlaybackVolumeReducer(fixture.controller)
 
-            // A whole drag's worth of values: every one audible, not one persisted (known-issues
-            // #34's one-write-per-drag rule).
+            // A whole drag's worth of values: every one reaches the player as a target,
+            // not one persisted. The stored initial level is platform-specific after migration.
+            val initial = fixture.settingsRepository.settings.first()
+            assertEquals(if (initial.autoDeviceVolume) 0.6f else AppSettings.DEFAULT_PLAYBACK_VOLUME, initial.playbackVolume)
             repeat(100) { i ->
                 reducer.reduce(MainAction.SetPlaybackVolume(i / 100f), MainState())
             }
@@ -388,7 +390,7 @@ class MainReducersTest {
             assertEquals(100, order.count { it == "apply" })
             assertEquals(0, order.count { it == "persist" }, "a drag must not touch DataStore")
             assertEquals(
-                AppSettings.DEFAULT_PLAYBACK_VOLUME,
+                initial.playbackVolume,
                 fixture.settingsRepository.settings.first().playbackVolume,
             )
         }
