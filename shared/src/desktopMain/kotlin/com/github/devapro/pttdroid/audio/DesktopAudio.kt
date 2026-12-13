@@ -163,8 +163,12 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
     private val backend=LinuxAudioPriority(scope)
     private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
     override val deviceVolume get()=priority.deviceVolume
+    override val automaticVolumeAvailable get()=priority.automaticVolumeAvailable
     override val callActivity get()=backend.callActivity
-    init { backend.monitor(priority::refreshVolume) }
+    init {
+        backend.monitor(priority::refreshVolume)
+        Runtime.getRuntime().addShutdownHook(Thread { priority.interrupt();backend.close() })
+    }
     override fun configurePriority(settings:AppSettings){backend.configure(settings);priority.configure(settings)}
     override fun setPreferredVolume(volume:Float){priority.setTarget(volume)}
     override fun commitVolume(volume:Float){priority.commitManual(volume)}
