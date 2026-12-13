@@ -22,7 +22,7 @@ internal fun validTenantId(id: String) = id == "family" ||
     fun label(): String = listOf(listOf(manufacturer, model).filter { it.isNotBlank() }.distinct().joinToString(" "), platform).filter { it.isNotBlank() }.joinToString(" · ")
 }
 @Serializable data class TenantDevice(val id: String, val name: String, val role: TenantRole, val mayInvite: Boolean, val mayMultiRx: Boolean = false, val description: DeviceDescription? = null)
-@Serializable data class TenantInviteInfo(val id: String, val expiresAt: Long)
+@Serializable data class TenantInviteInfo(val id: String, val expiresAt: Long, val userId: String? = null, val name: String? = null)
 @Serializable data class TenantInvite(val id: String, val code: String, val expiresAt: Long) {
     override fun toString() = "TenantInvite(id=$id, code=<redacted>, expiresAt=$expiresAt)"
 }
@@ -56,7 +56,6 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable private data class ShortActivationRequest(val code: String) {
     override fun toString() = "ShortActivationRequest(code=<redacted>)"
 }
-@Serializable private data class ActivateRequest(val code: String, val name: String, val pin: String)
 class TenantApiException(val status: Int) : Exception("Tenant API returned HTTP $status")
 
 internal expect object TenantCredentialVault {
@@ -124,8 +123,6 @@ class TenantApi {
         } finally { http.close() }
     }
     private inline fun <reified T> decode(raw: String): T = json.decodeFromString<T>(raw)
-    suspend fun activate(code: String, name: String, pin: String = "", existing: TenantCredential? = null): TenantCredential =
-        decode(call(HttpMethod.Post, "/activate", existing?.token, body = json.encodeToString(ActivateRequest.serializer(), ActivateRequest(code, name, pin))))
     suspend fun activateNamed(code: String): TenantCredential {
         val normalized = requireNotNull(normalizeShortInvite(code))
         return decode(call(HttpMethod.Post, "/activate", body = json.encodeToString(ShortActivationRequest.serializer(), ShortActivationRequest(normalized)), version = 4))
@@ -162,12 +159,15 @@ class TenantApi {
     }
     suspend fun updateChannels(token: String, session: TenantAdminSession, tenant: String, update: ChannelUpdate): ChannelCatalog =
         decode(call(HttpMethod.Put, path(tenant) + "/channels", token, session, json.encodeToString(ChannelUpdate.serializer(), update)))
-    suspend fun invite(token: String, session: TenantAdminSession, tenant: String, role: TenantRole = TenantRole.MEMBER, mayInvite: Boolean = false): TenantInvite =
-        decode(call(HttpMethod.Post, path(tenant) + "/invites", token, session, json.encodeToString(InviteRequest.serializer(), InviteRequest(role, mayInvite))))
     suspend fun invites(token: String, session: TenantAdminSession, tenant: String): List<TenantInviteInfo> =
         decode(call(HttpMethod.Get, path(tenant) + "/invites", token, session))
     suspend fun revokeInvite(token: String, session: TenantAdminSession, tenant: String, id: String) {
         call(HttpMethod.Delete, path(tenant) + "/invites/" + item(id), token, session)
+    }
+    suspend fun tenantUsers(token: String, session: TenantAdminSession, tenant: String): List<UserProfile> =
+        decode(call(HttpMethod.Get, path(tenant) + "/users", token, session, version = 4))
+    suspend fun removeTenantUser(token: String, session: TenantAdminSession, tenant: String, userId: String) {
+        call(HttpMethod.Delete, path(tenant) + "/users/" + item(userId), token, session, version = 4)
     }
     suspend fun devices(token: String, session: TenantAdminSession, tenant: String): List<TenantDevice> =
         decode(call(HttpMethod.Get, path(tenant) + "/devices", token, session))
