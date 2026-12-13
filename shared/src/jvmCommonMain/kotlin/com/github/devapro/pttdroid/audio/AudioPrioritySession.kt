@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 interface AudioPriorityBackend {
     fun readVolume(): Float?
+    fun supportsAutomaticVolume():Boolean = true
     fun setManualVolume(volume: Float): Boolean
     fun acquire(settings: AppSettings, target: Float): AudioPriorityLease?
 }
@@ -28,6 +29,8 @@ class AudioPrioritySession(
 ) {
     private val current = MutableStateFlow<Float?>(null)
     val deviceVolume = current.asStateFlow()
+    private val available=MutableStateFlow(false)
+    val automaticVolumeAvailable=available.asStateFlow()
     @Volatile private var settings = AppSettings()
     @Volatile private var target = settings.playbackVolume
     @Volatile private var blocked = false
@@ -47,12 +50,13 @@ class AudioPrioritySession(
     fun setTarget(value:Float) { target=AppSettings.clampVolume(value) }
     fun refreshVolume() {
         current.value=runCatching { backend.readVolume() }.getOrNull()
+        available.value=current.value!=null&&runCatching { backend.supportsAutomaticVolume() }.getOrDefault(false)
     }
     fun commitManual(value:Float) {
         setTarget(value)
-        if(!settings.autoDeviceVolume && !blocked) scope.launch {
+        if((!settings.autoDeviceVolume||!available.value) && !blocked) scope.launch {
             synchronized(this@AudioPrioritySession) {
-                if(!settings.autoDeviceVolume && !blocked) runCatching { backend.setManualVolume(target) }
+                if((!settings.autoDeviceVolume||!available.value) && !blocked) runCatching { backend.setManualVolume(target) }
             }
             refreshVolume()
         }
