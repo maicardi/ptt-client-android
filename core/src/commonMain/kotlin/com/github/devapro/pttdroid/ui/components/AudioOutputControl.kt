@@ -159,7 +159,7 @@ fun AudioOutputControl(
                 )
             }
         }
-        Text(text=volumeDescription+" · "+(live*100).roundToInt()+"%"+(if(deviceVolume!=null)"  |  "+stringResource(Res.string.audio_device_current,(deviceVolume*100).roundToInt()) else ""),
+        Text(text=volumeDescription+" · "+(live*100).roundToInt()+"%"+(if(deviceVolume!=null)"  |  "+stringResource(Res.string.audio_device_current,(deviceVolume*100).roundToInt())+"%" else ""),
             style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if(deviceVolume!=null && (!autoDeviceVolume || !automaticVolumeAvailable)) {
             Text(stringResource(if(!autoDeviceVolume)Res.string.audio_rx_target_disabled else Res.string.audio_rx_target_unavailable),
