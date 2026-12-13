@@ -30,7 +30,7 @@ val appModule = module {
     single { VoiceRecorder(get(SESSION_SCOPE)) } bind VoiceRecorderContract::class
     // Needs a Context of its own for AudioManager: the speaker/earpiece choice is half
     // AudioAttributes on the track and half the process's audio mode. See VoicePlayer's KDoc.
-    single { VoicePlayer(androidContext()) } bind VoicePlayerContract::class
+    single { VoicePlayer(androidContext(), get(SESSION_SCOPE)) } bind VoicePlayerContract::class
 
     single<PttSessionLauncher> { ServicePttSessionLauncher(androidContext()) }
 
