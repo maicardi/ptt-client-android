@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Optional: silence WT while ringing, dialing or in a phone call. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <!-- Android 14+ requires both the base permission and the type-specific one, and the
          service element must declare a matching foregroundServiceType. This app captures the
