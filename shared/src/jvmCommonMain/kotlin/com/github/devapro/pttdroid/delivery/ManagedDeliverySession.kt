@@ -84,9 +84,9 @@ class ManagedDeliverySession(
             }
             val rows=kotlinx.coroutines.withTimeoutOrNull(4000) { api.contacts(tenant,owner) } ?: error("Presence timeout")
             if(contactOwner.value!=owner.deviceId || tenant !in _directContacts.value) return@withLock
-            _directContacts.update { old -> if(contactOwner.value==owner.deviceId && tenant in old) old+(tenant to rows.map { DirectTarget(tenant,it.nickname) }) else old }
+            _directContacts.update { old -> if(contactOwner.value==owner.deviceId && tenant in old) old+(tenant to rows.map { DirectTarget(tenant,it.nickname,it.recipientId) }) else old }
             _directPresence.update { old -> old.filterKeys { it.tenantId!=tenant }+rows.associate { row ->
-                DirectTarget(tenant,row.nickname) to DirectPresence(when {
+                DirectTarget(tenant,row.nickname,row.recipientId) to DirectPresence(when {
                     !row.presenceKnown -> ContactPresence.UNKNOWN
                     row.mobileOnline || row.desktopOnline -> ContactPresence.ONLINE
                     row.recentlyOffline -> ContactPresence.RECENT
@@ -104,7 +104,7 @@ class ManagedDeliverySession(
         check(contactOwner.value==credential.deviceId && target in _directContacts.value[target.tenantId].orEmpty()) { "Unknown direct recipient" }
         val seconds=captureLimits.value[target.tenantId] ?: 300
         val message=OutgoingVoice(UUID.randomUUID().toString(),DirectDeliveryApi.SERVER_KEY,credential.deviceId,
-            target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis(),if(target.tenantId in opusTenants.value) OPUS_CODEC else PCM_CODEC)
+            target.tenantId,RadioDestination.DIRECT,target.nickname,System.currentTimeMillis(),if(target.tenantId in opusTenants.value) OPUS_CODEC else PCM_CODEC,recipientId=target.recipientId)
         localDraft(message,seconds,true)
     }
 
@@ -189,7 +189,7 @@ class ManagedDeliverySession(
                 contactOwner.value=credential.deviceId
                 val cached=withContext(Dispatchers.IO) { contactCache.read(credential.deviceId) }
                 if(cached!=null) {
-                    _directContacts.value=cached.contacts.mapValues { (tenant,names) -> names.map { DirectTarget(tenant,it) } }
+                    _directContacts.value=cached.contacts.mapValues { (tenant,names) -> names.mapIndexed { index,name -> DirectTarget(tenant,name,cached.recipientIds[tenant]?.getOrNull(index)) } }
                     captureLimits.value=cached.maxSeconds
                 }
             }
@@ -213,7 +213,7 @@ class ManagedDeliverySession(
                         else _groupEnabled.value=_groupEnabled.value-tenant
                         if(caps.version==1 && caps.direct) {
                             captureLimits.value=captureLimits.value+(tenant to caps.maxSeconds.coerceIn(1,3600))
-                            _directContacts.value=_directContacts.value+(tenant to api.contacts(tenant,credential).map { DirectTarget(tenant,it.nickname) })
+                            _directContacts.value=_directContacts.value+(tenant to api.contacts(tenant,credential).map { DirectTarget(tenant,it.nickname,it.recipientId) })
                             true
                         } else {
                             _directContacts.value=_directContacts.value-tenant
