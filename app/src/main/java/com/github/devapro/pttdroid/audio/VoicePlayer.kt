@@ -79,6 +79,10 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
      * with the same answer.
      */
     private var output: AudioOutput = AudioOutput.DEFAULT
+    @Volatile private var communicationRouteHeld = false
+    private val calls=AndroidCallMonitor(context,audioManager){communicationRouteHeld}
+    override val callActivity get()=calls.state
+    fun refreshSystemAudio(){calls.refresh();refreshLevel()}
     private val backend=AndroidAudioPriority(context.applicationContext,audioManager,{audioTrack},{output},{callBlocked},::yieldPriority)
     private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
     override val deviceVolume get()=priority.deviceVolume
@@ -104,7 +108,6 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
     }
 
     /** True only while we hold `MODE_IN_COMMUNICATION`, so [release] restores nothing it did not take. */
-    private var communicationRouteHeld = false
 
     override fun prepare(): Boolean {
         audioTrack?.let { return true }
@@ -318,6 +321,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
                 audioManager.clearCommunicationDevice()
             }
             if(!callBlocked && audioManager.mode==AudioManager.MODE_IN_COMMUNICATION)audioManager.mode = AudioManager.MODE_NORMAL
+            calls.refresh()
         }.onFailure { Timber.w(it, "Could not restore the normal audio mode") }
     }
 
