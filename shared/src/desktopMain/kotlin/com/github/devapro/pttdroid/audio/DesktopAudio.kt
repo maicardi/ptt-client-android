@@ -162,6 +162,9 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
     @Volatile private var callBlocked=false
     private val backend=LinuxAudioPriority(scope)
     private val priority=AudioPrioritySession(scope,backend,{hasPendingPlayback()})
+    private val progress=PlaybackProgress()
+    override fun playbackCheckpoint():PlaybackCheckpoint?=if(line!=null && !callBlocked)progress.checkpoint() else null
+    override suspend fun awaitPlayback(checkpoint:PlaybackCheckpoint):Boolean=progress.await(checkpoint,playbackTailMs)
     override val deviceVolume get()=priority.deviceVolume
     override val automaticVolumeAvailable get()=priority.automaticVolumeAvailable
     override val callActivity get()=backend.callActivity
@@ -181,7 +184,8 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
 
     // Recreated on every prepare() so a release() while frames are queued cannot have them played
     // back stale on the next reconnect.
-    @Volatile private var pending: Channel<ByteArray> = newPendingChannel()
+    private data class QueuedFrame(val pcm:ByteArray,val ticket:PlaybackCheckpoint)
+    @Volatile private var pending: Channel<QueuedFrame> = newPendingChannel()
     @Volatile private var playbackInFlight = false
     @Volatile private var lastWriteNanos: Long? = null
     @Volatile private var playbackTailMs = 1500L
@@ -193,9 +197,10 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
         return (System.nanoTime() - last) / 1_000_000 < playbackTailMs
     }
 
-    private fun newPendingChannel(): Channel<ByteArray> = Channel(
+    private fun newPendingChannel(): Channel<QueuedFrame> = Channel(
         capacity = 4,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        onUndeliveredElement = { progress.invalidate() },
     )
 
     private fun logFailureOnce(throwable: Throwable? = null, message: () -> String) {
@@ -243,9 +248,10 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
                 playbackInFlight = true
                 try {
                     if(priority.beforeWrite() && !callBlocked) {
-                        val scaled = PcmGain.scale(frame, priority.gain())
-                        runCatching { opened.write(scaled, 0, scaled.size) }
-                    }
+                        val scaled = PcmGain.scale(frame.pcm, priority.gain())
+                        val count=runCatching { opened.write(scaled, 0, scaled.size) }.getOrDefault(-1)
+                        if(count==scaled.size)progress.complete(frame.ticket) else progress.invalidate()
+                    } else progress.invalidate()
                 } finally {
                     lastWriteNanos = System.nanoTime()
                     playbackInFlight = false
@@ -266,6 +272,7 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
      * afterwards is still heard. No-op before [prepare] or after [release]; idempotent.
      */
     override fun stop() {
+        progress.invalidate()
         val current = line ?: return
         val old = pending
         pending = newPendingChannel()
@@ -283,9 +290,8 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
 
     /** Writes one received frame. No logging here — this runs per audio frame. */
     override fun play(pcm: ByteArray) {
-        if (pcm.isEmpty() || callBlocked) return
-        if (line == null) return
-        pending.trySend(pcm)
+        if (pcm.isEmpty() || callBlocked || line == null) {progress.invalidate();return}
+        if(!pending.trySend(QueuedFrame(pcm,progress.submit())).isSuccess)progress.invalidate()
     }
 
     /**
@@ -298,6 +304,7 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
      */
     override fun release() {
         loggedFailure = false
+        progress.invalidate()
         val current = line ?: return
         line = null
         drainJob?.cancel()
