@@ -29,6 +29,11 @@ sealed interface SettingsEdit {
     data class TxGain(val db:Int):SettingsEdit
     data class TxAgc(val enabled:Boolean):SettingsEdit
     data object ResetMic:SettingsEdit
+    data class AutoDeviceVolume(val enabled:Boolean):SettingsEdit
+    data class PauseOtherMedia(val enabled:Boolean):SettingsEdit
+    data class ResumeOtherMedia(val enabled:Boolean):SettingsEdit
+    data class AudioReleaseSeconds(val seconds:Int):SettingsEdit
+    data class AutoCallDnd(val enabled:Boolean):SettingsEdit
     data class RxAgc(val enabled: Boolean) : SettingsEdit
     data class RxGain(val db: Int) : SettingsEdit
     data class RxNoiseGate(val enabled: Boolean) : SettingsEdit
