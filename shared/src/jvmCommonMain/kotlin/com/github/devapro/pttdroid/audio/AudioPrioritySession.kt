@@ -66,7 +66,7 @@ class AudioPrioritySession(
         if(!active && (settings.autoDeviceVolume || settings.pauseOtherMedia)) {
             active=true
             lease=runCatching { backend.acquire(settings,target) }.getOrNull()
-            refreshVolume()
+            scope.launch { refreshVolume() }
             timer=scope.launch {
                 while(true) {
                     delay(100)
@@ -90,7 +90,7 @@ class AudioPrioritySession(
         val held=lease
         lease=null
         runCatching { held?.release() }
-        refreshVolume()
+        scope.launch { refreshVolume() }
     }
     fun setBlocked(value:Boolean) {
         blocked=value
