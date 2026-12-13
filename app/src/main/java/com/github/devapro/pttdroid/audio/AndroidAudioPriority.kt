@@ -34,6 +34,7 @@ internal class AndroidAudioPriority(
     }
     private fun route():Int?=device()?.id
     private fun callMode()=callBlocked() || manager.mode==AudioManager.MODE_IN_CALL || manager.mode==AudioManager.MODE_RINGTONE
+    override fun supportsAutomaticVolume()=device()?.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && !manager.isVolumeFixed
     override fun readVolume():Float? {
         if(manager.isVolumeFixed)return null
         val s=stream()
