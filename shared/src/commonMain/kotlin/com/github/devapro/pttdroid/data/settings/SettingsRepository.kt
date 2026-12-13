@@ -51,7 +51,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             accessToken = prefs[KEY_ACCESS_TOKEN].orEmpty(),
             audioOutput = AudioOutput.fromStorage(prefs[KEY_AUDIO_OUTPUT]),
             playbackVolume = AppSettings.clampVolume(
-                prefs[KEY_RX_DEVICE_TARGET] ?: if(com.github.devapro.pttdroid.domain.canUseHardwareButtons) (prefs[KEY_PLAYBACK_VOLUME] ?: 0.6f).coerceAtMost(0.6f) else prefs[KEY_PLAYBACK_VOLUME] ?: AppSettings.DEFAULT_PLAYBACK_VOLUME,
+                prefs[KEY_RX_DEVICE_TARGET] ?: if(prefs[KEY_AUTO_VOLUME] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons) (prefs[KEY_PLAYBACK_VOLUME] ?: 0.6f).coerceAtMost(0.6f) else prefs[KEY_PLAYBACK_VOLUME] ?: AppSettings.DEFAULT_PLAYBACK_VOLUME,
             ),
             autoDeviceVolume = prefs[KEY_AUTO_VOLUME] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
             pauseOtherMedia = prefs[KEY_PAUSE_MEDIA] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
