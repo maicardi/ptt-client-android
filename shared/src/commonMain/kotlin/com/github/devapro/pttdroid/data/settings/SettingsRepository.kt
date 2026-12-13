@@ -51,7 +51,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             accessToken = prefs[KEY_ACCESS_TOKEN].orEmpty(),
             audioOutput = AudioOutput.fromStorage(prefs[KEY_AUDIO_OUTPUT]),
             playbackVolume = AppSettings.clampVolume(
-                prefs[KEY_PLAYBACK_VOLUME] ?: AppSettings.DEFAULT_PLAYBACK_VOLUME,
+                prefs[KEY_RX_DEVICE_TARGET] ?: if(com.github.devapro.pttdroid.domain.canUseHardwareButtons) (prefs[KEY_PLAYBACK_VOLUME] ?: 0.6f).coerceAtMost(0.6f) else prefs[KEY_PLAYBACK_VOLUME] ?: AppSettings.DEFAULT_PLAYBACK_VOLUME,
             ),
             autoDeviceVolume = prefs[KEY_AUTO_VOLUME] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
             pauseOtherMedia = prefs[KEY_PAUSE_MEDIA] ?: com.github.devapro.pttdroid.domain.canUseHardwareButtons,
@@ -353,6 +353,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
      * a full re-serialisation of the preferences file.
      */
     suspend fun setPlaybackVolume(volume: Float) = edit { prefs ->
+        prefs[KEY_RX_DEVICE_TARGET] = AppSettings.clampVolume(volume)
         prefs[KEY_PLAYBACK_VOLUME] = AppSettings.clampVolume(volume)
     }
 
@@ -415,6 +416,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val KEY_CERT_SHA256 = stringPreferencesKey("certificate_sha256")
         val KEY_ACCESS_TOKEN = stringPreferencesKey("access_token")
         val KEY_AUDIO_OUTPUT = stringPreferencesKey("audio_output")
+        val KEY_RX_DEVICE_TARGET = floatPreferencesKey("rx_device_target")
         val KEY_PLAYBACK_VOLUME = floatPreferencesKey("playback_volume")
         val KEY_FLOATING_X = intPreferencesKey("floating_button_x")
         val KEY_FLOATING_Y = intPreferencesKey("floating_button_y")
