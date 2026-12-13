@@ -47,11 +47,6 @@ internal class AndroidAudioPriority(
         val minimum=if(Build.VERSION.SDK_INT>=28)manager.getStreamMinVolume(s) else 0
         return (minimum+(maximum-minimum)*AppSettings.clampVolume(volume)).roundToInt().coerceIn(minimum,maximum)
     }
-    override fun setManualVolume(volume:Float):Boolean {
-        if(manager.isVolumeFixed||callMode())return false
-        manager.setStreamVolume(stream(),index(stream(),volume),0)
-        return true
-    }
     @Synchronized fun recover() {
         if(liveJournal||!journal.contains("stream")||callMode())return
         val s=journal.getInt("stream",-1)
