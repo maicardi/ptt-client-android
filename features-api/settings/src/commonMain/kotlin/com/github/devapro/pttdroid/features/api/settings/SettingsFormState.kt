@@ -41,6 +41,11 @@ data class SettingsFormState(
     val microphoneSource:com.github.devapro.pttdroid.data.settings.MicrophoneSource=stored.microphoneSource,
     val txGainDb:Int=stored.txGainDb,
     val txAgcEnabled:Boolean=stored.txAgcEnabled,
+    val autoDeviceVolume:Boolean=stored.autoDeviceVolume,
+    val pauseOtherMedia:Boolean=stored.pauseOtherMedia,
+    val resumeOtherMedia:Boolean=stored.resumeOtherMedia,
+    val audioReleaseSeconds:Int=stored.audioReleaseSeconds,
+    val autoCallDnd:Boolean=stored.autoCallDnd,
     val rxAgcEnabled: Boolean = stored.rxAgcEnabled,
     val rxMaxGainDb: Int = stored.rxMaxGainDb,
     val rxNoiseGate: Boolean = stored.rxNoiseGate,
@@ -103,6 +108,11 @@ data class SettingsFormState(
         microphoneSource=microphoneSource,
         txGainDb=txGainDb,
         txAgcEnabled=txAgcEnabled,
+        autoDeviceVolume=autoDeviceVolume,
+        pauseOtherMedia=pauseOtherMedia,
+        resumeOtherMedia=resumeOtherMedia,
+        audioReleaseSeconds=audioReleaseSeconds,
+        autoCallDnd=autoCallDnd,
         rxAgcEnabled = rxAgcEnabled,
         rxMaxGainDb = rxMaxGainDb,
         rxNoiseGate = rxNoiseGate,
@@ -142,6 +152,11 @@ data class SettingsFormState(
         is SettingsEdit.TxGain -> copy(txGainDb=edit.db.coerceIn(-12,24))
         is SettingsEdit.TxAgc -> copy(txAgcEnabled=edit.enabled)
         SettingsEdit.ResetMic -> copy(microphoneSource=com.github.devapro.pttdroid.data.settings.MicrophoneSource.COMMUNICATION,txGainDb=0,txAgcEnabled=false)
+        is SettingsEdit.AutoDeviceVolume -> copy(autoDeviceVolume=edit.enabled)
+        is SettingsEdit.PauseOtherMedia -> copy(pauseOtherMedia=edit.enabled)
+        is SettingsEdit.ResumeOtherMedia -> copy(resumeOtherMedia=edit.enabled)
+        is SettingsEdit.AudioReleaseSeconds -> copy(audioReleaseSeconds=edit.seconds.coerceIn(0,30))
+        is SettingsEdit.AutoCallDnd -> copy(autoCallDnd=edit.enabled)
         is SettingsEdit.RxAgc -> copy(rxAgcEnabled = edit.enabled)
         is SettingsEdit.RxGain -> copy(rxMaxGainDb = edit.db.coerceIn(6, 30))
         is SettingsEdit.RxNoiseGate -> copy(rxNoiseGate = edit.enabled)
