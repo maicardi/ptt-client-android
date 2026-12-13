@@ -469,7 +469,7 @@
     <string name="direct_dnd_on">DND on</string>
     <string name="direct_dnd_off">DND off</string>
     <string name="direct_dnd_unknown">DND unknown</string>
-    <string name="direct_unheard_count">Direct messages to play: %1$d</string>
+    <string name="direct_unheard_count">Direct messages awaiting recipient playback confirmation: %1$d</string>
     <string name="settings_web_admin">Server administration</string>
     <string name="settings_web_admin_hint">Manage tenants, channels, device permissions and invites in the secure web portal. Activate this radio using an invite from the Access page.</string>
     <string name="settings_web_admin_open">Open web administration</string>
