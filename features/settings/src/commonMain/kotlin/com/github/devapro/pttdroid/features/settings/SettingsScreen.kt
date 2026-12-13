@@ -714,9 +714,11 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
         if(form.autoDeviceVolume||form.pauseOtherMedia) {
             Text(stringResource(Res.string.audio_release_seconds,form.audioReleaseSeconds))
             val times=listOf(0,1,3,5,10,30)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                times.forEach { seconds ->
-                    TextButton(onClick={edit(SettingsEdit.AudioReleaseSeconds(seconds))}){Text(if(seconds==form.audioReleaseSeconds) "[$seconds]" else seconds.toString())}
+            times.chunked(3).forEach { group ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    group.forEach { seconds ->
+                        TextButton(modifier=Modifier.weight(1f),onClick={edit(SettingsEdit.AudioReleaseSeconds(seconds))}){Text(if(seconds==form.audioReleaseSeconds) "[$seconds]" else seconds.toString())}
+                    }
                 }
             }
         }
