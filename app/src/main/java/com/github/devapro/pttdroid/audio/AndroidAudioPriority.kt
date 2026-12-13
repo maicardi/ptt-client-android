@@ -24,7 +24,15 @@ internal class AndroidAudioPriority(
 ):AudioPriorityBackend {
     private val journal=context.getSharedPreferences("audio_priority_recovery",Context.MODE_PRIVATE)
     private fun stream()=if(output()==AudioOutput.EARPIECE) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
-    private fun route():Int?=track()?.routedDevice?.id
+    @Volatile private var liveJournal=false
+    private fun device():AudioDeviceInfo? {
+        track()?.routedDevice?.let { return it }
+        if(output()!=AudioOutput.SPEAKER)return null
+        val outputs=manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        if(outputs.any { it.type!=AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && it.type!=AudioDeviceInfo.TYPE_BUILTIN_EARPIECE })return null
+        return outputs.firstOrNull { it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    }
+    private fun route():Int?=device()?.id
     private fun callMode()=callBlocked() || manager.mode==AudioManager.MODE_IN_CALL || manager.mode==AudioManager.MODE_RINGTONE
     override fun readVolume():Float? {
         if(manager.isVolumeFixed)return null
@@ -43,8 +51,8 @@ internal class AndroidAudioPriority(
         manager.setStreamVolume(stream(),index(stream(),volume),0)
         return true
     }
-    fun recover() {
-        if(!journal.contains("stream")||callMode())return
+    @Synchronized fun recover() {
+        if(liveJournal||!journal.contains("stream")||callMode())return
         val s=journal.getInt("stream",-1)
         val r=journal.getInt("route",-1)
         val original=journal.getInt("original",-1)
@@ -55,11 +63,11 @@ internal class AndroidAudioPriority(
         }
         journal.edit().clear().apply()
     }
-    override fun acquire(settings:AppSettings,target:Float):AudioPriorityLease? {
+    @Synchronized override fun acquire(settings:AppSettings,target:Float):AudioPriorityLease? {
         if(callMode())return null
         val s=stream()
         val currentTrack=track()
-        val device=currentTrack?.routedDevice
+        val device=device()
         val listener=AudioManager.OnAudioFocusChangeListener { change ->
             if(change==AudioManager.AUDIOFOCUS_LOSS || change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
                 change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) onFocusLost()
@@ -83,6 +91,7 @@ internal class AndroidAudioPriority(
                 manager.setStreamVolume(s,original,0)
             }
             if(changed && !(s==AudioManager.STREAM_VOICE_CALL&&callMode()))journal.edit().clear().apply()
+            liveJournal=false
         }
         try {
             // At this point the drain has no previous live audio pending. Temporarily pause our own
@@ -116,6 +125,7 @@ internal class AndroidAudioPriority(
                     .putInt("original",original).putInt("applied",desired).commit()) {
                     applied=desired
                     changed=true
+                    liveJournal=true
                     manager.setStreamVolume(s,desired,0)
                     applied=manager.getStreamVolume(s)
                     journal.edit().putInt("applied",applied).apply()
@@ -129,7 +139,7 @@ internal class AndroidAudioPriority(
             if(!callMode())runCatching { currentTrack?.play() }
         }
         return AudioPriorityLease {
-            try { restore() } finally { abandon() }
+            synchronized(this) { try { restore() } finally { liveJournal=false;abandon() } }
         }
     }
 }
