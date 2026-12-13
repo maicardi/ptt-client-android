@@ -500,4 +500,7 @@
     <string name="release_notes_237_volume">Device receive volume, actual volume marker and restoration at the end of a radio session.</string>
     <string name="release_notes_237_priority">Configurable media pause and resume. Automatic DND during detected calls.</string>
     <string name="release_notes_237_desktop">Automatic settings disabled by default on Desktop and Linux dock icon fix.</string>
+    <string name="audio_rx_target_disabled">RX volume saved · automation disabled</string>
+    <string name="audio_rx_target_unavailable">Automatic volume unavailable for this output</string>
+    <string name="release_notes_238_slider">The slider sets only the volume for future receptions, without immediately changing device volume. The marker shows actual device volume even when automation is disabled.</string>
 </resources>
