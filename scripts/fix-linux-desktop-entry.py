@@ -14,7 +14,10 @@ def fix(deb: pathlib.Path):
         root = pathlib.Path(work) / "root"
         rebuilt = pathlib.Path(work) / "package.deb"
         subprocess.run(["dpkg-deb", "-R", str(deb), str(root)], check=True)
-        desktop = [p for p in root.rglob("*.desktop") if not p.is_relative_to(root / "DEBIAN")]
+        # The bundled Java runtime also has a directory named legal/java.desktop.
+        # Only regular launcher files may be read or changed.
+        desktop = [p for p in root.rglob("*.desktop")
+                   if p.is_file() and not p.is_symlink() and not p.is_relative_to(root / "DEBIAN")]
         if not desktop:
             raise RuntimeError("No desktop entry in Walkie Talkie DEB")
         changed = {}
