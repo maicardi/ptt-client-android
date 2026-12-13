@@ -21,10 +21,12 @@ interface VoiceRecorderContract {
 }
 
 private val unavailableDeviceVolume = MutableStateFlow<Float?>(null)
+private val noExternalCall = MutableStateFlow(false)
 
 interface VoicePlayerContract {
     /** Null indicates the platform/device has no usable system volume control. */
     val deviceVolume: StateFlow<Float?> get() = unavailableDeviceVolume
+    val callActivity: StateFlow<Boolean> get() = noExternalCall
     fun configurePriority(settings: AppSettings) {}
     fun setPreferredVolume(volume: Float) = setVolume(volume)
     fun commitVolume(volume: Float) = setVolume(volume)
