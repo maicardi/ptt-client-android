@@ -137,6 +137,7 @@ fun MainScreen(
     playbackMeter: RadioAudioSample? = null,
     deviceVolume:Float?=null,
     autoDeviceVolume:Boolean=false,
+    automaticVolumeAvailable:Boolean=false,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
@@ -270,9 +271,10 @@ fun MainScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                         AudioOut(
                             output = audioOutput,
-                            volume = if(autoDeviceVolume)playbackVolume else deviceVolume?:playbackVolume,
+                            volume = playbackVolume,
                             deviceVolume=deviceVolume,
                             autoDeviceVolume=autoDeviceVolume,
+                            automaticVolumeAvailable=automaticVolumeAvailable,
                             canRoute = canRouteAudioOutput,
                             onAction = onAction,
                             // Capped like the status card above it: this column is half a
@@ -333,9 +335,10 @@ fun MainScreen(
                         Spacer(Modifier.height(6.dp))
                         AudioOut(
                             output = audioOutput,
-                            volume = if(autoDeviceVolume)playbackVolume else deviceVolume?:playbackVolume,
+                            volume = playbackVolume,
                             deviceVolume=deviceVolume,
                             autoDeviceVolume=autoDeviceVolume,
+                            automaticVolumeAvailable=automaticVolumeAvailable,
                             canRoute = canRouteAudioOutput,
                             onAction = onAction,
                         )
@@ -432,6 +435,7 @@ private fun AudioOut(
     modifier: Modifier = Modifier,
     deviceVolume:Float?=null,
     autoDeviceVolume:Boolean=false,
+    automaticVolumeAvailable:Boolean=false,
 ) {
     AudioOutputControl(
         output = output,
@@ -442,6 +446,7 @@ private fun AudioOut(
         onVolumeCommit = { onAction(MainAction.SavePlaybackVolume(it)) },
         deviceVolume=deviceVolume,
         autoDeviceVolume=autoDeviceVolume,
+        automaticVolumeAvailable=automaticVolumeAvailable,
         modifier = modifier,
     )
 }
