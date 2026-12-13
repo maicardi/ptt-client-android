@@ -47,6 +47,7 @@ internal class TenantAdminSessions(
     }
 
     suspend fun login(token: String, pin: String, superAdmin: Boolean) = loginLock.withLock {
+        check(!superAdmin) { "Global administration is available only in the web portal" }
         val stamp = stateLock.withLock {
             check(adult) { "Administrative access requires adult mode" }
             invalidateLocked()
