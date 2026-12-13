@@ -496,4 +496,8 @@
     <string name="account_guest_direct">Utente diretto</string>
     <string name="account_guest_hours">Durata accesso (ore)</string>
     <string name="account_guest_target">Destinazione</string>
+    <string name="release_notes_240_identity">Account nominativi e codici di attivazione monouso di otto caratteri.</string>
+    <string name="release_notes_240_devices">Associa e revoca i tuoi dispositivi; i tenant seguono il tuo account.</string>
+    <string name="release_notes_240_web">Client Web per utenti registrati e ospiti, con installazione PWA facoltativa.</string>
+    <string name="release_notes_240_admin">Amministrazione globale nel portale Web; gli amministratori dei tenant mantengono le funzioni delegate.</string>
 </resources>
