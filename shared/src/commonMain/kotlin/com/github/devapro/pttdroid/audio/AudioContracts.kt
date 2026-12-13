@@ -3,6 +3,8 @@ package com.github.devapro.pttdroid.audio
 import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.data.settings.AudioOutput
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Seams over the two Android audio classes so the domain layer can be unit-tested on the JVM
@@ -18,7 +20,16 @@ interface VoiceRecorderContract {
     fun release()
 }
 
+private val unavailableDeviceVolume = MutableStateFlow<Float?>(null)
+
 interface VoicePlayerContract {
+    /** Null indicates the platform/device has no usable system volume control. */
+    val deviceVolume: StateFlow<Float?> get() = unavailableDeviceVolume
+    fun configurePriority(settings: AppSettings) {}
+    fun setPreferredVolume(volume: Float) = setVolume(volume)
+    fun commitVolume(volume: Float) = setVolume(volume)
+    fun interruptPriority() {}
+    fun setCallBlocked(blocked:Boolean) {}
     /**
      * Builds and starts the underlying playback device.
      *
