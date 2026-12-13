@@ -482,4 +482,22 @@
     <string name="release_notes_236_opus">Opus compression for reliable direct and group communications.</string>
     <string name="release_notes_236_storage">Lower network usage and compressed server recordings; audio integrity and delivery receipts are preserved.</string>
     <string name="release_notes_236_compat">Compatibility with earlier server versions, PCM recordings and older clients.</string>
+    <string name="audio_priority_title">Audio priority</string>
+    <string name="audio_auto_volume">Automatic receive volume</string>
+    <string name="audio_auto_volume_summary">Temporarily sets the device volume and restores it at the end of the session. On Android, automatic increases are limited to the built-in loudspeaker; headphones and earpiece remain manual.</string>
+    <string name="audio_pause_media">Pause other media</string>
+    <string name="audio_pause_media_summary">Request audio priority and pause compatible players.</string>
+    <string name="audio_resume_media">Resume other media</string>
+    <string name="audio_resume_media_summary">Request playback to resume when the radio session ends, if the media player allows it.</string>
+    <string name="audio_release_seconds">Safety delay: %1$d s after the last audio</string>
+    <string name="audio_call_dnd">Automatic DND during calls</string>
+    <string name="audio_call_dnd_summary">Suspends reception and transmission during detected calls. Android requires the Phone permission to detect ringing. VoIP call detection depends on the system.</string>
+    <string name="audio_call_dnd_active">Automatic DND · call in progress</string>
+    <string name="audio_rx_target">Receive volume</string>
+    <string name="audio_system_volume">Device volume</string>
+    <string name="audio_fallback_volume">WT volume (system control unavailable)</string>
+    <string name="audio_device_current">Device: %1$d%%</string>
+    <string name="release_notes_237_volume">Device receive volume, actual volume marker and restoration at the end of a radio session.</string>
+    <string name="release_notes_237_priority">Configurable media pause and resume. Automatic DND during detected calls.</string>
+    <string name="release_notes_237_desktop">Automatic settings disabled by default on Desktop and Linux dock icon fix.</string>
 </resources>
