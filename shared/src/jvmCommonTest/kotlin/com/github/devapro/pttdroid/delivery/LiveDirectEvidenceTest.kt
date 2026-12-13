@@ -19,17 +19,19 @@ class LiveDirectEvidenceTest {
         assertTrue(delivery.received(m,pcm))
         assertTrue(history.recordsNow().first().delivery!!.livePlaybackUnverified)
         // New evidence requires the same recipient, codec, hash and exact length.
-        cache.remember(m.tenant,m.deviceId,d.id,d.slot,d.senderId,sha,pcm.size,verifiedPlayback=true)
-        assertTrue(cache.verified(m))
-        assertFalse(cache.verified(m.copy(deviceId="other")))
-        assertFalse(cache.verified(m.copy(delivery=d.copy(sha256="b".repeat(64)))))
-        assertTrue(delivery.received(m,pcm))
+        val next=m.copy(delivery=d.copy(id="new-id"))
+        cache.remember(next.tenant,next.deviceId,next.delivery.id,d.slot,d.senderId,sha,pcm.size,verifiedPlayback=true)
+        assertTrue(cache.verified(next))
+        assertFalse(cache.verified(next.copy(deviceId="other")))
+        assertFalse(cache.verified(next.copy(delivery=next.delivery.copy(sha256="b".repeat(64)))))
+        assertTrue(delivery.received(next,pcm))
         val record=history.recordsNow().first()
         assertFalse(record.unheard)
         assertFalse(record.delivery!!.livePlaybackUnverified)
         assertFalse(record.delivery!!.listenedConfirmed)
         // The normal sync path can now send the listened receipt; no ACK is fabricated locally.
-        assertTrue(delivery.received(m.copy(deviceId="other"),pcm))
+        val missing=m.copy(delivery=d.copy(id="missing-proof"))
+        assertTrue(delivery.received(missing,pcm))
         assertTrue(history.recordsNow().first().unheard)
     }
 
