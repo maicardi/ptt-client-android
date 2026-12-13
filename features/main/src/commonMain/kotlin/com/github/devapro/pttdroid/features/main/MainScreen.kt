@@ -135,10 +135,12 @@ fun MainScreen(
     txMeter: RadioAudioSample? = null,
     rxMeter: RadioAudioSample? = null,
     playbackMeter: RadioAudioSample? = null,
+    deviceVolume:Float?=null,
+    autoDeviceVolume:Boolean=false,
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
-    val canPress = status.isControlLive && state.micPermissionGranted
+    val canPress = status.isControlLive && state.micPermissionGranted && !ptt.automaticDnd
     val historyPlaying = ptt.historyPlayingId != null && !ptt.isTransmitting && !ptt.isRecordingDirect
     val meterSample = when {
         ptt.isTransmitting || ptt.isRecordingDirect -> txMeter
@@ -264,10 +266,13 @@ fun MainScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Header(status, ptt, endpoint, onAction)
+                        if(ptt.automaticDnd)Text(stringResource(Res.string.audio_call_dnd_active),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
                         Spacer(modifier = Modifier.height(16.dp))
                         AudioOut(
                             output = audioOutput,
-                            volume = playbackVolume,
+                            volume = if(autoDeviceVolume)playbackVolume else deviceVolume?:playbackVolume,
+                            deviceVolume=deviceVolume,
+                            autoDeviceVolume=autoDeviceVolume,
                             canRoute = canRouteAudioOutput,
                             onAction = onAction,
                             // Capped like the status card above it: this column is half a
@@ -324,10 +329,13 @@ fun MainScreen(
                     Column(Modifier.fillMaxWidth().heightIn(max = readoutMax).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Header(status, ptt, endpoint, onAction)
+                        if(ptt.automaticDnd)Text(stringResource(Res.string.audio_call_dnd_active),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(6.dp))
                         AudioOut(
                             output = audioOutput,
-                            volume = playbackVolume,
+                            volume = if(autoDeviceVolume)playbackVolume else deviceVolume?:playbackVolume,
+                            deviceVolume=deviceVolume,
+                            autoDeviceVolume=autoDeviceVolume,
                             canRoute = canRouteAudioOutput,
                             onAction = onAction,
                         )
@@ -422,6 +430,8 @@ private fun AudioOut(
     canRoute: Boolean,
     onAction: (MainAction) -> Unit,
     modifier: Modifier = Modifier,
+    deviceVolume:Float?=null,
+    autoDeviceVolume:Boolean=false,
 ) {
     AudioOutputControl(
         output = output,
@@ -430,6 +440,8 @@ private fun AudioOut(
         onOutputChange = { onAction(MainAction.SetAudioOutput(it)) },
         onVolumeChange = { onAction(MainAction.SetPlaybackVolume(it)) },
         onVolumeCommit = { onAction(MainAction.SavePlaybackVolume(it)) },
+        deviceVolume=deviceVolume,
+        autoDeviceVolume=autoDeviceVolume,
         modifier = modifier,
     )
 }
