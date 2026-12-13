@@ -504,4 +504,16 @@
     <string name="audio_rx_target_unavailable">Automatic volume unavailable for this output</string>
     <string name="release_notes_238_slider">The slider sets only the volume for future receptions, without immediately changing device volume. The marker shows actual device volume even when automation is disabled.</string>
     <string name="release_notes_239_direct">Fixed direct-message counts: complete live playback verified by the player and matched to durable delivery now produces a listened receipt. Historical unverified messages are not reset.</string>
+    <string name="account_my_devices">My devices</string>
+    <string name="account_pair_device">Pair another device</string>
+    <string name="account_invite_name">Name of invited user</string>
+    <string name="account_unlimited">Unlimited</string>
+    <string name="account_device_count">Registered devices: %1$d / %2$s</string>
+    <string name="account_web_admin">Open server administration</string>
+    <string name="account_guest_name">Guest name</string>
+    <string name="account_guest_create">Create guest invitation</string>
+    <string name="account_guest_channel">Channel</string>
+    <string name="account_guest_direct">Direct user</string>
+    <string name="account_guest_hours">Access duration (hours)</string>
+    <string name="account_guest_target">Destination</string>
 </resources>
