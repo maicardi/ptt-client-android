@@ -47,6 +47,8 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     val appScope = koinInject<CoroutineScope>(qualifier = SESSION_SCOPE)
     var credential by remember { mutableStateOf<TenantCredential?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    var profile by remember(credential) { mutableStateOf<UserProfile?>(null) }
+    var ownIssued by remember(credential) { mutableStateOf<TenantInvite?>(null) }
     val sessions = koinInject<TenantAdminSessions>()
     val lease by sessions.lease.collectAsState()
     // Keep the successful snapshot during ordinary refreshes. Clear it on identity/session
@@ -118,6 +120,10 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             if (adminPage) return@LaunchedEffect
             credential?.let {
                 accesses = api.memberships(it.token)
+                if (radioPage) {
+                    profile = try { api.myUser(it.token) } catch (e: TenantApiException) { if (e.status == 404) null else throw e }
+                    profile?.let { row -> name = row.user.name }
+                }
                 if (delegatedPage && accesses.any { row -> row.role == TenantRole.ADMIN || row.mayInvite }) {
                     adminPinConfigured = api.adminPinConfigured(it.token)
                 }
@@ -143,7 +149,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             else credential?.token ?: return@LaunchedEffect
         } else active?.token ?: credential?.token ?: return@LaunchedEffect
         try {
-            if (accessPage || channelsPage) catalog = api.catalog(token, id)
+            if (accessPage || channelsPage || tenantsPage) catalog = api.catalog(token, id)
             if (tenantsPage && active != null && (active.superAdmin || accesses.any { it.tenant.id == id && it.role == TenantRole.ADMIN })) {
                 val refreshedDevices = api.devices(active.token, active.session, id)
                 val refreshedInvites = api.invites(active.token, active.session, id)
@@ -160,7 +166,7 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
     val access = accesses.firstOrNull { it.tenant.id == selected }
     val canAdmin = active != null && (active.superAdmin || access?.role == TenantRole.ADMIN)
     val canInvite = active != null && current != null && !current.suspended &&
-        (active.superAdmin || (current.id != "family" && (canAdmin || access?.mayInvite == true)))
+        canAdmin
 
     Column(verticalArrangement = Arrangement.spacedBy(if (desktop) 6.dp else 10.dp)) {
         if (section == TenantPanelSection.ALL) Text(stringResource(Res.string.tenant_groups), style = MaterialTheme.typography.titleLarge)
@@ -177,18 +183,53 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
         if (directRadio && credential == null) {
             OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
         }
-        if (!directRadio && radioPage) {
+        if (radioPage && profile != null && credential != null) {
+            val own = checkNotNull(credential)
+            val snapshot = checkNotNull(profile)
+            val limit = snapshot.user.maxDevices
+            Text(stringResource(Res.string.account_my_devices), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(Res.string.account_device_count, snapshot.devices.size, limit?.toString() ?: stringResource(Res.string.account_unlimited)))
+            snapshot.devices.forEach { device -> key(device.id) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(device.description?.label() ?: stringResource(Res.string.tenant_device_unknown))
+                        Text(if (device.current) stringResource(Res.string.tenant_this_device) else device.id.take(8), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!device.current) TextButton(enabled = !busy, onClick = {
+                        confirm = { perform { api.revokeOwnDevice(own.token, device.id); ownIssued = null } }
+                    }) { Text(stringResource(Res.string.tenant_revoke)) }
+                }
+            } }
+            Button(enabled = !busy && snapshot.user.selfPair && (limit == null || snapshot.devices.size < limit), onClick = {
+                perform { ownIssued = api.pairDevice(own.token) }
+            }) { Text(stringResource(Res.string.account_pair_device)) }
+            ownIssued?.let { invite ->
+                val matrix = remember(invite.code) { InviteQr.encode(invite.code) }
+                if (matrix != null) Canvas(Modifier.size(200.dp)) {
+                    drawRect(Color.White)
+                    val scale = size.width / matrix.size
+                    for (y in 0 until matrix.size) for (x in 0 until matrix.size) if (matrix[x,y]) {
+                        drawRect(Color.Black, Offset(x * scale, y * scale), Size(scale, scale))
+                    }
+                }
+                SelectionContainer { Text(invite.code, style = MaterialTheme.typography.headlineSmall) }
+                Text(stringResource(Res.string.tenant_invite_expiry))
+                OutlinedButton(onClick = { ownIssued = null }) { Text(stringResource(Res.string.desktop_cancel)) }
+            }
+            HorizontalDivider()
+        }
+        if (!directRadio && radioPage && (credential == null || profile == null)) {
             Text(stringResource(Res.string.tenant_activation), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(code, { code = it.trim().take(43) }, label = { Text(stringResource(Res.string.tenant_code)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            if (credential == null) {
+            if (credential == null && code.length == 43 && normalizeShortInvite(code) == null) {
                 OutlinedTextField(name, { name = it.take(32) }, label = { Text(stringResource(Res.string.tenant_device_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
-            Button(enabled = loaded && !busy && validInviteCode(code) && name.isNotBlank(),
+            Button(enabled = loaded && !busy && validInviteCode(code) && ((credential == null && normalizeShortInvite(code) != null) || (normalizeShortInvite(code) == null && name.isNotBlank())),
                 onClick = {
                     val submittedCode = code
                     perform {
                         if (credential == null && !vault.canStore()) { error = Res.string.tenant_storage_failed; return@perform }
-                        val activated = api.activate(submittedCode, name, existing = credential)
+                        val activated = if (normalizeShortInvite(submittedCode) != null) api.activateNamed(submittedCode) else api.activate(submittedCode, name, existing = credential)
                         if (!vault.store(activated)) { error = Res.string.tenant_storage_failed; return@perform }
                         credential = activated
                         code = ""
@@ -322,19 +363,48 @@ internal fun TenantManagementPanel(repository: SettingsRepository, defaultName: 
             if (tenantsPage && active != null && canInvite) {
                 HorizontalDivider()
                 Text(stringResource(Res.string.tenant_invites), style = MaterialTheme.typography.titleMedium)
-                var inviteAdmin by remember(current.id) { mutableStateOf(false) }
-                var delegate by remember(current.id) { mutableStateOf(false) }
-                if (active.superAdmin) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(inviteAdmin, { inviteAdmin = it }, enabled = !busy)
-                    Text(stringResource(Res.string.tenant_role_admin))
-                }
-                if (canAdmin && current.memberInvites && current.id != "family") Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(delegate, { delegate = it }, enabled = !busy)
-                    Text(stringResource(Res.string.tenant_allow_invites))
-                }
-                Button(enabled = !busy, onClick = { perform {
-                    issued = api.invite(active.token, active.session, current.id, if (inviteAdmin && active.superAdmin) TenantRole.ADMIN else TenantRole.MEMBER, delegate)
+                var invitedName by remember(current.id) { mutableStateOf("") }
+                OutlinedTextField(invitedName, { invitedName = it.take(32) }, label = { Text(stringResource(Res.string.account_invite_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !busy && invitedName.isNotBlank(), onClick = { perform {
+                    issued = api.inviteNamedUser(active.token, active.session, current.id, invitedName).invite
+                    invitedName = ""
                 } }) { Text(stringResource(Res.string.tenant_create_invite)) }
+                var guestName by remember(current.id) { mutableStateOf("") }
+                var guestKind by remember(current.id) { mutableStateOf(GuestDestination.CHANNEL) }
+                var target by remember(current.id, guestKind) { mutableStateOf("") }
+                var hours by remember(current.id) { mutableStateOf(24L) }
+                var hoursExpanded by remember { mutableStateOf(false) }
+                var targetExpanded by remember { mutableStateOf(false) }
+                Text(stringResource(Res.string.account_guest_create), style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(guestName, { guestName = it.take(32) }, label = { Text(stringResource(Res.string.account_guest_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(guestKind == GuestDestination.CHANNEL, { guestKind = GuestDestination.CHANNEL })
+                    Text(stringResource(Res.string.account_guest_channel))
+                    RadioButton(guestKind == GuestDestination.DIRECT, { guestKind = GuestDestination.DIRECT })
+                    Text(stringResource(Res.string.account_guest_direct))
+                }
+                val targets = if (guestKind == GuestDestination.CHANNEL) catalog?.channels.orEmpty().filter { it.enabled }.map { it.id.toString() to it.label() }
+                    else devices.map { it.name }.distinct().map { it to it }
+                Box {
+                    OutlinedButton(onClick = { targetExpanded = true }, enabled = !busy) {
+                        Text(targets.firstOrNull { it.first == target }?.second ?: stringResource(Res.string.account_guest_target))
+                    }
+                    DropdownMenu(targetExpanded, { targetExpanded = false }) {
+                        targets.forEach { row -> DropdownMenuItem(text = { Text(row.second) }, onClick = { target = row.first; targetExpanded = false }) }
+                    }
+                }
+                Text(stringResource(Res.string.account_guest_hours))
+                Box {
+                    OutlinedButton(onClick = { hoursExpanded = true }, enabled = !busy) { Text(hours.toString()) }
+                    DropdownMenu(hoursExpanded, { hoursExpanded = false }) {
+                        listOf(1L, 3L, 24L, 168L, 720L, 8760L).forEach { n -> DropdownMenuItem(text = { Text(n.toString()) }, onClick = { hours = n; hoursExpanded = false }) }
+                    }
+                }
+                Button(enabled = !busy && guestName.isNotBlank() && targets.any { it.first == target }, onClick = { perform {
+                    val guest = api.inviteGuest(active.token, active.session, current.id, guestName, guestKind, target, hours)
+                    issued = TenantInvite(guest.invite.id, guest.token, guest.invite.expiresAt)
+                    guestName = ""
+                } }) { Text(stringResource(Res.string.account_guest_create)) }
             }
             issued?.let { invite ->
                 val matrix = remember(invite.code) { InviteQr.encode(invite.code) }
