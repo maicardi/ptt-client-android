@@ -484,4 +484,16 @@
     <string name="audio_rx_target_unavailable">Volume automatico non disponibile per questa uscita</string>
     <string name="release_notes_238_slider">Lo slider imposta solo il volume delle future ricezioni, senza modificare immediatamente il volume del dispositivo. La tacchetta mostra il volume reale anche ad automatismo disattivato.</string>
     <string name="release_notes_239_direct">Corretto il conteggio dei messaggi diretti: una ricezione live completa, verificata dal player e confermata dal recapito affidabile, aggiorna la ricevuta di ascolto. I messaggi storici non verificati non vengono azzerati.</string>
+    <string name="account_my_devices">I miei dispositivi</string>
+    <string name="account_pair_device">Associa nuovo dispositivo</string>
+    <string name="account_invite_name">Nome dell’utente da invitare</string>
+    <string name="account_unlimited">Illimitato</string>
+    <string name="account_device_count">Dispositivi registrati: %1$d / %2$s</string>
+    <string name="account_web_admin">Apri amministrazione server</string>
+    <string name="account_guest_name">Nome ospite</string>
+    <string name="account_guest_create">Genera invito Guest</string>
+    <string name="account_guest_channel">Canale</string>
+    <string name="account_guest_direct">Utente diretto</string>
+    <string name="account_guest_hours">Durata accesso (ore)</string>
+    <string name="account_guest_target">Destinazione</string>
 </resources>
