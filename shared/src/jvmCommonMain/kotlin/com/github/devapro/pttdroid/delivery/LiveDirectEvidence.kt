@@ -7,8 +7,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * Bounded, app-private fingerprints of complete previews. These only suppress
- * automatic replay on this exact device; they never replace durable audio or an ACK.
+ * Bounded, app-private fingerprints of complete previews. Older fingerprints only suppress
+ * automatic replay; a verified native playback checkpoint can also enable the listened receipt
+ * after durable audio and server delivery ACK.
  * Corrupt/missing proof files fail open to replay, not to skipping a message.
  */
 class LiveDirectEvidence(
@@ -16,7 +17,7 @@ class LiveDirectEvidence(
     private val clock:()->Long={System.currentTimeMillis()},
 ) {
     @Serializable private data class Key(val tenant:String,val owner:String,val id:String,val slot:String,val sender:String)
-    @Serializable private data class Proof(val key:Key,val sha:String,val bytes:Int,val at:Long,val audioCodec:String=PCM_CODEC)
+    @Serializable private data class Proof(val key:Key,val sha:String,val bytes:Int,val at:Long,val audioCodec:String=PCM_CODEC,val verifiedPlayback:Boolean=false)
     private val codec=ListSerializer(Proof.serializer())
     private val json=Json {ignoreUnknownKeys=true}
     private val entries=LinkedHashMap<Key,Proof>()
@@ -58,10 +59,10 @@ class LiveDirectEvidence(
     @Synchronized fun end(tenant:String,owner:String,id:String,slot:String,sender:String) {
         active.remove(Key(tenant,owner,id,slot,sender))
     }
-    @Synchronized fun remember(tenant:String,owner:String,id:String,slot:String,sender:String,sha:String,bytes:Int,audioCodec:String=PCM_CODEC) {
+    @Synchronized fun remember(tenant:String,owner:String,id:String,slot:String,sender:String,sha:String,bytes:Int,audioCodec:String=PCM_CODEC,verifiedPlayback:Boolean=false) {
         val now=clock()
         val key=Key(tenant,owner,id,slot,sender)
-        val p=Proof(key,sha,bytes,now,audioCodec)
+        val p=Proof(key,sha,bytes,now,audioCodec,verifiedPlayback)
         if(!valid(p))return
         entries.entries.removeIf {now-it.value.at !in 0..retention}
         entries.remove(key)
@@ -71,6 +72,7 @@ class LiveDirectEvidence(
     }
     private fun key(m:StagedDelivery)=Key(m.tenant,m.deviceId,m.delivery.id,m.delivery.slot,m.delivery.senderId)
     @Synchronized fun inProgress(m:StagedDelivery):Boolean = m.delivery.kind=="DIRECT" && key(m) in active
+    @Synchronized fun verified(m:StagedDelivery):Boolean = matches(m) && entries[key(m)]?.verifiedPlayback==true
     @Synchronized fun matches(m:StagedDelivery):Boolean {
         if(m.delivery.kind!="DIRECT")return false
         val proof=entries[key(m)] ?: return false
