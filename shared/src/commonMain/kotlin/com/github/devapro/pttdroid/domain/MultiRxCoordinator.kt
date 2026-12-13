@@ -133,7 +133,10 @@ class MultiRxCoordinator(
                     val multiEnabled = !cfg.childMode && directory.supported(cfg) &&
                         (if (cfg.tenantId == null) cfg.multiRxEnabled && cfg.rxChannels.isNotEmpty() else cfg.tenantRx.isNotEmpty())
                     val enabled = multiEnabled
-                    run.lock.withLock { run.dnd = !cfg.childMode && cfg.doNotDisturb }
+                    run.lock.withLock {
+                        if(cfg.doNotDisturb && !run.dnd && run.queue.busy){run.queue.interruptPlayback();player.stop();run.publish()}
+                        run.dnd = cfg.doNotDisturb
+                    }
                     val wanted = if (!multiEnabled) emptySet() else if (cfg.tenantId == null) {
                         cfg.rxChannels.filter { id -> id != cfg.channel && snapshot.legacy?.channels?.any { it.id == id && it.enabled } == true }
                             .map { RxSource(it, false) }.toSet()
