@@ -462,4 +462,22 @@
     <string name="release_notes_236_opus">Compressione Opus per le comunicazioni dirette e di gruppo con recapito affidabile.</string>
     <string name="release_notes_236_storage">Meno traffico e registrazioni server compresse, mantenendo integrità audio e ricevute di consegna.</string>
     <string name="release_notes_236_compat">Compatibilità con server precedenti, registrazioni PCM e client non aggiornati.</string>
+    <string name="audio_priority_title">Priorità audio</string>
+    <string name="audio_auto_volume">Volume automatico in ricezione</string>
+    <string name="audio_auto_volume_summary">Imposta temporaneamente il volume del dispositivo e lo ripristina a fine sessione. Su Android, l’aumento automatico è riservato all’altoparlante integrato; cuffie e auricolare restano manuali.</string>
+    <string name="audio_pause_media">Sospendi altre riproduzioni</string>
+    <string name="audio_pause_media_summary">Richiedi la priorità audio e la pausa dei lettori compatibili.</string>
+    <string name="audio_resume_media">Riprendi altre riproduzioni</string>
+    <string name="audio_resume_media_summary">Richiedi la ripresa al termine della sessione radio, se il lettore lo consente.</string>
+    <string name="audio_release_seconds">Tempo di sicurezza: %1$d s dopo l’ultimo audio</string>
+    <string name="audio_call_dnd">DND automatico durante le chiamate</string>
+    <string name="audio_call_dnd_summary">Sospende ricezione e trasmissione durante le chiamate rilevate. Su Android richiede il permesso Telefono per rilevare anche lo squillo. Le chiamate VoIP dipendono dal sistema.</string>
+    <string name="audio_call_dnd_active">DND automatico · chiamata in corso</string>
+    <string name="audio_rx_target">Volume ricezione</string>
+    <string name="audio_system_volume">Volume dispositivo</string>
+    <string name="audio_fallback_volume">Volume WT (controllo sistema non disponibile)</string>
+    <string name="audio_device_current">Dispositivo: %1$d%%</string>
+    <string name="release_notes_237_volume">Volume di ricezione del dispositivo, indicatore del volume reale e ripristino a fine sessione.</string>
+    <string name="release_notes_237_priority">Pausa e ripresa multimediale configurabili. DND automatico durante le chiamate rilevate.</string>
+    <string name="release_notes_237_desktop">Gestione automatica disattivata di default su Desktop e correzione dell’icona Linux.</string>
 </resources>
