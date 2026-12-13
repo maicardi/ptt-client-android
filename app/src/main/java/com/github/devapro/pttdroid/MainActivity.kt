@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private val overlayController: OverlayController by inject()
     private val snackbarHostState = SnackbarHostState()
     private val updateControls = com.github.devapro.pttdroid.ui.UpdateControls()
+    private val nativeVoicePlayer:com.github.devapro.pttdroid.audio.VoicePlayer by inject()
     private val pttController: com.github.devapro.pttdroid.domain.PttController by inject()
     private val multiRxCoordinator: com.github.devapro.pttdroid.domain.MultiRxCoordinator by inject()
     private val screenIdle by lazy { ScreenIdleController(window) }
@@ -128,6 +129,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val phonePermissionLauncher=registerForActivityResult(ActivityResultContracts.RequestPermission()) { nativeVoicePlayer.refreshSystemAudio() }
+    private fun maybeRequestPhonePermission(){
+        lifecycleScope.launch {
+            if(!settingsRepository.settings.first().autoCallDnd)return@launch
+            if(ContextCompat.checkSelfPermission(this@MainActivity,Manifest.permission.READ_PHONE_STATE)==PackageManager.PERMISSION_GRANTED){nativeVoicePlayer.refreshSystemAudio();return@launch}
+            val prefs=getSharedPreferences("optional_permissions",MODE_PRIVATE)
+            if(!prefs.getBoolean("call_state_requested",false)){
+                prefs.edit().putBoolean("call_state_requested",true).apply()
+                phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            }
+        }
+    }
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
@@ -135,6 +148,7 @@ class MainActivity : ComponentActivity() {
         // The single mic-grant entry point: MainViewModel mirrors the flag *and* dispatches
         // InitConnection on a grant (the service start the old single view model used to drive).
         mainViewModel.onMicPermissionResult(granted)
+        if(granted)maybeRequestPhonePermission()
     }
 
     /**
@@ -319,12 +333,13 @@ class MainActivity : ComponentActivity() {
         // the controller once (the `started` flag), so the repeated cost is a re-affirmed
         // foreground claim, never a re-dialled session.
         mainViewModel.onMicPermissionResult(granted)
-        if (!granted) requestMicPermission()
+        if (!granted) requestMicPermission() else maybeRequestPhonePermission()
     }
 
     override fun onResume() {
         super.onResume()
         screenIdle.resume()
+        nativeVoicePlayer.refreshSystemAudio()
         // Re-check the special permission whenever we come back to the app — including back from
         // the system "draw over other apps" screen the Settings warning row sends the user to.
         // It used to ride on every screen change; that poll died with the single screen state.
