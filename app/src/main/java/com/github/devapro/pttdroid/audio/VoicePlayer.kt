@@ -68,6 +68,10 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
 
     @Volatile private var audioTrack: AudioTrack? = null
     @Volatile private var callBlocked=false
+    private val progress=PlaybackProgress()
+    @Volatile private var playbackTailMs=1500L
+    override fun playbackCheckpoint():PlaybackCheckpoint?=if(audioTrack!=null && !callBlocked)progress.checkpoint() else null
+    override suspend fun awaitPlayback(checkpoint:PlaybackCheckpoint):Boolean=progress.await(checkpoint,playbackTailMs)
 
     /** Owns the drain thread feeding [audioTrack]; built with the track in [prepare], torn down in [release]. */
     @Volatile private var drainLoop: PlaybackDrainLoop? = null
@@ -169,12 +173,14 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
                 return false
             }
 
+        playbackTailMs=maxOf(1500L,bufferSize.toLong()*1000/(AudioConfig.SAMPLE_RATE_HZ*AudioConfig.BYTES_PER_SAMPLE)+500)
         val drain = PlaybackDrainLoop(
             sink = PcmWriteSink { buffer, offset, count ->
-                if(!priority.beforeWrite()) count else track.write(buffer, offset, count)
+                if(!priority.beforeWrite()) {progress.invalidate();count} else track.write(buffer, offset, count)
             },
             maxQueuedBytes = AudioConfig.FRAME_BYTES * DRAIN_QUEUE_FRAMES,
-            deviceTailMs = maxOf(1500L, bufferSize.toLong() * 1000 / (AudioConfig.SAMPLE_RATE_HZ * AudioConfig.BYTES_PER_SAMPLE) + 500),
+            deviceTailMs = playbackTailMs,
+            progress=progress,
         )
         drain.start()
 
@@ -190,7 +196,7 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
         track.addOnRoutingChangedListener(android.media.AudioRouting.OnRoutingChangedListener { router ->
             val next=router.routedDevice?.id
             if(next!=null){
-                if(lastRoute!=null && lastRoute!=next)scope.launch { priority.interrupt() }
+                if(lastRoute!=null && lastRoute!=next) { progress.invalidate();scope.launch { priority.interrupt() } }
                 lastRoute=next
                 scope.launch { runCatching { backend.recover() };refreshLevel() }
             }
@@ -226,7 +232,8 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
     override fun hasPendingPlayback(): Boolean = drainLoop?.hasPendingPlayback() ?: false
 
     override fun play(pcm: ByteArray) {
-        if(!callBlocked)drainLoop?.enqueue(pcm)
+        val drain=drainLoop
+        if(!callBlocked && drain!=null)drain.enqueue(pcm) else progress.invalidate()
     }
 
     /**
