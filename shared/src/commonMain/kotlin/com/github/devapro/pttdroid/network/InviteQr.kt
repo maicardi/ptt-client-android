@@ -15,4 +15,4 @@ fun normalizeShortInvite(code: String): String? {
     val normalized = code.filterNot { it == '-' || it == ' ' || it == '\t' }.uppercase()
     return normalized.takeIf { it.matches(Regex("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}")) }
 }
-fun validInviteCode(code: String) = normalizeShortInvite(code) != null || code.matches(Regex("[A-Za-z0-9_-]{43}"))
+fun validInviteCode(code: String) = normalizeShortInvite(code) != null
