@@ -47,6 +47,12 @@ internal fun validTenantId(id: String) = id == "family" ||
 @Serializable data class UserDevice(val id: String, val description: DeviceDescription? = null, val current: Boolean = false)
 @Serializable data class UserProfile(val user: UserIdentity, val devices: List<UserDevice>)
 @Serializable data class IssuedUserInvite(val userId: String, val invite: TenantInvite)
+@Serializable enum class GuestDestination { CHANNEL, DIRECT }
+@Serializable data class GuestInviteInfo(val id: String, val name: String, val kind: GuestDestination, val destination: String, val expiresAt: Long, val pending: Boolean = false, val durationHours: Long? = null)
+@Serializable data class IssuedGuestInvite(val invite: GuestInviteInfo, val token: String) {
+    override fun toString() = "IssuedGuestInvite(invite=$invite, token=<redacted>)"
+}
+@Serializable private data class GuestCreateRequest(val name: String, val kind: GuestDestination, val destination: String, val hours: Long)
 @Serializable private data class ShortActivationRequest(val code: String) {
     override fun toString() = "ShortActivationRequest(code=<redacted>)"
 }
@@ -134,6 +140,9 @@ class TenantApi {
     suspend fun inviteNamedUser(token: String, session: TenantAdminSession, tenant: String, name: String): IssuedUserInvite =
         decode(call(HttpMethod.Post, path(tenant) + "/users/invite", token, session,
             json.encodeToString(NameRequest.serializer(), NameRequest(name)), version = 4))
+    suspend fun inviteGuest(token: String, session: TenantAdminSession, tenant: String, name: String, kind: GuestDestination, destination: String, hours: Long): IssuedGuestInvite =
+        decode(call(HttpMethod.Post, path(tenant) + "/guest-invites", token, session,
+            json.encodeToString(GuestCreateRequest.serializer(), GuestCreateRequest(name, kind, destination, hours)), version = 4))
     suspend fun enrollOwnRadio(token: String, session: TenantAdminSession, tenant: String, name: String, existing: TenantCredential?): TenantCredential =
         decode(call(HttpMethod.Post, "/super" + path(tenant) + "/own-radio", token, session,
             json.encodeToString(OwnRadioRequest.serializer(), OwnRadioRequest(name, existing?.token))))
