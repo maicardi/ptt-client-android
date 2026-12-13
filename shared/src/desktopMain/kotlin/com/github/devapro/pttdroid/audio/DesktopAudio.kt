@@ -171,7 +171,7 @@ class DesktopVoicePlayer(private val scope: CoroutineScope) : VoicePlayerContrac
     }
     override fun configurePriority(settings:AppSettings){backend.configure(settings);priority.configure(settings)}
     override fun setPreferredVolume(volume:Float){priority.setTarget(volume)}
-    override fun commitVolume(volume:Float){priority.commitManual(volume)}
+    override fun commitVolume(volume:Float){priority.commitTarget(volume)}
     override fun interruptPriority(){priority.interrupt()}
     override fun setCallBlocked(blocked:Boolean){
         if(callBlocked==blocked)return
