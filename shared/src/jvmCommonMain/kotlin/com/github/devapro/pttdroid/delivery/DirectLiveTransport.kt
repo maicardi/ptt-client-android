@@ -21,7 +21,7 @@ import java.security.MessageDigest
 @Serializable internal data class DirectLivePacket(
     val type:String,val id:String="",val recipient:String="",val createdAt:Long=0,
     val senderId:String="",val senderName:String="",val slot:String="",val pcm:String="",
-    val sequence:Int=0,val recipients:Int=0,val codec:String=PCM_CODEC,
+    val sequence:Int=0,val recipients:Int=0,val codec:String=PCM_CODEC,val recipientId:String?=null,
 )
 
 /** Best-effort live path, independent of durable upload. Never blocks microphone capture. */
@@ -62,7 +62,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
             ok
         },m.id,m.codec)
         p.send=send
-        if(!p.queue.trySend(DirectLivePacket("start",m.id,m.destination,m.createdAtMs,codec=m.codec)).isSuccess) {
+        if(!p.queue.trySend(DirectLivePacket("start",m.id,m.destination,m.createdAtMs,codec=m.codec,recipientId=m.recipientId)).isSuccess) {
             p.send=null;p.queue.cancel();return null
         }
         return send
