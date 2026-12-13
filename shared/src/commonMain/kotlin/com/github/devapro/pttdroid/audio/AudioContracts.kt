@@ -23,7 +23,12 @@ interface VoiceRecorderContract {
 private val unavailableDeviceVolume = MutableStateFlow<Float?>(null)
 private val noExternalCall = MutableStateFlow(false)
 
+/** Ordered native playback checkpoint; invalidated on a dropped frame or device flush. */
+data class PlaybackCheckpoint(val epoch:Long,val sequence:Long)
+
 interface VoicePlayerContract {
+    fun playbackCheckpoint():PlaybackCheckpoint? = null
+    suspend fun awaitPlayback(checkpoint:PlaybackCheckpoint):Boolean = false
     /** Null indicates the platform/device has no usable system volume control. */
     val deviceVolume: StateFlow<Float?> get() = unavailableDeviceVolume
     val callActivity: StateFlow<Boolean> get() = noExternalCall
