@@ -50,6 +50,11 @@ data class AppSettings(
      */
     val audioOutput: AudioOutput = AudioOutput.DEFAULT,
     val playbackVolume: Float = DEFAULT_PLAYBACK_VOLUME,
+    val autoDeviceVolume: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
+    val pauseOtherMedia: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
+    val resumeOtherMedia: Boolean = false,
+    val audioReleaseSeconds: Int = 5,
+    val autoCallDnd: Boolean = com.github.devapro.pttdroid.domain.canUseHardwareButtons,
     val floatingButtonX: Int = 0,
     val floatingButtonY: Int = 300,
     val familyPinVerifier: String = "",
