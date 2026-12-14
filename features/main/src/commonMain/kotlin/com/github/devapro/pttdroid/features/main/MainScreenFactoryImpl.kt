@@ -254,6 +254,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
         )
         val alertNotice by controller.radioNotice.collectAsState()
         val callResult by controller.callResult.collectAsState()
+        val hasReplay by controller.quickReplayAvailable.collectAsState(initial=false)
+        val replayPlaying=state.ptt.historyPlayingId==com.github.devapro.pttdroid.history.HistoryPlayback.QUICK_REPLAY_ID
         MainScreen(
             state = state,
             txMeter = txMeter,
@@ -315,6 +317,9 @@ class MainScreenFactoryImpl : MainScreenFactory {
             onCall = if (settings.tenantId != null) controller::callSelected else null,
             callEnabled = state.ptt.directTarget != null && !state.ptt.automaticDnd && !state.ptt.isReceiving && !rxState.busy,
             callResult = callResult.takeIf { state.ptt.directTarget != null },
+            onReplay = controller::replayLastReceived,
+            replayEnabled = hasReplay && !state.ptt.automaticDnd && !state.ptt.isReceiving && !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect && state.ptt.historyPlayingId==null && !rxState.busy,
+            replayPlaying = replayPlaying,
             childTenantName = activeTenant?.name.orEmpty(),
             occupiedChannels = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId) presence + (if (settings.tenantId == null) rxState.listeners else rxState.tenantListeners.filterKeys { it.tenantId == settings.tenantId }.mapKeys { it.key.channel }).filterValues { it.isNotEmpty() } + (state.ptt.channel to state.ptt.listeners.ifEmpty { presence[state.ptt.channel].orEmpty() }) else emptyMap(),
             voxEnabled = settings.voxEnabled,
