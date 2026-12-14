@@ -81,6 +81,7 @@ data class AppSettings(
     val screenDimPercent: Int = 15,
     val tenantId: String? = null,
     val tenantRx: Set<com.github.devapro.pttdroid.network.TenantChannel> = emptySet(),
+    val radioAlerts: com.github.devapro.pttdroid.domain.RadioAlertSettings = com.github.devapro.pttdroid.domain.RadioAlertSettings(),
     val doNotDisturb: Boolean = false,
     val replayDirectAlreadyListened: Boolean = true,
     val offlineGroupRecordingEnabled: Boolean = true,
