@@ -29,6 +29,8 @@ data class VoiceRecord(
     /** Provisional live capture, replaced by canonical deferred audio using the same ID. */
     val liveDeliveryId: String? = null,
     val receipt: VoiceDeliveryReceipt? = null,
+    /** Local arrival time for deferred deliveries; absent in previous versions. */
+    val receivedAtMs:Long?=null,
 )
 
 @Serializable
