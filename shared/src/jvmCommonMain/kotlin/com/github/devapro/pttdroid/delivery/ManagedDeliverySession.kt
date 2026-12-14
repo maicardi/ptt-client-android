@@ -40,6 +40,10 @@ class ManagedDeliverySession(
     private val liveTransport:DirectLiveTransport,
 ) : DeliverySession {
     private val mutex=Mutex()
+    private val newIncoming=MutableStateFlow<List<VoiceRecord>>(emptyList())
+    override fun drainIncomingAlerts():List<VoiceRecord> {
+        while(true){val old=newIncoming.value;if(newIncoming.compareAndSet(old,emptyList()))return old}
+    }
     private val _manualBacklog=MutableStateFlow<List<VoiceRecord>>(emptyList())
     override val manualBacklog=_manualBacklog.asStateFlow()
     private val _outgoingPending=MutableStateFlow<List<com.github.devapro.pttdroid.domain.PendingVoiceSummary>>(emptyList())
@@ -265,12 +269,14 @@ class ManagedDeliverySession(
         }
         catch(e: CancellationException) { throw e }
         catch(_: Exception) { /* retry next pass */ }
+        val beforeIncoming=history.records.first().map { it.id }.toSet()
         for(tenant in available) {
             try { incoming.receive(tenant,credential) }
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { /* other tenants still get a chance */ }
         }
         val allRecords=history.records.first()
+        newIncoming.update { old -> (old+allRecords.filter { it.id !in beforeIncoming && it.delivery?.direction=="IN" && it.unheard }).takeLast(100) }
         if(now>=nextReceiptCheck) {
             nextReceiptCheck=now+30_000
             val sent=allRecords.filter { r -> r.tenantId in available && r.delivery?.direction=="OUT" && r.delivery.deviceId==credential.deviceId &&
