@@ -65,6 +65,7 @@ class MultiRxCoordinator(
         val desired = MutableStateFlow<Set<RxSource>>(emptySet())
         var job: Job? = null
         var dnd = false
+        val alertHolders=mutableMapOf<RxSource,String>()
         suspend fun receiveCue() {
             if (canPlay() && player.prepare()) AudioConfig.broadcastStartBipFrames().forEach { player.play(it) }
         }
@@ -76,17 +77,17 @@ class MultiRxCoordinator(
             if (running.value === this) _state.update(block)
         }
         suspend fun end(source: RxSource) = lock.withLock {
-            queue.finish(source,interrupted=true); publish()
+            alertHolders.remove(source);queue.finish(source,interrupted=true); publish()
         }
         suspend fun floor(source: RxSource, floor: Floor) = lock.withLock {
             if (running.value !== this || !state.value.enabled ||
                 (!source.primary && source !in desired.value)) return@withLock
-            if (floor.isSelf || floor.holderId == null) queue.finish(source)
+            if (floor.isSelf || floor.holderId == null) { alertHolders.remove(source);queue.finish(source) }
             else {
                 onIncoming()
-                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd,floor.deliveryId,floor.deliveryStartedAtMs)) {
-                    onAlert(floor.deliveryId,floor.holderName);receiveCue()
-                }
+                val key=floor.deliveryId ?: floor.holderId
+                if(alertHolders.put(source,key)!=key)onAlert(floor.deliveryId,floor.holderName)
+                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd,floor.deliveryId,floor.deliveryStartedAtMs)) receiveCue()
             }
             publish()
         }
