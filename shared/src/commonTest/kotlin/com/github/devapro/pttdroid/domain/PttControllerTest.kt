@@ -123,6 +123,71 @@ class PttControllerTest {
         } finally {controller.shutdown()}
     }
 
+    @Test fun quickReplayIncludesForegroundGroupAndDndDirectButNotCallTones()=runTest(UnconfinedTestDispatcher()) {
+        val delivery=FakeDelivery()
+        val cfg=MutableStateFlow(AppSettings(broadcastStartBipEnabled=false,tenantId="family"))
+        val (controller,connection,audio)=harness(this,cfg.value,settingsProvider={cfg.value},settingsChanges=cfg,deliverySession=delivery)
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me",1,2)))
+            val group=ByteArray(AudioConfig.FRAME_BYTES){11}
+            connection.inbound.emit(ConnectionEvent.Control(Floor("remote","Marco",false)))
+            connection.inbound.emit(ConnectionEvent.Audio(group))
+            connection.inbound.emit(ConnectionEvent.Control(Floor(null,null,false)))
+            audio.second.played.clear()
+            controller.replayLastReceived()
+            advanceTimeBy(41)
+            assertTrue(audio.second.played.single().contentEquals(group))
+            cfg.value=cfg.value.copy(doNotDisturb=true)
+            val direct=ByteArray(AudioConfig.FRAME_BYTES){23}
+            val begin=DirectLiveEvent("family","voice","begin","Giulia")
+            assertFalse(delivery.liveReceiver(begin))
+            assertFalse(delivery.liveReceiver(begin.copy(type="frame",pcm=direct)))
+            assertFalse(delivery.liveReceiver(begin.copy(type="end")))
+            assertTrue(delivery.liveReceiver(DirectLiveEvent("family","call","call_alert","Marco",tone=4)))
+            audio.second.played.clear()
+            controller.replayLastReceived()
+            advanceTimeBy(41)
+            assertTrue(audio.second.played.single().contentEquals(direct))
+        } finally {controller.shutdown()}
+    }
+
+    @Test fun quickReplayStopsForNewLiveAudioAndSecondPress()=runTest(UnconfinedTestDispatcher()) {
+        val (controller,connection,audio)=harness(this,AppSettings(broadcastStartBipEnabled=false))
+        try {
+            controller.start()
+            connection.inbound.emit(ConnectionEvent.Connected)
+            connection.inbound.emit(ConnectionEvent.Control(Welcome("me",1,2)))
+            val frame=ByteArray(AudioConfig.FRAME_BYTES){3}
+            connection.inbound.emit(ConnectionEvent.Control(Floor("remote","Marco",false)))
+            repeat(10){connection.inbound.emit(ConnectionEvent.Audio(frame))}
+            connection.inbound.emit(ConnectionEvent.Control(Floor(null,null,false)))
+            audio.second.played.clear()
+            controller.replayLastReceived()
+            assertEquals(com.github.devapro.pttdroid.history.HistoryPlayback.QUICK_REPLAY_ID,controller.state.value.historyPlayingId)
+            controller.replayLastReceived()
+            advanceTimeBy(500)
+            assertEquals(1,audio.second.played.size)
+            controller.replayLastReceived()
+            connection.inbound.emit(ConnectionEvent.Control(Floor("other","Bob",false)))
+            advanceTimeBy(500)
+            assertEquals(null,controller.state.value.historyPlayingId)
+            assertEquals(2,audio.second.played.size)
+        } finally {controller.shutdown()}
+    }
+
+    @Test fun toneOutputFailureIsVisible()=runTest(UnconfinedTestDispatcher()) {
+        val output=object:RadioAlertOutput {
+            override suspend fun tone(tone:Int,volume:Int){error("No output device")}
+        }
+        val (controller,_,_)=harness(this,alertOutput=output)
+        try {
+            controller.previewCallTone(0,100)
+            assertTrue(controller.toneFailure.value)
+        } finally {controller.shutdown()}
+    }
+
     @Test fun waveformAndTonesAreBoundedAndNonSilent() {
         assertTrue(RadioAlertPatterns.waveform(2).contentEquals(longArrayOf(0,150,150,150,150,150,150,450)))
         assertTrue(RadioAlertPatterns.waveform(1).contentEquals(longArrayOf(0,450,150,450)))
