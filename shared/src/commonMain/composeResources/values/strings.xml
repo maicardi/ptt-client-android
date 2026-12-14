@@ -551,4 +551,6 @@
     <string name="release_notes_245_vibration">Custom vibration patterns for incoming radio messages, including DND and deferred delivery.</string>
     <string name="release_notes_245_calls">Direct call button with six selectable tones, without recording a voice message.</string>
     <string name="release_notes_245_dnd">Separate call volume, visual alerts and DND options in Radio settings.</string>
+    <string name="release_notes_246_direct">Hide group channel selection when using direct radio, without interrupting group reception.</string>
+    <string name="release_notes_246_bell">Circular call bell next to the PTT controls.</string>
 </resources>
