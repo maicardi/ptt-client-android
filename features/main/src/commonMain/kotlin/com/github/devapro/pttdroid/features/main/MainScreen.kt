@@ -128,6 +128,9 @@ fun MainScreen(
     onCall: (() -> Unit)? = null,
     callEnabled: Boolean = false,
     callResult: Int? = null,
+    onReplay: (() -> Unit)? = null,
+    replayEnabled: Boolean = false,
+    replayPlaying: Boolean = false,
     childTenantName: String = "",
     unheardCount: Int = 0,
     childBacklogCount:Int=0,
@@ -261,6 +264,9 @@ fun MainScreen(
                         onCall = onCall,
                         callEnabled = callEnabled,
                         callResult = callResult,
+                        onReplay = onReplay,
+                        replayEnabled = replayEnabled,
+                        replayPlaying = replayPlaying,
                     )
                 }
             } else if (availableWidth > availableHeight) {
@@ -325,6 +331,9 @@ fun MainScreen(
                         onCall = onCall,
                         callEnabled = callEnabled,
                         callResult = callResult,
+                        onReplay = onReplay,
+                        replayEnabled = replayEnabled,
+                        replayPlaying = replayPlaying,
                     )
                 }
             } else {
@@ -392,6 +401,9 @@ fun MainScreen(
                         onCall = onCall,
                         callEnabled = callEnabled,
                         callResult = callResult,
+                        onReplay = onReplay,
+                        replayEnabled = replayEnabled,
+                        replayPlaying = replayPlaying,
                     )
                 }
             }
@@ -488,6 +500,9 @@ private fun TalkControl(
     onCall: (() -> Unit)? = null,
     callEnabled: Boolean = false,
     callResult: Int? = null,
+    onReplay: (() -> Unit)? = null,
+    replayEnabled: Boolean = false,
+    replayPlaying: Boolean = false,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val showModes = !childMode && (onTogglePttMode != null || onToggleDnd != null)
@@ -502,12 +517,49 @@ private fun TalkControl(
             toggleMode = toggleMode,
         )
         }
+        val quickButtons = onCall != null || onReplay != null
+        val bell: @Composable (Modifier) -> Unit = { position ->
+            onCall?.let { click ->
+                RadioModeButton(position, false, callEnabled && !isTransmitting,
+                    Res.drawable.ic_call_bell, stringResource(Res.string.radio_call), click)
+            }
+        }
+        val replay: @Composable (Modifier) -> Unit = { position ->
+            onReplay?.let { click ->
+                RadioModeButton(position, replayPlaying, replayEnabled || replayPlaying,
+                    Res.drawable.ic_radio_replay, stringResource(if(replayPlaying) Res.string.radio_replay_stop else Res.string.radio_replay_last), click)
+            }
+        }
         if (fitAvailableHeight) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val fitted = minOf(diameter, maxWidth, maxHeight)
-                if (fitted > 0.dp) disc(fitted)
+                if(quickButtons) {
+                    // Reserve real touch-target clearance, even when the desktop window is narrow.
+                    val dx=(maxWidth.value/2-24).coerceAtLeast(0f)
+                    val dy=(maxHeight.value/2-24).coerceAtLeast(0f)
+                    val safe=(2*kotlin.math.sqrt(dx*dx+dy*dy)-64).coerceAtLeast(0f).dp
+                    val fitted=minOf(diameter,maxWidth,maxHeight,safe)
+                    if(fitted>=100.dp) {
+                        if(fitted>0.dp)disc(fitted)
+                        bell(Modifier.align(Alignment.TopStart))
+                        replay(Modifier.align(Alignment.TopEnd))
+                    } else {
+                        Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { bell(Modifier);replay(Modifier) }
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                                val compact=minOf(diameter,maxWidth,maxHeight)
+                                if(compact>0.dp)disc(compact)
+                            }
+                        }
+                    }
+                } else {
+                    val fitted = minOf(diameter, maxWidth, maxHeight)
+                    if (fitted > 0.dp) disc(fitted)
+                }
             }
-        } else disc(diameter)
+        } else {
+            if(quickButtons)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){bell(Modifier);replay(Modifier)}
+            disc(diameter)
+        }
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.width(diameter + if (showModes) 64.dp else 0.dp).height(48.dp),
@@ -520,10 +572,6 @@ private fun TalkControl(
                     stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
             }
             AudioLevelMeter(meterSample, status, historyPlaying, Modifier.weight(1f).padding(horizontal = 8.dp))
-            onCall?.let { click ->
-                RadioModeButton(Modifier.padding(horizontal = 4.dp), false, callEnabled && !isTransmitting,
-                    Res.drawable.ic_call_bell, stringResource(Res.string.radio_call), click)
-            }
             if (showModes) onToggleDnd?.let { click ->
                 RadioModeButton(Modifier, dnd, !isTransmitting && dndChangeEnabled,
                     Res.drawable.ic_dnd, stringResource(if (dnd) Res.string.quick_dnd_on else Res.string.quick_dnd_off), click)
