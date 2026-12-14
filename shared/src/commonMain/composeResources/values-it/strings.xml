@@ -528,4 +528,7 @@
     <string name="radio_call_unavailable">Chiamata non disponibile o troppo frequente</string>
     <string name="radio_call_from">Chiamata da %1$s</string>
     <string name="radio_message_from">Messaggio in arrivo da %1$s</string>
+    <string name="release_notes_245_vibration">Vibrazioni personalizzabili per i messaggi radio, anche in DND e per il recapito differito.</string>
+    <string name="release_notes_245_calls">Pulsante di chiamata diretta con sei toni selezionabili, senza registrare messaggi vocali.</string>
+    <string name="release_notes_245_dnd">Volume chiamata, avvisi visivi e opzioni DND separati nelle impostazioni Radio.</string>
 </resources>
