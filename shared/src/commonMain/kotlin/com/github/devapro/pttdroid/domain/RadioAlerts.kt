@@ -34,7 +34,7 @@ object RadioAlertPatterns {
             val n=note.ms*16
             repeat(n){i->
                 val fade=minOf(1.0,i/80.0,(n-1-i)/80.0)
-                val v=(kotlin.math.sin(2*kotlin.math.PI*note.hz*i/16000)*10000*volume.coerceIn(0,100)/100*fade).toInt()
+                val v=(kotlin.math.sin(2*kotlin.math.PI*note.hz*i/16000)*24000*volume.coerceIn(0,100)/100*fade).toInt()
                 result[offset++]=v.toByte();result[offset++]=(v shr 8).toByte()
             }
             offset+=3200
