@@ -39,7 +39,7 @@ class HistoryPlayback(
     private val _meter = MutableStateFlow<RadioAudioSample?>(null)
     val meter = _meter.asStateFlow()
 
-    val latestReceived = store.records.map { rows -> rows.filter { it.delivery?.direction != "OUT" }.maxByOrNull { it.endedAtMs } }
+    val latestReceived = store.records.map { rows -> rows.filter { it.delivery?.direction != "OUT" }.maxByOrNull { it.receivedAtMs ?: it.endedAtMs } }
     suspend fun latestRecord():VoiceRecord? = latestReceived.first()
     suspend fun matchingReceived(id:String):VoiceRecord? = store.records.first().firstOrNull {
         it.delivery?.direction!="OUT" && (it.delivery?.messageId==id || it.liveDeliveryId==id)
@@ -61,7 +61,7 @@ class HistoryPlayback(
                     delay(FRAME_INTERVAL_MS)
                 }
                 player.playbackCheckpoint()?.let { player.awaitPlayback(it) }
-            } finally { if(_playingId.value==QUICK_REPLAY_ID){_meter.value=null;_playingId.value=null} }
+            } finally { if(isActive && _playingId.value==QUICK_REPLAY_ID){_meter.value=null;_playingId.value=null} }
         }
     }
 
