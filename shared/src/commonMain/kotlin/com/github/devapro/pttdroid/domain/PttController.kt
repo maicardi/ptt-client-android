@@ -100,7 +100,7 @@ class PttController(
     fun previewCallTone(tone:Int,volume:Int) {
         val s=_state.value
         if(s.isTransmitting||s.isRecordingDirect||s.isReceiving||s.automaticDnd)return
-        toneJob?.cancel();toneJob=scope.launch { alertOutput.tone(tone,volume) }
+        toneJob?.cancel();toneJob=scope.launch { try { alertOutput.tone(tone,volume) } catch(e:CancellationException){throw e} catch(_:Exception){} }
     }
     fun callSelected() {
         val target=_state.value.directTarget ?: return
@@ -126,7 +126,7 @@ class PttController(
             }
             if(call && (!cfg.doNotDisturb||prefs.toneInDnd) && !_state.value.automaticDnd &&
                 !_state.value.isTransmitting && !_state.value.isRecordingDirect && !_state.value.isReceiving) {
-                toneJob?.cancel();toneJob=scope.launch { alertOutput.tone(tone,prefs.toneVolume) }
+                toneJob?.cancel();toneJob=scope.launch { try { alertOutput.tone(tone,prefs.toneVolume) } catch(e:CancellationException){throw e} catch(_:Exception){} }
             }
         }
     }
@@ -549,6 +549,7 @@ class PttController(
      * confirming it is ours, so two people pressing at once cannot both transmit.
      */
     fun requestTalk() {
+        toneJob?.cancel()
         if(_state.value.automaticDnd)return
         if(microphoneTestOwner.value!=null) return
         if(directCaptureJob?.isCompleted==false) return
@@ -728,6 +729,7 @@ class PttController(
             "call_alert" -> { radioAlert(event.id,event.senderName,true,event.tone);true }
             "call_result" -> { _callResult.value=event.recipients;true }
             "begin" -> {
+                toneJob?.cancel()
                 radioAlert(event.id,event.senderName)
                 if(directRxKey!=null || !allowed() || !player.prepare()) return@withLock false
                 directRxKey=key
@@ -1087,7 +1089,7 @@ class PttController(
         _state.update { it.copy(activeEncoding = floor.encoding.takeIf { floor.holderId != null }, nextEncoding = if (floor.holderId == null && it.protocolVersion == 2 && it.nextEncoding != null) floor.encoding else it.nextEncoding) }
         val heldByUs = floor.isSelf
         val heldBySomeone = floor.holderId != null
-        if(heldBySomeone) { cancelMicrophoneTest();interruptDirectRx() }
+        if(heldBySomeone) { toneJob?.cancel();cancelMicrophoneTest();interruptDirectRx() }
 
         // The capture reads the same messages the state machine does — it is a second observer of
         // the floor, not a participant in granting it.
