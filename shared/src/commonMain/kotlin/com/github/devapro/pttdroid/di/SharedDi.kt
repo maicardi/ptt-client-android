@@ -121,6 +121,7 @@ private fun Module.domainDi() {
             multiRx = get(),
             enforceInviteActivation = true,
             deliverySession = getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>(),
+            alertOutput = getOrNull<com.github.devapro.pttdroid.domain.RadioAlertOutput>() ?: com.github.devapro.pttdroid.domain.SilentRadioAlertOutput,
         )
     }
 }
