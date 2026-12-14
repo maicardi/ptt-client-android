@@ -103,7 +103,8 @@ private fun Module.domainDi() {
             scope = get(SESSION_SCOPE),
         )
     }
-    single { com.github.devapro.pttdroid.domain.MultiRxCoordinator(get(), get<EnhancingVoicePlayer>(), get(), get(), get(SESSION_SCOPE),getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>()) }
+    single { com.github.devapro.pttdroid.domain.LatestRadioReplay() }
+    single { com.github.devapro.pttdroid.domain.MultiRxCoordinator(get(), get<EnhancingVoicePlayer>(), get(), get(), get(SESSION_SCOPE),getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>(),get()) }
     single {
         val settingsRepository = get<SettingsRepository>()
         PttController(
@@ -121,6 +122,7 @@ private fun Module.domainDi() {
             multiRx = get(),
             enforceInviteActivation = true,
             deliverySession = getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>(),
+            latestReplay = get(),
             alertOutput = getOrNull<com.github.devapro.pttdroid.domain.RadioAlertOutput>() ?: com.github.devapro.pttdroid.domain.SilentRadioAlertOutput,
         )
     }
