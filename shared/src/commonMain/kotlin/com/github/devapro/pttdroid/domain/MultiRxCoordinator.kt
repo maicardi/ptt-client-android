@@ -58,6 +58,7 @@ class MultiRxCoordinator(
     private inner class Run(
         val canPlay: () -> Boolean,
         val onIncoming: () -> Unit,
+        val onAlert: (String?,String?) -> Unit,
     ) {
         val lock = Mutex()
         val queue = RxQueue(clock::nowMs, ::archive)
@@ -83,7 +84,9 @@ class MultiRxCoordinator(
             if (floor.isSelf || floor.holderId == null) queue.finish(source)
             else {
                 onIncoming()
-                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd,floor.deliveryId,floor.deliveryStartedAtMs)) receiveCue()
+                if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd,floor.deliveryId,floor.deliveryStartedAtMs)) {
+                    onAlert(floor.deliveryId,floor.holderName);receiveCue()
+                }
             }
             publish()
         }
@@ -118,9 +121,9 @@ class MultiRxCoordinator(
         }
     }
 
-    fun start(changes: Flow<AppSettings>, canPlay: () -> Boolean, onIncoming: () -> Unit) {
+    fun start(changes: Flow<AppSettings>, canPlay: () -> Boolean, onIncoming: () -> Unit, onAlert: (String?,String?) -> Unit = { _,_ -> }) {
         if (running.value != null) return
-        val run = Run(canPlay, onIncoming)
+        val run = Run(canPlay, onIncoming, onAlert)
         if (!running.compareAndSet(null, run)) return
         run.job = scope.launch {
             coroutineScope {
