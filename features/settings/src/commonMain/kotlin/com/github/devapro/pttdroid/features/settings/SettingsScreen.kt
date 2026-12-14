@@ -793,6 +793,10 @@ private fun RadioAlertSection(form:SettingsFormState,onAction:(SettingsAction)->
         Text(stringResource(Res.string.radio_tone_volume,cfg.toneVolume))
         Slider(value=cfg.toneVolume.toFloat(),onValueChange={edit(cfg.copy(toneVolume=it.roundToInt()))},valueRange=0f..100f)
         TextButton(onClick={controller?.previewCallTone(cfg.tone,cfg.toneVolume)},enabled=controller!=null) { Text(stringResource(Res.string.radio_preview_tone)) }
+        if(controller!=null) {
+            val failed by controller.toneFailure.collectAsState()
+            if(failed)Text(stringResource(Res.string.radio_tone_failed),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
