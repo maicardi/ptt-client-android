@@ -684,6 +684,7 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
         Text(stringResource(Res.string.reliable_history_limit_summary),style=MaterialTheme.typography.bodySmall)
     }
     if (!showAudio) return
+    RadioAlertSection(form,onAction)
     SectionCard(title = stringResource(Res.string.ignore_same_name)) {
         ToggleRow(stringResource(Res.string.ignore_same_name), stringResource(Res.string.ignore_same_name_summary), form.ignoreSameName, { edit(SettingsEdit.IgnoreSameName(it)) })
     }
@@ -755,6 +756,43 @@ private fun FamilyAudioSection(form: SettingsFormState, onAction: (SettingsActio
             valueRange = 200f..3000f, steps = 27)
         ToggleRow(stringResource(Res.string.vox_background), stringResource(Res.string.vox_background_summary),
             form.voxBackground, { edit(SettingsEdit.VoxBackground(it)) })
+    }
+}
+
+@Composable
+private fun RadioAlertSection(form:SettingsFormState,onAction:(SettingsAction)->Unit) {
+    val cfg=form.radioAlerts
+    val controller=LocalMicrophoneTestController.current
+    fun edit(v:com.github.devapro.pttdroid.domain.RadioAlertSettings)=onAction(SettingsAction.EditSettings(SettingsEdit.RadioAlerts(v)))
+    SectionCard(title=stringResource(Res.string.radio_alerts)) {
+        if(controller?.vibrationAvailable==true) {
+            ToggleRow(stringResource(Res.string.radio_vibration),"",cfg.vibration,{edit(cfg.copy(vibration=it))})
+            if(cfg.vibration) {
+                ToggleRow(stringResource(Res.string.radio_vibration_dnd),"",cfg.vibrationInDnd,{edit(cfg.copy(vibrationInDnd=it))})
+                val patterns=listOf("··","−−","···−","··· −−− ···","·−·")
+                Text(stringResource(Res.string.radio_pattern))
+                patterns.forEachIndexed { index,label ->
+                    Row(Modifier.fillMaxWidth().selectable(selected=cfg.pattern==index,onClick={edit(cfg.copy(pattern=index))},role=Role.RadioButton),verticalAlignment=Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(selected=cfg.pattern==index,onClick=null)
+                        Text(label,Modifier.padding(8.dp))
+                    }
+                }
+                TextButton(onClick={controller?.previewVibration(cfg.pattern)}) { Text(stringResource(Res.string.radio_preview_vibration)) }
+            }
+        }
+        ToggleRow(stringResource(Res.string.radio_visual),"",cfg.visual,{edit(cfg.copy(visual=it))})
+        ToggleRow(stringResource(Res.string.radio_tone_dnd),"",cfg.toneInDnd,{edit(cfg.copy(toneInDnd=it))})
+        Text(stringResource(Res.string.radio_tone))
+        val labels=listOf(Res.string.radio_tone_1,Res.string.radio_tone_2,Res.string.radio_tone_3,Res.string.radio_tone_4,Res.string.radio_tone_5,Res.string.radio_tone_6)
+        labels.forEachIndexed { index,label ->
+            Row(Modifier.fillMaxWidth().selectable(selected=cfg.tone==index,onClick={edit(cfg.copy(tone=index))},role=Role.RadioButton),verticalAlignment=Alignment.CenterVertically) {
+                androidx.compose.material3.RadioButton(selected=cfg.tone==index,onClick=null)
+                Text(stringResource(label),Modifier.padding(8.dp))
+            }
+        }
+        Text(stringResource(Res.string.radio_tone_volume,cfg.toneVolume))
+        Slider(value=cfg.toneVolume.toFloat(),onValueChange={edit(cfg.copy(toneVolume=it.roundToInt()))},valueRange=0f..100f)
+        TextButton(onClick={controller?.previewCallTone(cfg.tone,cfg.toneVolume)},enabled=controller!=null) { Text(stringResource(Res.string.radio_preview_tone)) }
     }
 }
 
