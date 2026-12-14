@@ -18,7 +18,7 @@ class DeliveryHistory(private val store: HistoryStore,private val liveEvidence:L
         return store.addRecord(VoiceRecord(
             id=id,fileName="$id.wav",startedAtMs=d.createdAt,endedAtMs=d.createdAt+duration,
             durationMs=duration,sizeBytes=wav.size.toLong(),senderName=d.senderName,
-            tenantId=m.tenant,channel=d.destination.toIntOrNull().takeIf { d.kind=="GROUP" },unheard=!exactLive,delivery=VoiceDeliveryMetadata(
+            receivedAtMs=System.currentTimeMillis(),tenantId=m.tenant,channel=d.destination.toIntOrNull().takeIf { d.kind=="GROUP" },unheard=!exactLive,delivery=VoiceDeliveryMetadata(
                 d.id,"IN",d.kind,d.destination,m.deviceId,d.sha256,d.slot,d.senderId,d.otherClassListened,livePlaybackUnverified=exactLive&&!liveEvidence.verified(m))
         ),wav)
     }
