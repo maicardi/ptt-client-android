@@ -21,7 +21,7 @@ import java.security.MessageDigest
 @Serializable internal data class DirectLivePacket(
     val type:String,val id:String="",val recipient:String="",val createdAt:Long=0,
     val senderId:String="",val senderName:String="",val slot:String="",val pcm:String="",
-    val sequence:Int=0,val recipients:Int=0,val codec:String=PCM_CODEC,val recipientId:String?=null,
+    val sequence:Int=0,val recipients:Int=0,val codec:String=PCM_CODEC,val recipientId:String?=null,val alerts:Boolean=false,val tone:Int=0,
 )
 
 /** Best-effort live path, independent of durable upload. Never blocks microphone capture. */
@@ -33,6 +33,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         val queue=Channel<DirectLivePacket>(64)
         var ready=false
         var opus=false
+        var alerts=false
         var send:LiveSend?=null
     }
     class LiveSend internal constructor(private val enqueue:(DirectLivePacket)->Boolean,val id:String,private val codec:String) {
@@ -53,6 +54,10 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     }
     fun configure(tenants:Set<String>,credential:TenantCredential?) {
         desired.value=if(credential==null) emptyMap() else tenants.associateWith { credential }
+    }
+    @Synchronized fun sendCall(target:com.github.devapro.pttdroid.domain.DirectTarget,tone:Int,owner:String):Boolean {
+        val p=peers[target.tenantId]?.takeIf { it.ready && it.alerts && it.credential.deviceId==owner } ?: return false
+        return p.queue.trySend(DirectLivePacket("call_alert",UUID.randomUUID().toString(),target.nickname,recipientId=target.recipientId,tone=tone.coerceIn(0,5))).isSuccess
     }
     @Synchronized fun begin(m:OutgoingVoice):LiveSend? {
         val p=peers[m.tenantId]?.takeIf{it.ready && it.credential.deviceId==m.senderDeviceId && it.send==null && (m.codec==PCM_CODEC || it.opus)} ?: return null
@@ -77,7 +82,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     @Synchronized private fun started(p:Peer,packet:DirectLivePacket) {
         p.send?.takeIf{it.id==packet.id}?.audience(packet.recipients)
     }
-    @Synchronized private fun ready(p:Peer,packet:DirectLivePacket) { if(peers[p.tenant]===p){p.ready=true;p.opus=packet.codec==OPUS_CODEC} }
+    @Synchronized private fun ready(p:Peer,packet:DirectLivePacket) { if(peers[p.tenant]===p){p.ready=true;p.opus=packet.codec==OPUS_CODEC;p.alerts=packet.alerts} }
     @Synchronized private fun ended(p:Peer,id:String) {
         if(p.send?.id==id){p.send?.lost();p.send=null}
     }
@@ -115,7 +120,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         val verificationScope=CoroutineScope(currentCoroutineContext())
         try {
             http.webSocket(urlString="wss://ptt.0lim.it/api/v3/tenants/$tenant/delivery/live",
-                request={header(PttEndpoint.TOKEN_HEADER,credential.token);header(DELIVERY_OPUS_HEADER,"1")}) {
+                request={header(PttEndpoint.TOKEN_HEADER,credential.token);header(DELIVERY_OPUS_HEADER,"1");header("X-PTT-Alerts","1")}) {
                 attach(peer)
                 val writer=launch {
                     try {
@@ -132,6 +137,8 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                         when(p.type) {
                             "ready"->ready(peer,p)
                             "started","audience"->started(peer,p)
+                            "call_alert"->receive(DirectLiveEvent(tenant,p.id,"call_alert",p.senderName,tone=p.tone))
+                            "call_result"->receive(DirectLiveEvent(tenant,p.id,"call_result",recipients=p.recipients))
                             "begin"->{
                                 require(preview==null && UUID.fromString(p.id).toString()==p.id && p.slot in setOf("MOBILE","DESKTOP"))
                                 require(p.codec in setOf(PCM_CODEC,OPUS_CODEC))
