@@ -506,4 +506,26 @@
     <string name="release_notes_242_invites">Inviti esclusivamente a otto caratteri: i vecchi inviti sono stati ritirati.</string>
     <string name="release_notes_242_members">Gestione dei membri a livello utente; i dispositivi mantengono le proprie credenziali.</string>
     <string name="release_notes_242_admin">Il Super Admin può aggiungere un utente già registrato a un tenant senza invito.</string>
+    <string name="radio_alerts">Avvisi radio</string>
+    <string name="radio_vibration">Vibrazione in ricezione</string>
+    <string name="radio_vibration_dnd">Vibrazione anche in DND radio</string>
+    <string name="radio_pattern">Sequenza vibrazione</string>
+    <string name="radio_preview_vibration">Prova vibrazione</string>
+    <string name="radio_visual">Avvisi visivi</string>
+    <string name="radio_tone_dnd">Toni di chiamata anche in DND radio</string>
+    <string name="radio_tone">Tono di chiamata da inviare</string>
+    <string name="radio_tone_1">Walkie Talkie</string>
+    <string name="radio_tone_2">Doppio beep</string>
+    <string name="radio_tone_3">Trillo</string>
+    <string name="radio_tone_4">Digitale</string>
+    <string name="radio_tone_5">Morse</string>
+    <string name="radio_tone_6">Classico</string>
+    <string name="radio_tone_volume">Volume tono chiamata: %1$d%%</string>
+    <string name="radio_preview_tone">Ascolta tono</string>
+    <string name="radio_call">Chiama</string>
+    <string name="radio_call_sent">Chiamata inviata ai dispositivi connessi</string>
+    <string name="radio_call_offline">Nessun dispositivo compatibile online</string>
+    <string name="radio_call_unavailable">Chiamata non disponibile o troppo frequente</string>
+    <string name="radio_call_from">Chiamata da %1$s</string>
+    <string name="radio_message_from">Messaggio in arrivo da %1$s</string>
 </resources>
