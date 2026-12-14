@@ -99,6 +99,12 @@ class ManagedDeliverySession(
     private val captureLimits=MutableStateFlow<Map<String,Int>>(emptyMap())
     private val contactOwner=MutableStateFlow<String?>(null)
 
+    override suspend fun sendCall(target:DirectTarget,tone:Int):Boolean {
+        val credential=credentials.read() ?: return false
+        if(contactOwner.value!=credential.deviceId || target !in _directContacts.value[target.tenantId].orEmpty()) return false
+        return liveTransport.sendCall(target,tone,credential.deviceId)
+    }
+
     override suspend fun beginDirect(target: DirectTarget): LocalVoiceDraft = withContext(Dispatchers.IO) {
         val credential=credentials.read() ?: error("No radio credential")
         check(contactOwner.value==credential.deviceId && target in _directContacts.value[target.tenantId].orEmpty()) { "Unknown direct recipient" }
