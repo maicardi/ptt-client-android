@@ -161,7 +161,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                                 val v=preview ?: break
                                 require(p.id==v.begin.id)
                                 val proof=CompletableDeferred<Boolean>()
-                                val completed=receive(DirectLiveEvent(tenant,p.id,"end",v.begin.senderName,verification=proof))
+                                val completed=receive(DirectLiveEvent(tenant,p.id,"end",v.begin.senderName,verification=proof,complete=v.frames>0 && v.frames==p.sequence))
                                 preview=null
                                 if(completed && v.audible && v.frames>0 && v.frames==p.sequence) {
                                     val sha=v.digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
@@ -190,7 +190,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
             http.close()
             preview?.let { v ->
                 evidence.end(tenant,credential.deviceId,v.begin.id,v.begin.slot,v.begin.senderId)
-                withContext(NonCancellable) { receive(DirectLiveEvent(tenant,v.begin.id,"end",v.begin.senderName)) }
+                withContext(NonCancellable) { receive(DirectLiveEvent(tenant,v.begin.id,"end",v.begin.senderName,complete=false)) }
             }
         }
     }
