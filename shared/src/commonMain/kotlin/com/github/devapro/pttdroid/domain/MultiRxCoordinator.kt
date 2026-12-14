@@ -46,6 +46,7 @@ class MultiRxCoordinator(
     private val clock: UtcClock,
     private val scope: CoroutineScope,
     private val delivery: DeliverySession? = null,
+    private val latestReplay:LatestRadioReplay?=null,
 ) {
     private val _state = MutableStateFlow(MultiRxState())
     val state = _state.asStateFlow()
@@ -76,16 +77,19 @@ class MultiRxCoordinator(
         fun update(block: (MultiRxState) -> MultiRxState) {
             if (running.value === this) _state.update(block)
         }
+        fun replaySource(source:RxSource)=LatestRadioReplay.Source(source.tenantId,source.channel)
         suspend fun end(source: RxSource) = lock.withLock {
+            latestReplay?.finish(replaySource(source),complete=false)
             alertHolders.remove(source);queue.finish(source,interrupted=true); publish()
         }
         suspend fun floor(source: RxSource, floor: Floor) = lock.withLock {
             if (running.value !== this || !state.value.enabled ||
                 (!source.primary && source !in desired.value)) return@withLock
-            if (floor.isSelf || floor.holderId == null) { alertHolders.remove(source);queue.finish(source) }
+            if (floor.isSelf || floor.holderId == null) { latestReplay?.finish(replaySource(source));alertHolders.remove(source);queue.finish(source) }
             else {
                 onIncoming()
                 val key=floor.deliveryId ?: floor.holderId
+                latestReplay?.begin(replaySource(source),key,floor.deliveryId)
                 if(alertHolders.put(source,key)!=key)onAlert(floor.deliveryId,floor.holderName)
                 if (queue.begin(source, floor.holderId, speaker(source, floor.holderName), dnd,floor.deliveryId,floor.deliveryStartedAtMs)) receiveCue()
             }
@@ -95,6 +99,7 @@ class MultiRxCoordinator(
             if (running.value !== this || !state.value.enabled ||
                 (!source.primary && source !in desired.value)) return@withLock
             onIncoming()
+            latestReplay?.frame(replaySource(source),pcm)
             if (queue.audio(source, speaker(source, null), pcm, dnd)) receiveCue()
             publish()
         }
