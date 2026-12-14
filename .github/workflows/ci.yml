@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery' || github.ref == 'refs/heads/feature/v2.3.7-audio-priority' || github.ref == 'refs/heads/feature/v2.3.8-rx-volume-target' || github.ref == 'refs/heads/feature/v2.3.9-direct-listened' || github.ref == 'refs/heads/feature/v2.4.0-user-identity' || github.ref == 'refs/heads/feature/v2.4.2-invitations') && 'walkie-talkie-universal-update' || github.ref }}
+  group: ${{ (github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery' || github.ref == 'refs/heads/feature/v2.3.7-audio-priority' || github.ref == 'refs/heads/feature/v2.3.8-rx-volume-target' || github.ref == 'refs/heads/feature/v2.3.9-direct-listened' || github.ref == 'refs/heads/feature/v2.4.0-user-identity' || github.ref == 'refs/heads/feature/v2.4.2-invitations' || github.ref == 'refs/heads/feature/v2.4.5-radio-alerts') && 'walkie-talkie-universal-update' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -172,7 +172,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Automatically publish signed universal Android update
-        if: (github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery' || github.ref == 'refs/heads/feature/v2.3.7-audio-priority' || github.ref == 'refs/heads/feature/v2.3.8-rx-volume-target' || github.ref == 'refs/heads/feature/v2.3.9-direct-listened' || github.ref == 'refs/heads/feature/v2.4.0-user-identity' || github.ref == 'refs/heads/feature/v2.4.2-invitations')
+        if: (github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery' || github.ref == 'refs/heads/feature/v2.3.7-audio-priority' || github.ref == 'refs/heads/feature/v2.3.8-rx-volume-target' || github.ref == 'refs/heads/feature/v2.3.9-direct-listened' || github.ref == 'refs/heads/feature/v2.4.0-user-identity' || github.ref == 'refs/heads/feature/v2.4.2-invitations' || github.ref == 'refs/heads/feature/v2.4.5-radio-alerts')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -188,7 +188,7 @@ jobs:
           gh release create "$tag" "$root/Walkie-Talkie.apk" --target "$GITHUB_SHA" --title "Walkie Talkie $code" --notes-file "$root/release.json" --draft
           gh release edit "$tag" --draft=false --latest
       - name: Automatically publish signed Linux DEB
-        if: (github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery' || github.ref == 'refs/heads/feature/v2.3.7-audio-priority' || github.ref == 'refs/heads/feature/v2.3.8-rx-volume-target' || github.ref == 'refs/heads/feature/v2.3.9-direct-listened' || github.ref == 'refs/heads/feature/v2.4.0-user-identity' || github.ref == 'refs/heads/feature/v2.4.2-invitations')
+        if: (github.ref == 'refs/heads/feature/multitenant' || github.ref == 'refs/heads/feature/v2.3.2-usability' || github.ref == 'refs/heads/feature/v2.3.6-opus-delivery' || github.ref == 'refs/heads/feature/v2.3.7-audio-priority' || github.ref == 'refs/heads/feature/v2.3.8-rx-volume-target' || github.ref == 'refs/heads/feature/v2.3.9-direct-listened' || github.ref == 'refs/heads/feature/v2.4.0-user-identity' || github.ref == 'refs/heads/feature/v2.4.2-invitations' || github.ref == 'refs/heads/feature/v2.4.5-radio-alerts')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
