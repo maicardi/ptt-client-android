@@ -125,6 +125,9 @@ fun MainScreen(
     tenantSelector: (@Composable () -> Unit)? = null,
     directSelector: (@Composable () -> Unit)? = null,
     radioNotice: com.github.devapro.pttdroid.domain.RadioAlertNotice? = null,
+    onCall: (() -> Unit)? = null,
+    callEnabled: Boolean = false,
+    callResult: Int? = null,
     childTenantName: String = "",
     unheardCount: Int = 0,
     childBacklogCount:Int=0,
@@ -238,7 +241,7 @@ fun MainScreen(
                     Header(status, ptt, endpoint, onAction, childMode = true)
                     Spacer(Modifier.height(12.dp))
                     channelAccess?.invoke()
-                    Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
+                    if (ptt.directTarget == null) Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
                         style = MaterialTheme.typography.titleMedium, color = Color(0xFF20252A))
                     directSelector?.invoke()
                     if(onPlayBacklog!=null && childBacklogCount>0) {
@@ -255,6 +258,9 @@ fun MainScreen(
                         toggleMode = pttToggle, onAction = onAction, childMode = true,
                         meterSample = meterSample,
                         historyPlaying = historyPlaying,
+                        onCall = onCall,
+                        callEnabled = callEnabled,
+                        callResult = callResult,
                     )
                 }
             } else if (availableWidth > availableHeight) {
@@ -289,7 +295,7 @@ fun MainScreen(
                         if (voxEnabled) voxGate?.invoke()
                         tenantSelector?.invoke()
                         directSelector?.invoke()
-                        ChannelSelector(
+                        if (ptt.directTarget == null) ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
                             channelNames = channelNames,
@@ -316,6 +322,9 @@ fun MainScreen(
                         onTogglePttMode = onTogglePttMode,
                         meterSample = meterSample,
                         historyPlaying = historyPlaying,
+                        onCall = onCall,
+                        callEnabled = callEnabled,
+                        callResult = callResult,
                     )
                 }
             } else {
@@ -351,7 +360,7 @@ fun MainScreen(
                         if (voxEnabled) voxGate?.invoke()
                         tenantSelector?.invoke()
                             directSelector?.invoke()
-                        ChannelSelector(
+                        if (ptt.directTarget == null) ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
                             channelNames = channelNames,
@@ -380,6 +389,9 @@ fun MainScreen(
                         onTogglePttMode = onTogglePttMode,
                         meterSample = meterSample,
                         historyPlaying = historyPlaying,
+                        onCall = onCall,
+                        callEnabled = callEnabled,
+                        callResult = callResult,
                     )
                 }
             }
@@ -473,6 +485,9 @@ private fun TalkControl(
     historyPlaying: Boolean = false,
     modifier: Modifier = Modifier,
     fitAvailableHeight: Boolean = false,
+    onCall: (() -> Unit)? = null,
+    callEnabled: Boolean = false,
+    callResult: Int? = null,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val showModes = !childMode && (onTogglePttMode != null || onToggleDnd != null)
@@ -505,12 +520,23 @@ private fun TalkControl(
                     stringResource(if (toggleMode) Res.string.quick_ptt_toggle else Res.string.quick_ptt_hold), click)
             }
             AudioLevelMeter(meterSample, status, historyPlaying, Modifier.weight(1f).padding(horizontal = 8.dp))
+            onCall?.let { click ->
+                RadioModeButton(Modifier.padding(horizontal = 4.dp), false, callEnabled && !isTransmitting,
+                    Res.drawable.ic_call_bell, stringResource(Res.string.radio_call), click)
+            }
             if (showModes) onToggleDnd?.let { click ->
                 RadioModeButton(Modifier, dnd, !isTransmitting && dndChangeEnabled,
                     Res.drawable.ic_dnd, stringResource(if (dnd) Res.string.quick_dnd_on else Res.string.quick_dnd_off), click)
             }
         }
         Spacer(Modifier.height(6.dp))
+        if (callResult != null) {
+            Text(stringResource(when {
+                callResult > 0 -> Res.string.radio_call_sent
+                callResult == 0 -> Res.string.radio_call_offline
+                else -> Res.string.radio_call_unavailable
+            }), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+        }
 
         // Say why the control is unusable rather than hiding the interface, which is what the
         // original build did whenever the socket was down.
