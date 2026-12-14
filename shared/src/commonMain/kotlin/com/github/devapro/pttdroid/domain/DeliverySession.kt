@@ -26,6 +26,7 @@ interface DeliverySession {
     suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {}
     fun stopDirectLive() {}
     suspend fun sendCall(target:DirectTarget,tone:Int):Boolean=false
+    fun drainIncomingAlerts():List<VoiceRecord> = emptyList()
     val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>
     val directPresence: kotlinx.coroutines.flow.StateFlow<Map<DirectTarget,DirectPresence>> get() = kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
     suspend fun refreshDirectPresence(settings:AppSettings) {}
