@@ -35,6 +35,7 @@ import org.koin.dsl.module
  * never fires here, while replay of whatever the phone captured still works.
  */
 val sharedDesktopModule = module {
+    single<com.github.devapro.pttdroid.domain.RadioAlertOutput> { com.github.devapro.pttdroid.audio.DesktopRadioAlertOutput() }
     single<DataStore<Preferences>> { createDesktopSettingsDataStore() }
     single(HISTORY_DATA_STORE) { createDesktopHistoryDataStore() }
     single<UtcClock> { JvmUtcClock() }
