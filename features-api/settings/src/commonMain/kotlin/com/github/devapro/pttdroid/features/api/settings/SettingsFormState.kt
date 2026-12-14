@@ -46,6 +46,7 @@ data class SettingsFormState(
     val resumeOtherMedia:Boolean=stored.resumeOtherMedia,
     val audioReleaseSeconds:Int=stored.audioReleaseSeconds,
     val autoCallDnd:Boolean=stored.autoCallDnd,
+    val radioAlerts:com.github.devapro.pttdroid.domain.RadioAlertSettings=stored.radioAlerts,
     val rxAgcEnabled: Boolean = stored.rxAgcEnabled,
     val rxMaxGainDb: Int = stored.rxMaxGainDb,
     val rxNoiseGate: Boolean = stored.rxNoiseGate,
@@ -113,6 +114,7 @@ data class SettingsFormState(
         resumeOtherMedia=resumeOtherMedia,
         audioReleaseSeconds=audioReleaseSeconds,
         autoCallDnd=autoCallDnd,
+        radioAlerts=radioAlerts,
         rxAgcEnabled = rxAgcEnabled,
         rxMaxGainDb = rxMaxGainDb,
         rxNoiseGate = rxNoiseGate,
@@ -156,6 +158,7 @@ data class SettingsFormState(
         is SettingsEdit.PauseOtherMedia -> copy(pauseOtherMedia=edit.enabled)
         is SettingsEdit.ResumeOtherMedia -> copy(resumeOtherMedia=edit.enabled)
         is SettingsEdit.AudioReleaseSeconds -> copy(audioReleaseSeconds=edit.seconds.coerceIn(0,30))
+        is SettingsEdit.RadioAlerts -> copy(radioAlerts=edit.value)
         is SettingsEdit.AutoCallDnd -> copy(autoCallDnd=edit.enabled)
         is SettingsEdit.RxAgc -> copy(rxAgcEnabled = edit.enabled)
         is SettingsEdit.RxGain -> copy(rxMaxGainDb = edit.db.coerceIn(6, 30))
