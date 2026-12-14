@@ -11,6 +11,10 @@ import android.os.VibratorManager
 import com.github.devapro.pttdroid.domain.RadioAlertOutput
 import com.github.devapro.pttdroid.domain.RadioAlertPatterns
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import timber.log.Timber
 
 /** Local notifications deliberately independent of the radio's voice playback. */
 class AndroidRadioAlertOutput(context:Context):RadioAlertOutput {
@@ -28,17 +32,24 @@ class AndroidRadioAlertOutput(context:Context):RadioAlertOutput {
             else vibrator?.vibrate(waveform,-1,AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
         }
     }
-    override suspend fun tone(tone:Int,volume:Int) {
-        if(volume<=0)return
+    override suspend fun tone(tone:Int,volume:Int):Unit=withContext(Dispatchers.IO) {
+        if(volume<=0)return@withContext
         val pcm=RadioAlertPatterns.pcm(tone,volume)
-        val track=runCatching { AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        val track=AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(16000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(pcm.size).setTransferMode(AudioTrack.MODE_STATIC).build() }.getOrNull() ?: return
+            .setBufferSizeInBytes(pcm.size).setTransferMode(AudioTrack.MODE_STATIC).build()
         try {
-            if(track.state==AudioTrack.STATE_INITIALIZED && track.write(pcm,0,pcm.size)==pcm.size){
-                track.play();delay(pcm.size/32L+100)
+            // Static tracks start in STATE_NO_STATIC_DATA until the first successful write.
+            check(track.state==AudioTrack.STATE_NO_STATIC_DATA || track.state==AudioTrack.STATE_INITIALIZED) { "Call tone track unavailable: ${track.state}" }
+            val written=track.write(pcm,0,pcm.size)
+            check(written==pcm.size && track.state==AudioTrack.STATE_INITIALIZED) { "Call tone write failed: $written / ${pcm.size}, state=${track.state}" }
+            check(track.setVolume(1f)==AudioTrack.SUCCESS)
+            track.play()
+            withTimeout(pcm.size/32L+2000) {
+                while(track.playbackHeadPosition.toLong()<pcm.size/2L) delay(20)
             }
+            Timber.d("Call tone %d played %d frames",tone,track.playbackHeadPosition)
         } finally { runCatching { track.stop() };track.release() }
     }
 }
