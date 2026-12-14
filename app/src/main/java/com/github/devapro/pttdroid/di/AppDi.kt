@@ -27,6 +27,7 @@ import org.koin.dsl.module
  * declared in `sharedModule`: Koin merges every loaded module into one graph.
  */
 val appModule = module {
+    single<com.github.devapro.pttdroid.domain.RadioAlertOutput> { com.github.devapro.pttdroid.audio.AndroidRadioAlertOutput(androidContext()) }
     single { VoiceRecorder(get(SESSION_SCOPE)) } bind VoiceRecorderContract::class
     // Needs a Context of its own for AudioManager: the speaker/earpiece choice is half
     // AudioAttributes on the track and half the process's audio mode. See VoicePlayer's KDoc.
