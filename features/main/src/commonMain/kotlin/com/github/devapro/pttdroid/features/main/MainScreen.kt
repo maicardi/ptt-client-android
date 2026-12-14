@@ -124,6 +124,7 @@ fun MainScreen(
     occupiedChannels: Map<Int, List<String>> = emptyMap(),
     tenantSelector: (@Composable () -> Unit)? = null,
     directSelector: (@Composable () -> Unit)? = null,
+    radioNotice: com.github.devapro.pttdroid.domain.RadioAlertNotice? = null,
     childTenantName: String = "",
     unheardCount: Int = 0,
     childBacklogCount:Int=0,
@@ -267,6 +268,7 @@ fun MainScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Header(status, ptt, endpoint, onAction)
+                        radioNotice?.let { notice -> Text(stringResource(if(notice.call) Res.string.radio_call_from else Res.string.radio_message_from,notice.sender),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleMedium) }
                         if(ptt.automaticDnd)Text(stringResource(Res.string.audio_call_dnd_active),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
                         Spacer(modifier = Modifier.height(16.dp))
                         AudioOut(
@@ -331,6 +333,7 @@ fun MainScreen(
                     Column(Modifier.fillMaxWidth().heightIn(max = readoutMax).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Header(status, ptt, endpoint, onAction)
+                        radioNotice?.let { notice -> Text(stringResource(if(notice.call) Res.string.radio_call_from else Res.string.radio_message_from,notice.sender),color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleMedium) }
                         if(ptt.automaticDnd)Text(stringResource(Res.string.audio_call_dnd_active),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(6.dp))
                         AudioOut(
