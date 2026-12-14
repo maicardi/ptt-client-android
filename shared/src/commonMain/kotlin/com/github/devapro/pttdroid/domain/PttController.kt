@@ -631,7 +631,10 @@ class PttController(
             val current=_state.value
             if(current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect) return
             if(target!=null && target !in directContacts.value[target.tenantId].orEmpty()) return
-            if(_state.compareAndSet(current,current.copy(directTarget=target))) return
+            if(_state.compareAndSet(current,current.copy(directTarget=target))) {
+                if(current.directTarget!=target) clearCallResult()
+                return
+            }
         }
     }
 
