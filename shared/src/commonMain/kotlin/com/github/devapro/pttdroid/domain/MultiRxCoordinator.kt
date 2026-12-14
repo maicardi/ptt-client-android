@@ -121,7 +121,9 @@ class MultiRxCoordinator(
         }
     }
 
-    fun start(changes: Flow<AppSettings>, canPlay: () -> Boolean, onIncoming: () -> Unit, onAlert: (String?,String?) -> Unit = { _,_ -> }) {
+    fun start(changes: Flow<AppSettings>, canPlay: () -> Boolean, onIncoming: () -> Unit) = start(changes,canPlay,onIncoming) { _,_ -> }
+
+    fun start(changes: Flow<AppSettings>, canPlay: () -> Boolean, onIncoming: () -> Unit, onAlert: (String?,String?) -> Unit) {
         if (running.value != null) return
         val run = Run(canPlay, onIncoming, onAlert)
         if (!running.compareAndSet(null, run)) return
