@@ -103,7 +103,13 @@ class PttController(
         toneJob?.cancel()
         _toneFailure.value=false
         toneJob=scope.launch {
-            try { alertOutput.tone(tone,volume) }
+            try {
+                // The VOX loop observes toneJob and closes its listening microphone first.
+                if(voxCapturing.value) {
+                    if(withTimeoutOrNull(500) { while(voxCapturing.value)delay(20);true }!=true)return@launch
+                }
+                alertOutput.tone(tone,volume)
+            }
             catch(e:CancellationException){throw e}
             catch(e:Exception){_toneFailure.value=true;PttLog.w(e) { "Call tone playback failed" }}
         }
@@ -801,7 +807,7 @@ class PttController(
                 true
             }
             "end" -> {
-                latestReplay.finish(source,complete=event.verification!=null,expectedKey=event.id)
+                latestReplay.finish(source,complete=event.complete,expectedKey=event.id)
                 if(directRxKey!=key){event.verification?.complete(false);return@withLock false}
                 val start=directRxStart
                 val end=player.playbackCheckpoint()
@@ -929,6 +935,7 @@ class PttController(
                 livePlaybackReady = false
                 stopKeepalive()
                 stopTransmit()
+                latestReplay.finish(LatestRadioReplay.Source(_state.value.tenantId,_state.value.channel),complete=false)
                 historyCapture.onSessionClosed()
             }
 
@@ -956,6 +963,7 @@ class PttController(
                     stopKeepalive()
                     stopTransmit()
                     multiRx?.finishPrimary(_state.value.channel, _state.value.tenantId)
+                    latestReplay.finish(LatestRadioReplay.Source(_state.value.tenantId,_state.value.channel),complete=false)
                     if (multiRx?.state?.value?.enabled != true && !_state.value.isReceivingDirect) player.release()
                     historyCapture.onSessionClosed()
                     stopHistoryPlayback()
