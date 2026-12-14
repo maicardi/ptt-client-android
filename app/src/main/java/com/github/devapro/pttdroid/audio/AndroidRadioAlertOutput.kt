@@ -24,8 +24,8 @@ class AndroidRadioAlertOutput(context:Context):RadioAlertOutput {
         if(!vibrationAvailable)return
         runCatching {
             val waveform=RadioAlertPatterns.waveform(pattern)
-            if(Build.VERSION.SDK_INT>=26)vibrator?.vibrate(VibrationEffect.createWaveform(waveform,-1))
-            else vibrator?.vibrate(waveform,-1)
+            if(Build.VERSION.SDK_INT>=26)vibrator?.vibrate(VibrationEffect.createWaveform(waveform,-1),AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            else vibrator?.vibrate(waveform,-1,AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
         }
     }
     override suspend fun tone(tone:Int,volume:Int) {
