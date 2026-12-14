@@ -13,7 +13,7 @@ import com.github.devapro.pttdroid.domain.RadioAlertPatterns
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** Local notifications deliberately independent of the radio's voice playback. */
@@ -46,9 +46,10 @@ class AndroidRadioAlertOutput(context:Context):RadioAlertOutput {
             check(written==pcm.size && track.state==AudioTrack.STATE_INITIALIZED) { "Call tone write failed: $written / ${pcm.size}, state=${track.state}" }
             check(track.setVolume(1f)==AudioTrack.SUCCESS)
             track.play()
-            withTimeout(pcm.size/32L+2000) {
+            check(withTimeoutOrNull(pcm.size/32L+2000) {
                 while(track.playbackHeadPosition.toLong()<pcm.size/2L) delay(20)
-            }
+                true
+            }==true) { "Call tone playback did not reach the last sample" }
             Timber.d("Call tone %d played %d frames",tone,track.playbackHeadPosition)
         } finally { runCatching { track.stop() };track.release() }
     }
