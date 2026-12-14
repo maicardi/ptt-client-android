@@ -526,4 +526,26 @@
     <string name="release_notes_242_invites">Eight-character invitations only: legacy invitations have been retired.</string>
     <string name="release_notes_242_members">Account-level membership management; devices retain their credentials.</string>
     <string name="release_notes_242_admin">The Super Admin can add an existing user to a tenant without an invitation.</string>
+    <string name="radio_alerts">Radio alerts</string>
+    <string name="radio_vibration">Vibrate on incoming messages</string>
+    <string name="radio_vibration_dnd">Vibrate even in radio DND</string>
+    <string name="radio_pattern">Vibration pattern</string>
+    <string name="radio_preview_vibration">Test vibration</string>
+    <string name="radio_visual">Visual alerts</string>
+    <string name="radio_tone_dnd">Play call tones even in radio DND</string>
+    <string name="radio_tone">Outgoing call tone</string>
+    <string name="radio_tone_1">Walkie Talkie</string>
+    <string name="radio_tone_2">Double beep</string>
+    <string name="radio_tone_3">Trill</string>
+    <string name="radio_tone_4">Digital</string>
+    <string name="radio_tone_5">Morse</string>
+    <string name="radio_tone_6">Classic</string>
+    <string name="radio_tone_volume">Call tone volume: %1$d%%</string>
+    <string name="radio_preview_tone">Preview call tone</string>
+    <string name="radio_call">Call</string>
+    <string name="radio_call_sent">Call sent to connected devices</string>
+    <string name="radio_call_offline">No compatible device online</string>
+    <string name="radio_call_unavailable">Call unavailable or too frequent</string>
+    <string name="radio_call_from">Call from %1$s</string>
+    <string name="radio_message_from">Incoming message from %1$s</string>
 </resources>
