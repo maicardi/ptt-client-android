@@ -252,6 +252,8 @@ class MainScreenFactoryImpl : MainScreenFactory {
             },
             onRelease = { controller.releaseTalk() },
         )
+        val alertNotice by controller.radioNotice.collectAsState()
+        val callResult by controller.callResult.collectAsState()
         MainScreen(
             state = state,
             txMeter = txMeter,
@@ -306,9 +308,12 @@ class MainScreenFactoryImpl : MainScreenFactory {
                         Text(statusText+" · "+dnd,style=MaterialTheme.typography.bodySmall,color=if(info?.dndState in setOf("ON","PARTIAL")) Color(0xFFB36B00) else MaterialTheme.colorScheme.onSurfaceVariant)
                         info?.directUnheardCount?.let { Text(stringResource(Res.string.direct_unheard_count,it),style=MaterialTheme.typography.bodySmall) }
                     }
+                    if(direct!=null) OutlinedButton(onClick=controller::callSelected,enabled=enabled && !state.ptt.automaticDnd,modifier=Modifier.fillMaxWidth()) { Text("🔔 "+stringResource(Res.string.radio_call)) }
+                    if(callResult!=null) Text(stringResource(when { (callResult ?: 0)>0 -> Res.string.radio_call_sent; callResult==0 -> Res.string.radio_call_offline; else -> Res.string.radio_call_unavailable }),style=MaterialTheme.typography.bodySmall)
                     Text(stringResource(Res.string.direct_rx_both),style=MaterialTheme.typography.labelSmall)
                 }
             }) else null,
+            radioNotice = alertNotice,
             childTenantName = activeTenant?.name.orEmpty(),
             occupiedChannels = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId) presence + (if (settings.tenantId == null) rxState.listeners else rxState.tenantListeners.filterKeys { it.tenantId == settings.tenantId }.mapKeys { it.key.channel }).filterValues { it.isNotEmpty() } + (state.ptt.channel to state.ptt.listeners.ifEmpty { presence[state.ptt.channel].orEmpty() }) else emptyMap(),
             voxEnabled = settings.voxEnabled,
