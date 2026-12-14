@@ -95,6 +95,45 @@ class PttControllerTest {
         } finally {controller.shutdown()}
     }
 
+    @Test fun directAlertVibratesOnceInDndAndNeverPlaysVoice()=runTest(UnconfinedTestDispatcher()) {
+        val cfg=MutableStateFlow(AppSettings(doNotDisturb=true,radioAlerts=RadioAlertSettings(pattern=2)))
+        val delivery=FakeDelivery()
+        val vibrations=mutableListOf<Int>()
+        val tones=mutableListOf<Int>()
+        val output=object:RadioAlertOutput {
+            override fun vibrate(pattern:Int){vibrations.add(pattern)}
+            override suspend fun tone(tone:Int,volume:Int){tones.add(tone)}
+        }
+        val (controller,_,devices)=harness(this,cfg.value,settingsProvider={cfg.value},settingsChanges=cfg,deliverySession=delivery,alertOutput=output)
+        try {
+            controller.start()
+            val call=DirectLiveEvent("family","call-1","call_alert","Marco",tone=4)
+            assertTrue(delivery.liveReceiver(call))
+            assertTrue(delivery.liveReceiver(call))
+            assertEquals(listOf(2),vibrations)
+            assertTrue(tones.isEmpty())
+            assertTrue(devices.second.played.isEmpty())
+            cfg.value=cfg.value.copy(radioAlerts=cfg.value.radioAlerts.copy(toneInDnd=true))
+            assertTrue(delivery.liveReceiver(call.copy(id="call-2")))
+            assertEquals(listOf(4),tones)
+            cfg.value=cfg.value.copy(radioAlerts=cfg.value.radioAlerts.copy(vibrationInDnd=false))
+            assertFalse(delivery.liveReceiver(DirectLiveEvent("family","voice-1","begin","Marco")))
+            assertEquals(2,vibrations.size)
+            assertTrue(devices.second.played.isEmpty())
+        } finally {controller.shutdown()}
+    }
+
+    @Test fun waveformAndTonesAreBoundedAndNonSilent() {
+        assertTrue(RadioAlertPatterns.waveform(2).contentEquals(longArrayOf(0,150,150,150,150,150,150,450)))
+        assertTrue(RadioAlertPatterns.waveform(1).contentEquals(longArrayOf(0,450,150,450)))
+        for(i in 0..5){
+            val pcm=RadioAlertPatterns.pcm(i,70)
+            assertTrue(pcm.size in 1280..64000)
+            assertTrue(pcm.any { it.toInt()!=0 })
+            assertTrue(RadioAlertPatterns.pcm(i,0).all { it.toInt()==0 })
+        }
+    }
+
     private class FakeConnection : PttConnection {
         val sent = mutableListOf<ClientMessage>()
         val audioFrames = mutableListOf<ByteArray>()
@@ -223,6 +262,7 @@ class PttControllerTest {
         settingsChanges: Flow<AppSettings>? = null,
         enforceInviteActivation: Boolean = false,
         deliverySession: DeliverySession? = null,
+        alertOutput: RadioAlertOutput = SilentRadioAlertOutput,
     ): Triple<PttController, FakeConnection, Pair<FakeRecorder, FakePlayer>> {
         val connection = FakeConnection()
         val recorder = FakeRecorder()
@@ -240,6 +280,7 @@ class PttControllerTest {
             settingsChanges = settingsChanges,
             enforceInviteActivation = enforceInviteActivation,
             deliverySession = deliverySession,
+            alertOutput = alertOutput,
         )
         return Triple(controller, connection, recorder to player)
     }
