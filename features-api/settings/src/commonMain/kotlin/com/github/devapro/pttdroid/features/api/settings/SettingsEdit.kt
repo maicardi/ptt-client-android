@@ -33,6 +33,7 @@ sealed interface SettingsEdit {
     data class PauseOtherMedia(val enabled:Boolean):SettingsEdit
     data class ResumeOtherMedia(val enabled:Boolean):SettingsEdit
     data class AudioReleaseSeconds(val seconds:Int):SettingsEdit
+    data class RadioAlerts(val value:com.github.devapro.pttdroid.domain.RadioAlertSettings):SettingsEdit
     data class AutoCallDnd(val enabled:Boolean):SettingsEdit
     data class RxAgc(val enabled: Boolean) : SettingsEdit
     data class RxGain(val db: Int) : SettingsEdit
