@@ -131,7 +131,7 @@ class PttController(
             automaticHistoryId=null
             // Prefer a complete canonical record when available; the live cache may be
             // newer than the disk index, and exists even for foreground legacy audio.
-            if(cached!=null && (stored==null || cached.endedAt>=stored.endedAtMs)) {
+            if(cached!=null && (stored==null || cached.endedAt>=(stored.receivedAtMs ?: stored.endedAtMs))) {
                 if(matching?.delivery!=null)historyPlayback.play(matching,verifyCompletion=true)
                 else historyPlayback.playCached(cached.pcm)
             } else if(stored!=null)historyPlayback.play(stored,verifyCompletion=true)
