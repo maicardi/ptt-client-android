@@ -71,7 +71,7 @@ class DataStoreHistoryStore(
             previous.tenantId==record.tenantId && previous.channel==record.channel) {
             val oldWav=fileStorage.read(previous.fileName)
             if(!previous.unheard && oldWav?.contentEquals(wav)==true)
-                replacement=record.copy(unheard=false,delivery=record.delivery.copy(livePlaybackUnverified=true))
+                replacement=record.copy(unheard=false,delivery=record.delivery.copy(livePlaybackUnverified=true),receivedAtMs=previous.receivedAtMs ?: previous.endedAtMs)
         }
         // Reliable retries must not reset listened state, duplicate index rows or overwrite
         // a different message with the same ID. Restore a missing file only for a matching record.
