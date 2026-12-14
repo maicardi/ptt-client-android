@@ -84,7 +84,52 @@ class PttController(
     private val multiRx: MultiRxCoordinator? = null,
     private val enforceInviteActivation: Boolean = false,
     private val deliverySession: DeliverySession? = null,
+    private val alertOutput: RadioAlertOutput = SilentRadioAlertOutput,
 ) {
+    private val alertLock=Mutex()
+    private val seenAlerts=LinkedHashSet<String>()
+    private val _radioNotice=MutableStateFlow<RadioAlertNotice?>(null)
+    val radioNotice=_radioNotice.asStateFlow()
+    private val _callResult=MutableStateFlow<Int?>(null)
+    val callResult=_callResult.asStateFlow()
+    val vibrationAvailable get()=alertOutput.vibrationAvailable
+    private var noticeJob:Job?=null
+    private var toneJob:Job?=null
+    private var lastAlertHolder:String?=null
+    fun previewVibration(pattern:Int) { alertOutput.vibrate(pattern) }
+    fun previewCallTone(tone:Int,volume:Int) {
+        val s=_state.value
+        if(s.isTransmitting||s.isRecordingDirect||s.isReceiving||s.automaticDnd)return
+        toneJob?.cancel();toneJob=scope.launch { alertOutput.tone(tone,volume) }
+    }
+    fun callSelected() {
+        val target=_state.value.directTarget ?: return
+        scope.launch {
+            _callResult.value=null
+            if(deliverySession?.sendCall(target,settingsProvider().radioAlerts.tone)!=true) _callResult.value=-2
+        }
+    }
+    fun clearCallResult(){_callResult.value=null}
+    private fun radioAlert(id:String?,sender:String?,call:Boolean=false,tone:Int=0) {
+        scope.launch {
+            val cfg=effectiveAudio(settingsProvider())
+            val prefs=cfg.radioAlerts
+            val show=alertLock.withLock {
+                if(id!=null && !seenAlerts.add(id)) false
+                else {while(seenAlerts.size>1024)seenAlerts.remove(seenAlerts.first());true}
+            }
+            if(!show)return@launch
+            if(prefs.vibration && (!cfg.doNotDisturb||prefs.vibrationInDnd)) alertOutput.vibrate(prefs.pattern)
+            if(prefs.visual){
+                noticeJob?.cancel();_radioNotice.value=RadioAlertNotice(sender.orEmpty(),call)
+                noticeJob=scope.launch { delay(if(call) 5000 else 2500);_radioNotice.value=null }
+            }
+            if(call && (!cfg.doNotDisturb||prefs.toneInDnd) && !_state.value.automaticDnd &&
+                !_state.value.isTransmitting && !_state.value.isRecordingDirect && !_state.value.isReceiving) {
+                toneJob?.cancel();toneJob=scope.launch { alertOutput.tone(tone,prefs.toneVolume) }
+            }
+        }
+    }
     private val _state = MutableStateFlow(PttState())
     val state: StateFlow<PttState> = _state.asStateFlow()
     val audioDiagnostics get() = connection.audioDiagnostics
@@ -283,6 +328,7 @@ class PttController(
                 if (voxOwnsFloor.value && !voxManualHold.value && (reliableVoxGrant.value==null || reliableOnAir.value)) releaseTalk()
                 stopHistoryPlayback()
             },
+            onAlert = { id,sender -> radioAlert(id,sender) },
         )
         // Android reuses this process-scoped controller after service destruction.
         if (playingIdJob?.isActive != true) playingIdJob = scope.launch {
@@ -317,6 +363,7 @@ class PttController(
             while(isActive) {
                 try {
                     val ready=service.sync(settingsProvider())
+                    for(record in service.drainIncomingAlerts()) radioAlert(record.delivery?.messageId ?: record.id,record.senderName)
                     val settings=settingsProvider()
                     val current=_state.value
                     if(microphoneTestOwner.value==null && settings.tenantId!=null && !effectiveAudio(settings).doNotDisturb && !current.isTransmitting &&
@@ -406,6 +453,8 @@ class PttController(
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
         presenceJob?.cancel();presenceJob=null
+        lastAlertHolder=null
+        toneJob?.cancel();noticeJob?.cancel();_radioNotice.value=null
         deliverySession?.stopDirectLive()
         directLiveJob?.cancel();directLiveJob=null
         deliveryJob?.cancel()
@@ -676,7 +725,10 @@ class PttController(
                 multiRx?.state?.value?.busy!=true
         }
         when(event.type) {
+            "call_alert" -> { radioAlert(event.id,event.senderName,true,event.tone);true }
+            "call_result" -> { _callResult.value=event.recipients;true }
             "begin" -> {
+                radioAlert(event.id,event.senderName)
                 if(directRxKey!=null || !allowed() || !player.prepare()) return@withLock false
                 directRxKey=key
                 directRxStart=player.playbackCheckpoint()
@@ -1044,6 +1096,10 @@ class PttController(
         val audioFloor = if (muted) floor.copy(holderId = null, holderName = null) else floor
         val queuedRx = multiRx?.primaryFloor(_state.value.channel, audioFloor, _state.value.tenantId) == true
         if (!queuedRx) {
+            val holder=audioFloor.holderId.takeUnless { heldByUs }
+            val key=audioFloor.deliveryId ?: holder
+            if(holder!=null && key!=lastAlertHolder)radioAlert(audioFloor.deliveryId,audioFloor.holderName)
+            lastAlertHolder=key.takeIf { holder!=null }
             val cue = historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId,
                 _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb || _state.value.isRecordingDirect,
                 deliveryId=audioFloor.deliveryId,deliveryStartedAtMs=audioFloor.deliveryStartedAtMs)
