@@ -231,7 +231,7 @@ android {
     namespace = "com.github.devapro.pttdroid.shared"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        minSdk = 23
         // For :shared:connectedDebugAndroidTest — the 39 Compose UI tests plus the two Phase 3/4
         // instrumented tests, moved here from :app in Phase 5 (see androidInstrumentedTest below).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
