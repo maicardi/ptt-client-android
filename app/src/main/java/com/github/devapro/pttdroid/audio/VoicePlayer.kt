@@ -193,14 +193,25 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
         audioTrack = track
         drainLoop = drain
         var lastRoute=track.routedDevice?.id
-        track.addOnRoutingChangedListener(android.media.AudioRouting.OnRoutingChangedListener { router ->
-            val next=router.routedDevice?.id
+        fun onRouteChanged(next: Int?) {
             if(next!=null){
                 if(lastRoute!=null && lastRoute!=next) { progress.invalidate();scope.launch { priority.interrupt() } }
                 lastRoute=next
                 scope.launch { runCatching { backend.recover() };refreshLevel() }
             }
-        }, Handler(Looper.getMainLooper()))
+        }
+        val routeHandler = Handler(Looper.getMainLooper())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            track.addOnRoutingChangedListener(android.media.AudioRouting.OnRoutingChangedListener { router ->
+                onRouteChanged(router.routedDevice?.id)
+            }, routeHandler)
+        } else {
+            // API 23 predates AudioRouting; use its AudioTrack-specific listener.
+            @Suppress("DEPRECATION")
+            track.addOnRoutingChangedListener(AudioTrack.OnRoutingChangedListener { router ->
+                onRouteChanged(router.routedDevice?.id)
+            }, routeHandler)
+        }
         scope.launch { runCatching { backend.recover() };refreshLevel() }
         return true
     }
