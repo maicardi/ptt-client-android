@@ -45,7 +45,7 @@ android {
 
     defaultConfig {
         applicationId = "com.github.maicardi.walkietalkie.family"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 36
         // Family CI uses a monotonically increasing workflow run number; local builds retain the version file.
         versionCode = System.getenv("PTT_ANDROID_VERSION_CODE")?.let { raw ->
@@ -81,9 +81,8 @@ android {
                 storePassword = System.getenv("PTT_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("PTT_KEY_ALIAS")
                 keyPassword = System.getenv("PTT_KEY_PASSWORD")
-                // minSdk is 24, so the v1 JAR signature nothing above API 23 reads is dead
-                // weight; AGP drops it here regardless of what this flag says. v3 carries the
-                // rotation proof, which matters for a key that has to outlive every release.
+                // Android 6 needs the original JAR signature; retain v2/v3 for newer devices.
+                enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
             }
