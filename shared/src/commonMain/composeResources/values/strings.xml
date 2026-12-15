@@ -553,4 +553,10 @@
     <string name="release_notes_245_dnd">Separate call volume, visual alerts and DND options in Radio settings.</string>
     <string name="release_notes_246_direct">Hide group channel selection when using direct radio, without interrupting group reception.</string>
     <string name="release_notes_246_bell">Circular call bell next to the PTT controls.</string>
+    <string name="radio_replay_last">Replay last received message</string>
+    <string name="radio_replay_stop">Stop replay</string>
+    <string name="radio_tone_failed">Call tone playback failed. Check the audio output and media volume.</string>
+    <string name="release_notes_248_tone">Fixed call tone playback and added playback error reporting.</string>
+    <string name="release_notes_248_ui">Moved the call bell beside the PTT button.</string>
+    <string name="release_notes_248_replay">Replay the last received radio message directly from the main screen.</string>
 </resources>
