@@ -1,0 +1,64 @@
+name: Android 6 compatibility experiment
+on:
+  push:
+    branches: ['test/android-6-alcatel-u3']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android6-experiment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  api23-apk:
+    if: github.ref == 'refs/heads/test/android-6-alcatel-u3'
+    runs-on: ubuntu-latest
+    environment: PTT_FAMILY_TOKEN
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Validate Android 6 dependencies and API usage
+        env:
+          PTT_FAMILY_TOKEN: ''
+        run: ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:processDebugMainManifest :app:lintDebug :app:testDebugUnitTest
+      - name: Build signed experimental APK only
+        env:
+          PTT_FAMILY_TOKEN: ''
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PTT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PTT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PTT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PTT_KEYSTORE_PATH="$RUNNER_TEMP/android6-signing.jks"
+          trap 'rm -f "$PTT_KEYSTORE_PATH"' EXIT
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
+          ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:assembleRelease
+          grep -Fxq '    const val FAMILY_TOKEN: String = ""' shared/build/generated/pttDefaults/kotlin/com/github/devapro/pttdroid/shared/generated/RelayDefaults.kt
+          mkdir -p "$RUNNER_TEMP/android6"
+          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/android6/Walkie-Talkie-Android6-TEST.apk"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK missing}}"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          apk="$RUNNER_TEMP/android6/Walkie-Talkie-Android6-TEST.apk"
+          "$apksigner" verify --min-sdk-version 23 --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/android6/signature.txt"
+          grep -q '^Verified using v1 scheme .*: true$' "$RUNNER_TEMP/android6/signature.txt"
+          "$aapt" dump badging "$apk" | tee "$RUNNER_TEMP/android6/badging.txt"
+          grep -Fxq "sdkVersion:'23'" "$RUNNER_TEMP/android6/badging.txt"
+          python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); abi={p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}; print("Native ABI:",abi or "no native libraries"); assert not abi or "armeabi-v7a" in abi, "32-bit ARM missing"' "$apk"
+      - name: Upload manual test only (no release, no updater)
+        uses: actions/upload-artifact@v4
+        with:
+          name: walkie-talkie-android6-test
+          path: ${{ runner.temp }}/android6/
+          if-no-files-found: error
+          retention-days: 7
