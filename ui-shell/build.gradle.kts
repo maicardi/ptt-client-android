@@ -121,7 +121,7 @@ android {
     namespace = "com.github.devapro.pttdroid.uishell"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        minSdk = 23
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
