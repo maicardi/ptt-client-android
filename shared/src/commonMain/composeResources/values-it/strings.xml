@@ -533,4 +533,10 @@
     <string name="release_notes_245_dnd">Volume chiamata, avvisi visivi e opzioni DND separati nelle impostazioni Radio.</string>
     <string name="release_notes_246_direct">Selettore del canale di gruppo nascosto in radio diretta, senza interrompere la ricezione di gruppo.</string>
     <string name="release_notes_246_bell">Pulsante di chiamata circolare con campanella vicino ai controlli PTT.</string>
+    <string name="radio_replay_last">Riascolta ultimo messaggio ricevuto</string>
+    <string name="radio_replay_stop">Interrompi riascolto</string>
+    <string name="radio_tone_failed">Riproduzione del tono non riuscita. Controlla uscita audio e volume multimediale.</string>
+    <string name="release_notes_248_tone">Corretta la riproduzione dei toni di chiamata e aggiunta la segnalazione degli errori audio.</string>
+    <string name="release_notes_248_ui">Campanella di chiamata spostata accanto al PTT.</string>
+    <string name="release_notes_248_replay">Riascolto rapido dell’ultimo messaggio ricevuto dalla schermata principale.</string>
 </resources>
