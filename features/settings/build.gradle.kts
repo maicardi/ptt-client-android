@@ -98,7 +98,7 @@ android {
     namespace = "com.github.devapro.pttdroid.features.settings"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        minSdk = 23
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
