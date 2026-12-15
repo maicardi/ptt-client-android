@@ -130,7 +130,7 @@ android {
     namespace = "com.github.devapro.pttdroid.core"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        minSdk = 23
         // For :core:connectedDebugAndroidTest — PTTButtonTest's 7 Compose UI tests, moved here
         // from :shared with the widget they test (Phase 5 of the module-graph refactor).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
