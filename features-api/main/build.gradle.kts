@@ -75,7 +75,7 @@ android {
     namespace = "com.github.devapro.pttdroid.features.api.main"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        minSdk = 23
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
