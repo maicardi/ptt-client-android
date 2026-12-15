@@ -127,7 +127,7 @@ android {
     namespace = "com.github.devapro.pttdroid.features.main"
     compileSdk = 36
     defaultConfig {
-        minSdk = 24
+        minSdk = 23
         // For :features:main:connectedDebugAndroidTest — the moved MainScreenTest.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
