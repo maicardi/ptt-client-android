@@ -1,0 +1,36 @@
+name: Publish Android 6 test APK
+on:
+  push:
+    branches: ['test/android-6-alcatel-u3']
+    paths: ['.github/workflows/publish-android6-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/test/android-6-alcatel-u3'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve the previously verified API 23 build
+        run: |
+          set -euo pipefail
+          test "$(gh run view 49663972068 --json conclusion --jq .conclusion)" = success
+          test "$(gh run view 49663972068 --json headSha --jq .headSha)" = 47df1a012bfb31ca5fdf80de7228dc52ef6c0ad4
+          gh run download 49663972068 --name walkie-talkie-android6-test --dir "$RUNNER_TEMP/android6"
+          test -s "$RUNNER_TEMP/android6/Walkie-Talkie-Android6-TEST.apk"
+          grep -Fxq "sdkVersion:'23'" "$RUNNER_TEMP/android6/badging.txt"
+          grep -q '^Verified using v1 scheme .*: true$' "$RUNNER_TEMP/android6/signature.txt"
+      - name: Publish manual-download prerelease only
+        run: |
+          set -euo pipefail
+          tag=android6-test-2
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Test release already exists"
+            exit 0
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/android6/Walkie-Talkie-Android6-TEST.apk" --target 47df1a012bfb31ca5fdf80de7228dc52ef6c0ad4 --title "Walkie Talkie Android 6 TEST 2" --notes "Experimental API 23 APK for manual device testing only. Signed build 2. Not an automatic update; physical device compatibility not yet confirmed." --prerelease --latest=false
+          gh release view "$tag" --json isPrerelease,isDraft,assets,url
