@@ -2,6 +2,7 @@ package com.github.devapro.pttdroid.network
 
 import com.github.devapro.pttdroid.network.tls.PinnedHostnameVerifier
 import com.github.devapro.pttdroid.network.tls.pinnedTls
+import com.github.devapro.pttdroid.network.tls.legacyManagedTls
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.websocket.WebSockets
@@ -16,6 +17,7 @@ internal actual fun createPttHttpClient(endpoint: PttEndpoint): HttpClient {
     // Without a pin the platform's own verification applies unchanged, which is what a relay
     // behind a tunnel or a real certificate should get.
     val pinned = if (endpoint.isSecure) pinnedTls(endpoint.pinnedSha256) else null
+    val managedTls = if (pinned == null && endpoint.isSecure) legacyManagedTls(endpoint.url) else null
     return HttpClient(OkHttp) {
         followRedirects = false
         install(WebSockets)
@@ -36,6 +38,9 @@ internal actual fun createPttHttpClient(endpoint: PttEndpoint): HttpClient {
                 if (pinned != null) {
                     sslSocketFactory(pinned.first, pinned.second)
                     hostnameVerifier(PinnedHostnameVerifier)
+                } else if (managedTls != null) {
+                    // Default OkHttp hostname verification remains enabled.
+                    sslSocketFactory(managedTls.first, managedTls.second)
                 }
             }
         }

@@ -169,7 +169,7 @@ private object AndroidUpdater {
 /** Foreground-only check, no credentials sent and no silent install. Never interrupt child mode or radio activity. */
 @Composable
 internal fun AndroidUpdatePrompt(activity: ComponentActivity, controls: UpdateControls, childMode: Boolean, radioBusy: Boolean) {
-    if (BuildConfig.DEBUG) return
+    if (BuildConfig.DEBUG || BuildConfig.EXPERIMENTAL_ANDROID6) return
     val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<AndroidRelease?>(null) }
     var dismissed by remember { mutableStateOf(false) }

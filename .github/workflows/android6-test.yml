@@ -42,6 +42,7 @@ jobs:
           trap 'rm -f "$PTT_KEYSTORE_PATH"' EXIT
           test -n "$ANDROID_KEYSTORE_BASE64"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$PTT_KEYSTORE_PATH"
+          export PTT_ANDROID_VERSION_CODE=$((900000 + GITHUB_RUN_NUMBER))
           ./gradlew --no-daemon --no-build-cache --no-configuration-cache :app:assembleRelease
           grep -Fxq '    const val FAMILY_TOKEN: String = ""' shared/build/generated/pttDefaults/kotlin/com/github/devapro/pttdroid/shared/generated/RelayDefaults.kt
           mkdir -p "$RUNNER_TEMP/android6"
@@ -62,3 +63,32 @@ jobs:
           path: ${{ runner.temp }}/android6/
           if-no-files-found: error
           retention-days: 7
+
+  publish-manual:
+    if: github.ref == 'refs/heads/test/android-6-alcatel-u3'
+    needs: api23-apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: walkie-talkie-android6-test
+          path: ${{ runner.temp }}/android6
+      - name: Publish APK as separate manual test release
+        run: |
+          set -euo pipefail
+          tag="android6-test-3"
+          apk="$RUNNER_TEMP/android6/Walkie-Talkie-Android6-TEST.apk"
+          test -s "$apk"
+          grep -Fxq "sdkVersion:'23'" "$RUNNER_TEMP/android6/badging.txt"
+          grep -q '^Verified using v1 scheme .*: true$' "$RUNNER_TEMP/android6/signature.txt"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Test release already exists"
+            exit 0
+          fi
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Walkie Talkie Android 6 TEST 3" --notes "Manual test only: stable updater disabled; compatibility CA roots for managed relay and activation diagnostics. No stable automatic update." --prerelease --latest=false

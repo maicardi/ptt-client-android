@@ -277,7 +277,7 @@ class MainActivity : ComponentActivity() {
                 // old router's composition state had. The screen roots resolve their own view
                 // models; the only thing threaded through here is this Activity's effects host.
                 CompositionLocalProvider(LocalPttUiEffects provides uiEffects,
-                    com.github.devapro.pttdroid.ui.LocalUpdateControls provides updateControls) {
+                    com.github.devapro.pttdroid.ui.LocalUpdateControls provides (if (BuildConfig.EXPERIMENTAL_ANDROID6) null else updateControls)) {
                     Navigator(MainScreen)
                     val radio by pttController.state.collectAsState()
                     val rx by multiRxCoordinator.state.collectAsState()

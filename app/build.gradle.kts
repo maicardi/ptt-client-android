@@ -53,6 +53,8 @@ android {
         } ?: appVersionCode
         versionName = appVersionName
 
+        // This branch is exclusively for manual Android 6 testing.
+        buildConfigField("boolean", "EXPERIMENTAL_ANDROID6", "true")
         buildConfigField("String", "DEFAULT_RELAY_HOST", "\"$defaultRelayHost\"")
         buildConfigField("int", "DEFAULT_RELAY_PORT", "$defaultRelayPort")
         buildConfigField("boolean", "DEFAULT_RELAY_TLS", "$defaultRelayTls")

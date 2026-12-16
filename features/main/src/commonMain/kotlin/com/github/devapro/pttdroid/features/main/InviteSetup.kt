@@ -15,6 +15,7 @@ import com.github.devapro.pttdroid.shared.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,6 +34,7 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
     var loaded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<StringResource?>(null) }
+    var diagnostic by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         try { credential = vault.read() }
         catch (e: CancellationException) { throw e }
@@ -40,38 +42,52 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
         finally { loaded = true }
     }
     fun activate() {
-        busy = true; error = null
+        busy = true; error = null; diagnostic = null
         scope.launch {
+            var stage = "credential storage"
+            fun report(e: Throwable) {
+                // Never print exception messages, request URLs, invitation codes or tokens.
+                val types = generateSequence(e) { it.cause }.take(8).map { it::class.simpleName ?: "Exception" }.joinToString(" / ")
+                diagnostic = "$stage: $types"
+                com.github.devapro.pttdroid.PttLog.w { "Activation failed: $diagnostic" }
+            }
             try {
                 withContext(NonCancellable) {
                     var existing = credential
                     if (existing == null) {
                         if (!vault.canStore()) { error = Res.string.invite_storage_failed; return@withContext }
+                        stage = "HTTPS /activate"
                         existing = api.activateNamed(code)
+                        stage = "credential storage"
                         if (!vault.store(existing)) { error = Res.string.invite_storage_failed; return@withContext }
                         credential = existing
                         code = ""
                     }
                     val enrolled = checkNotNull(existing)
+                    stage = "HTTPS /me"
                     val profile = try { api.myUser(enrolled.token) } catch (e: TenantApiException) { if (e.status == 404) null else throw e }
                     if (profile != null) name = profile.user.name
+                    stage = "HTTPS memberships"
                     val access = api.memberships(enrolled.token)
                     val selected = access.firstNotNullOfOrNull { row ->
+                        stage = "HTTPS channels"
                         val catalog = api.catalog(enrolled.token, row.tenant.id)
                         catalog.channels.firstOrNull { it.enabled && !it.requiresPin }?.let { TenantChannel(row.tenant.id, it.id) }
                             ?: catalog.channels.firstOrNull { it.enabled }?.let { TenantChannel(row.tenant.id, it.id) }
                     }
                     if (selected == null) { error = Res.string.invite_no_channel; return@withContext }
+                    stage = "local settings"
                     if (!repository.activateTenantMode(selected, name.takeIf { it.isNotBlank() })) { error = Res.string.tenant_denied; return@withContext }
                     onActivated()
                 }
-            } catch (e: CancellationException) { throw e }
-            catch (e: TenantApiException) { error = when (e.status) {
+            } catch (e: TimeoutCancellationException) { report(e); error = Res.string.invite_network }
+            catch (e: CancellationException) { throw e }
+            catch (e: TenantApiException) { diagnostic = "$stage: HTTP ${e.status}"; error = when (e.status) {
                 400, 403 -> Res.string.invite_invalid
                 409 -> Res.string.tenant_conflict
                 else -> Res.string.invite_network
             } }
-            catch (_: Exception) { error = Res.string.invite_network }
+            catch (e: Exception) { report(e); error = Res.string.invite_network }
             finally { busy = false }
         }
     }
@@ -90,6 +106,7 @@ internal fun InviteSetup(repository: SettingsRepository, defaultName: String, on
                 }
                 if (busy || !loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                diagnostic?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Button(onClick = ::activate, enabled = loaded && !busy && (credential != null || validInviteCode(code)), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (credential == null) Res.string.tenant_activate else Res.string.invite_retry))
                 }
