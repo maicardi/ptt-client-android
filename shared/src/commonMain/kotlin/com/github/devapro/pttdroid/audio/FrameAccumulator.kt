@@ -44,6 +44,14 @@ class FrameAccumulator(private val frameSize: Int = AudioConfig.FRAME_BYTES) {
         return frames
     }
 
+    /** Keep the final captured samples, padding only the unused wire-frame tail. */
+    fun finishPadded(): ByteArray? {
+        if(carry.isEmpty()) return null
+        val result=carry.copyOf(frameSize)
+        carry=ByteArray(0)
+        return result
+    }
+
     /** Drops any partial frame carried across calls. Not needed between normal start/stop cycles
      *  (each capture session builds its own accumulator), but available for callers that reuse
      *  one instance and want to discard a stale partial frame explicitly (e.g. after an error).

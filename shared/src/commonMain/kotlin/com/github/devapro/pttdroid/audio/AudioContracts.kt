@@ -17,6 +17,16 @@ interface VoiceRecorderContract {
     fun setMicrophoneSource(source:com.github.devapro.pttdroid.data.settings.MicrophoneSource) {}
     fun start()
     fun stop()
+    /** A capture failure is not a successful short message. Reset by start(). */
+    val captureError: String? get() = null
+    /** Stop the producer before draining all complete frames still waiting for persistence. */
+    suspend fun stopAndDrain(): List<ByteArray> {
+        stop()
+        return drainCapturedFrames()
+    }
+    fun drainCapturedFrames(): List<ByteArray> = buildList {
+        while(true) add(frames.tryReceive().getOrNull() ?: break)
+    }
     fun release()
 }
 

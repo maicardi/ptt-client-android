@@ -5,7 +5,8 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -45,14 +46,17 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
     }
     private var readJob: Job? = null
 
-    /**
-     * Capture is realtime: if the network cannot keep up, dropping the oldest frame is better
-     * than growing an unbounded backlog of stale audio.
-     */
-    override val frames: Channel<ByteArray> = Channel(
-        capacity = 64,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
+    // Bounded local-only PCM reserve (about 10 MiB). Never silently evict recorded audio.
+    override val frames: Channel<ByteArray> = Channel(capacity = 8192)
+    @Volatile override var captureError: String? = null
+        private set
+    @Volatile private var draining = false
+    private fun offer(frame: ByteArray) {
+        if (!frames.trySend(frame).isSuccess) {
+            captureError = "Microphone capture buffer full"
+            Timber.e("Microphone capture buffer full; recording interrupted")
+        }
+    }
 
     @SuppressLint("MissingPermission")
     @Synchronized private fun ensureRecord(): AudioRecord? {
@@ -101,36 +105,60 @@ class VoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderContract {
 
     override fun start() {
         if (readJob?.isActive == true) return
-        val record = ensureRecord() ?: return
+        captureError=null
+        draining=false
+        val record = runCatching { ensureRecord() }.getOrElse { Timber.e(it, "Could not open microphone"); null }
+            ?: run { captureError="Microphone unavailable"; return }
 
         runCatching { record.startRecording() }
-            .onFailure { Timber.e(it, "startRecording failed"); return }
+            .onFailure { Timber.e(it, "startRecording failed"); captureError="Microphone start failed"; return }
 
         if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            captureError="Microphone did not start"
             Timber.e("AudioRecord did not enter RECORDING state")
             return
         }
 
-        readJob = scope.launch {
+        readJob = scope.launch(Dispatchers.IO) {
             // Reads go through the frame loop so every emitted frame is exactly
             // AudioConfig.FRAME_BYTES: a short or interrupted read carries its remainder to the
             // next step instead of putting a partial — possibly odd-length, which the protocol
             // rejects outright — frame on the wire, as desktop and iOS capture already do.
             val loop = CaptureFrameLoop(
                 source = PcmReadSource { buffer -> record.read(buffer, 0, buffer.size) },
-                emit = { frame -> if(isActive) frames.trySend(frame) },
+                emit = { frame -> if(isActive) offer(frame) },
             )
-            while (isActive && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+            try {
+            while (isActive && captureError==null && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 // The read inside step() blocks until the buffer fills, so this loop neither
                 // busy-spins nor needs a suspend call to yield; cancellation lands as soon as
                 // a read returns.
                 val read = loop.step()
                 if (read < 0) {
-                    Timber.e("AudioRecord.read error %d", read)
+                    if(!draining && isActive) {captureError="Microphone read error $read";Timber.e("AudioRecord.read error %d", read)}
                     break
                 }
             }
+            if(draining && isActive && captureError==null) loop.finish()
+            else if(isActive && captureError==null) captureError="Microphone stopped unexpectedly"
+            } catch(e:Exception) {
+                if(isActive && !draining) {captureError="Microphone read failed";Timber.e(e,"Microphone read failed")}
+            }
         }
+    }
+
+    override suspend fun stopAndDrain(): List<ByteArray> {
+        draining=true
+        val job=readJob
+        val record=audioRecord
+        if(record!=null && record.recordingState==AudioRecord.RECORDSTATE_RECORDING) {
+            runCatching { record.stop() }.onFailure { captureError="Microphone stop failed" }
+        }
+        if(job!=null && withTimeoutOrNull(1500) { job.join();true }!=true) {
+            captureError="Microphone did not stop cleanly";job.cancel()
+        }
+        readJob=null
+        return drainCapturedFrames()
     }
 
     override fun stop() {

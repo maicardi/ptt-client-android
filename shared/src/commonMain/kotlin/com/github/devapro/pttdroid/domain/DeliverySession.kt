@@ -17,6 +17,8 @@ interface LocalVoiceDraft {
     /** Persist first, then return the exact packet to send on the negotiated live socket. */
     suspend fun appendForLive(pcm: ByteArray): ByteArray? = if(append(pcm)) pcm else null
     suspend fun finish(): Boolean
+    /** Preserve an incomplete draft for explicit recovery, not automatic delivery. */
+    suspend fun interrupt() { finish() }
 }
 
 interface DeliverySession {

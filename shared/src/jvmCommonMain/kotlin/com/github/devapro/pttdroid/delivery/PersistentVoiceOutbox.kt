@@ -89,6 +89,12 @@ class PersistentVoiceOutbox(
         }
     }
 
+    @Synchronized fun interrupt(id:String) {
+        if(id !in active)return
+        try { RandomAccessFile(draft(id),"rw").use { it.fd.sync() } }
+        finally { active.remove(id);opusDuration.remove(id) }
+    }
+
     @Synchronized fun finish(id: String): QueuedVoice? {
         check(id in active)
         val file = draft(id)

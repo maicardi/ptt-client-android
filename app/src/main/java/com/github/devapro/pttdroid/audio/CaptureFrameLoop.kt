@@ -45,6 +45,8 @@ internal class CaptureFrameLoop(
      * failed and the caller should stop looping. The error is reported to the caller rather than
      * logged here so this stays free of per-frame side effects.
      */
+    fun finish() { accumulator.finishPadded()?.let(emit) }
+
     fun step(): Int {
         val read = source.read(buffer)
         if (read > 0) {

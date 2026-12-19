@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
@@ -49,12 +50,17 @@ class DesktopVoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderCon
     private var readJob: Job? = null
     private var loggedFailure = false
 
-    /** Same realtime/lossy semantics as `:app`'s `VoiceRecorder`: drop the oldest frame rather
-     *  than let a slow consumer build an unbounded backlog of stale audio. */
-    override val frames: Channel<ByteArray> = Channel(
-        capacity = 64,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
+    // Bound the local reserve without throwing away older speech.
+    override val frames: Channel<ByteArray> = Channel(capacity=8192)
+    @Volatile override var captureError: String?=null
+        private set
+    @Volatile private var draining=false
+    private fun offerCapture(frame:ByteArray) {
+        if(!frames.trySend(frame).isSuccess) {
+            captureError="Microphone capture buffer full"
+            PttLog.w { "Microphone capture buffer full; recording interrupted" }
+        }
+    }
 
     private fun ensureLine(): TargetDataLine? {
         line?.let { return it }
@@ -90,10 +96,12 @@ class DesktopVoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderCon
 
     override fun start() {
         if (readJob?.isActive == true) return
-        val targetLine = ensureLine() ?: return
+        captureError=null;draining=false
+        val targetLine = runCatching { ensureLine() }.getOrNull() ?: run { captureError="Microphone unavailable";return }
 
         runCatching { targetLine.start() }
             .onFailure {
+                captureError="Microphone start failed"
                 logFailureOnce(it) { "TargetDataLine.start failed; running listen-only" }
                 return
             }
@@ -101,16 +109,31 @@ class DesktopVoiceRecorder(private val scope: CoroutineScope) : VoiceRecorderCon
         readJob = scope.launch(Dispatchers.IO) {
             val accumulator = FrameAccumulator()
             val readBuffer = ByteArray(AudioConfig.FRAME_BYTES)
-            while (isActive && targetLine.isOpen) {
+            try {
+            while (isActive && captureError==null && targetLine.isOpen && targetLine.isRunning) {
                 // Blocks until at least one byte is available; may return fewer bytes than asked
                 // for (the short-read case FrameAccumulator exists to handle).
                 val read = targetLine.read(readBuffer, 0, readBuffer.size)
                 if (read <= 0) continue
                 for (frame in accumulator.accumulate(readBuffer.copyOf(read))) {
-                    frames.trySend(frame)
+                    offerCapture(frame)
                 }
             }
+            if(draining && isActive && captureError==null) accumulator.finishPadded()?.let(::offerCapture)
+            else if(isActive && captureError==null) captureError="Microphone stopped unexpectedly"
+            } catch(e:Exception) {
+                if(isActive && !draining){captureError="Microphone read failed";PttLog.w(e) { "Microphone read failed" }}
+            }
         }
+    }
+
+    override suspend fun stopAndDrain():List<ByteArray> {
+        draining=true
+        val job=readJob
+        line?.let { l -> if(l.isRunning)runCatching { l.stop() }.onFailure {captureError="Microphone stop failed"} }
+        if(job!=null && withTimeoutOrNull(1500){job.join();true}!=true){captureError="Microphone did not stop cleanly";job.cancel()}
+        readJob=null
+        return drainCapturedFrames()
     }
 
     override fun stop() {

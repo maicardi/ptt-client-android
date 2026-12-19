@@ -153,9 +153,16 @@ class ManagedDeliverySession(
                 if(!outbox.append(message.id,payload)) null
                 else { bytes+=pcm.size;live?.frame(packet);packet }
             }
+            override suspend fun interrupt() = withContext(Dispatchers.IO) {
+                live?.finish()
+                outbox.interrupt(message.id)
+                com.github.devapro.pttdroid.PttLog.w { "DELIVERY RECORDING INTERRUPTED | id=${message.id} | kind=${message.kind} | pcm_bytes=$bytes" }
+                publishPending(message.senderDeviceId)
+            }
             override suspend fun finish(): Boolean = withContext(Dispatchers.IO) {
                 live?.finish()
                 val saved=outbox.finish(message.id)!=null
+                com.github.devapro.pttdroid.PttLog.i { "DELIVERY RECORDING FINALIZED | id=${message.id} | kind=${message.kind} | pcm_bytes=$bytes | saved=$saved" }
                 publishPending(message.senderDeviceId)
                 saved
             }
