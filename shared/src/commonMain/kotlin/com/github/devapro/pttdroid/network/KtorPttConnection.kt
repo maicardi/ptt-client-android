@@ -46,7 +46,7 @@ class KtorPttConnection : PttConnection {
     private val _events = MutableSharedFlow<ConnectionEvent>(
         replay = 0,
         extraBufferCapacity = 64,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        onBufferOverflow = BufferOverflow.SUSPEND,
     )
     override val events: Flow<ConnectionEvent> = _events.asSharedFlow()
 
