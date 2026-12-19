@@ -1,6 +1,8 @@
 package com.github.devapro.pttdroid.features.main
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,11 +38,30 @@ private fun phoneReason(reason:String):String=stringResource(when(reason){
 })
 @Composable
 fun PhoneDialPanel(modifier:Modifier,target:DirectTarget?,phone:PhoneState,available:Boolean,controller:PttController,choose:()->Unit){
+    var showLog by remember { mutableStateOf(false) }
+    val entries by controller.phoneEntries.collectAsState(initial=emptyList())
+    val tenant=target?.tenantId
+    if(showLog && tenant!=null){
+        val rows=entries.filter{it.tenant==tenant}
+        AlertDialog(onDismissRequest={showLog=false},title={Text(stringResource(Res.string.phone_log))},text={
+            Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                if(rows.isEmpty())Text(stringResource(Res.string.phone_log_empty))
+                rows.forEach{row->
+                    Text(row.peer,style=MaterialTheme.typography.titleMedium)
+                    Text(stringResource(if(row.incoming)Res.string.phone_log_incoming else Res.string.phone_log_outgoing)+" · "+phoneReason(row.reason))
+                    val seconds=((row.endedAt-(row.connectedAt ?: row.endedAt))/1000).coerceAtLeast(0)
+                    Text(kotlin.time.Instant.fromEpochMilliseconds(row.startedAt).toString()+" · "+(seconds/60)+":"+(seconds%60).toString().padStart(2,'0'))
+                    HorizontalDivider()
+                }
+            }
+        },confirmButton={TextButton(onClick={showLog=false}){Text(stringResource(Res.string.phone_log_close))}},dismissButton={TextButton(onClick={controller.clearPhoneLog(tenant)}){Text(stringResource(Res.string.phone_log_clear))}})
+    }
     Column(modifier.padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Text(target?.nickname ?: stringResource(Res.string.phone_select),style=MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick=choose,enabled=!phone.busy && available){Text(stringResource(Res.string.phone_select))}
         Button(onClick=controller::dialPhone,enabled=target!=null && available && !phone.busy,modifier=Modifier.heightIn(min=56.dp)){Text(stringResource(Res.string.phone_dial))}
+        OutlinedButton(onClick={showLog=true},enabled=!phone.busy && tenant!=null){Text(stringResource(Res.string.phone_log))}
         if(!available)Text(stringResource(Res.string.phone_unavailable),style=MaterialTheme.typography.bodySmall)
         if(!phone.busy)phone.reason?.let { Text(phoneReason(it),style=MaterialTheme.typography.bodyMedium) }
     }

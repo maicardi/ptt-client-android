@@ -93,6 +93,7 @@ class PttController(
     private val alertOutput: RadioAlertOutput = SilentRadioAlertOutput,
     private val latestReplay:LatestRadioReplay=LatestRadioReplay(),
     private val phoneMediaFactory:PhoneMediaFactory?=null,
+    private val phoneCallLog:PhoneCallLog?=null,
 ) {
     private val alertLock=Mutex()
     private val seenAlerts=LinkedHashSet<String>()
@@ -181,6 +182,8 @@ class PttController(
         }
     }
     private val _state = MutableStateFlow(PttState())
+    val phoneEntries=phoneCallLog?.entries ?: kotlinx.coroutines.flow.flowOf(emptyList<PhoneCallEntry>())
+    fun clearPhoneLog(tenant:String){scope.launch{phoneCallLog?.clear(tenant)}}
     val phoneTenants=deliverySession?.phoneTenants ?: MutableStateFlow<Set<String>>(emptySet()).asStateFlow()
     private fun phoneBusy()=_state.value.phone.busy
     private fun phoneCanStart():Boolean {
@@ -202,7 +205,7 @@ class PttController(
         },onState={phone ->
             _state.update { it.copy(phone=phone) }
             if(phone.phase in setOf(PhonePhase.RINGING,PhonePhase.DIALING)){toneJob?.cancel();cancelMicrophoneTest();stopHistoryPlayback()}
-        },ring={val cfg=settingsProvider().radioAlerts;alertOutput.vibrate(cfg.pattern);alertOutput.tone(cfg.tone,cfg.toneVolume.coerceAtLeast(70))}) }
+        },ring={val cfg=settingsProvider().radioAlerts;alertOutput.vibrate(cfg.pattern);alertOutput.tone(cfg.tone,cfg.toneVolume.coerceAtLeast(70))},onEnded={state,reason->phoneCallLog?.append(state,reason)}) }
     fun selectPhone(target:DirectTarget?) {
         val s=_state.value
         if(phoneBusy() || s.isTransmitting || s.isRequestingFloor || s.isRecordingDirect)return

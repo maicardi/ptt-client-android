@@ -11,7 +11,7 @@ import kotlin.uuid.ExperimentalUuidApi
 enum class PhonePhase { IDLE, DIALING, RINGING, CONNECTING, CONNECTED, RECONNECTING, ENDING }
 enum class PhoneMediaStatus { CONNECTING, CONNECTED, DISCONNECTED, FAILED }
 data class PhoneState(val phase:PhonePhase=PhonePhase.IDLE,val id:String="",val tenant:String="",val peer:String="",
-    val incoming:Boolean=false,val muted:Boolean=false,val speaker:Boolean=false,val connectedAt:Long?=null,val reason:String?=null) {
+    val incoming:Boolean=false,val muted:Boolean=false,val speaker:Boolean=false,val connectedAt:Long?=null,val reason:String?=null,val startedAt:Long=0) {
     val busy:Boolean get()=phase!=PhonePhase.IDLE
 }
 data class PhoneSignal(val tenant:String,val id:String,val type:String,val peer:String="",val target:DirectTarget?=null,
@@ -40,6 +40,7 @@ internal class PhoneCallController(
     private val restored:suspend ()->Unit,
     private val onState:(PhoneState)->Unit,
     private val ring:suspend ()->Unit,
+    private val onEnded:suspend (PhoneState,String)->Unit={_,_->},
 ) {
     private val lock=Mutex()
     private var current=PhoneState()
@@ -64,8 +65,9 @@ internal class PhoneCallController(
     @OptIn(ExperimentalUuidApi::class)
     fun dial(target:DirectTarget){scope.launch {
         lock.withLock {
-            if(mediaFactory==null || current.busy || !canStart())return@withLock
-            update(PhoneState(PhonePhase.DIALING,Uuid.random().toString(),target.tenantId,target.nickname))
+            if(current.busy)return@withLock
+            if(mediaFactory==null || !canStart()){update(PhoneState(reason="busy"));return@withLock}
+            update(PhoneState(PhonePhase.DIALING,Uuid.random().toString(),target.tenantId,target.nickname,startedAt=Clock.System.now().toEpochMilliseconds()))
             if(!send(signal("phone_invite").copy(target=target)))finish("unavailable",false) else arm(35_000)
         }
     }}
@@ -120,7 +122,7 @@ internal class PhoneCallController(
             if(mediaFactory==null || current.busy || !canStart()) {
                 send(e.copy(type="phone_decline",sdp="",iceUrls=emptyList(),iceUser="",icePassword=""));return@withLock
             }
-            update(PhoneState(PhonePhase.RINGING,e.id,e.tenant,e.peer,incoming=true))
+            update(PhoneState(PhonePhase.RINGING,e.id,e.tenant,e.peer,incoming=true,startedAt=Clock.System.now().toEpochMilliseconds()))
             ringing=scope.launch {while(isActive){try{ring()}catch(ex:CancellationException){throw ex}catch(_:Exception){};delay(2500)}}
             arm(35_000)
             return@withLock
@@ -205,6 +207,7 @@ internal class PhoneCallController(
             oldWork?.join();oldMonitor?.join();oldRing?.join()
             runCatching { oldMedia?.close() }
             runCatching { restored() }
+            runCatching { onEnded(ended,reason) }
             lock.withLock {if(current.id==ended.id && current.phase==PhonePhase.ENDING)update(ended.copy(phase=PhonePhase.IDLE,reason=reason))}
         }
     }

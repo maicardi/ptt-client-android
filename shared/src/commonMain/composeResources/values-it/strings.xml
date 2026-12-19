@@ -571,4 +571,10 @@
     <string name="release_notes_260_phone">Nuova modalità Telefono: chiamate vocali private bidirezionali WebRTC, con risposta, rifiuto, microfono e chiusura.</string>
     <string name="release_notes_260_radio">Riproduzione radio e VOX sospesi durante la telefonata; il recapito affidabile continua.</string>
     <string name="release_notes_260_network">Segnalazione autenticata WT e audio WebRTC. Le reti restrittive possono richiedere TURN.</string>
+    <string name="phone_log">Registro chiamate</string>
+    <string name="phone_log_empty">Nessuna chiamata</string>
+    <string name="phone_log_incoming">In entrata</string>
+    <string name="phone_log_outgoing">In uscita</string>
+    <string name="phone_log_close">Chiudi</string>
+    <string name="phone_log_clear">Cancella</string>
 </resources>

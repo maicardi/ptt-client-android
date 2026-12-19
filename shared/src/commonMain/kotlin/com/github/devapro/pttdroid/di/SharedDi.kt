@@ -77,6 +77,7 @@ private fun Module.dataDi() {
     // (SharedDiAndroid.kt / SharedDiDesktop.kt), which is why it has to be loaded alongside this
     // one at startKoin time.
     single { SettingsRepository(get()) }
+    single { com.github.devapro.pttdroid.domain.PhoneCallLog(get()) }
     // The history index store and the WAV files behind it are platform-bound the same way —
     // HISTORY_DATA_STORE and HistoryFileStorage come from the platform module.
     single { val settings=get<SettingsRepository>(); DataStoreHistoryStore(get(HISTORY_DATA_STORE), get(), get(), { settings.settings.first().historyRecordLimit }) } bind HistoryStore::class
@@ -124,6 +125,7 @@ private fun Module.domainDi() {
             enforceInviteActivation = true,
             deliverySession = getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>(),
             latestReplay = get(),
+            phoneCallLog = get(),
             phoneMediaFactory = getOrNull<com.github.devapro.pttdroid.domain.PhoneMediaFactory>(),
             alertOutput = getOrNull<com.github.devapro.pttdroid.domain.RadioAlertOutput>() ?: com.github.devapro.pttdroid.domain.SilentRadioAlertOutput,
         )

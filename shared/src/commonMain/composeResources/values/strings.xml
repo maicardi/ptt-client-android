@@ -591,4 +591,10 @@
     <string name="release_notes_260_phone">New Phone mode: private, two-way WebRTC voice calls with answer, decline, mute and hang up.</string>
     <string name="release_notes_260_radio">Radio playback and VOX pause during a call; reliable delivery continues.</string>
     <string name="release_notes_260_network">Calls use authenticated WT signaling and WebRTC audio. Restrictive networks may require TURN.</string>
+    <string name="phone_log">Call log</string>
+    <string name="phone_log_empty">No calls</string>
+    <string name="phone_log_incoming">Incoming</string>
+    <string name="phone_log_outgoing">Outgoing</string>
+    <string name="phone_log_close">Close</string>
+    <string name="phone_log_clear">Clear</string>
 </resources>
