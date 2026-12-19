@@ -1,4 +1,3 @@
-@file:OptIn(io.ktor.utils.io.ExperimentalKtorApi::class)
 package com.github.devapro.pttdroid.audio
 
 import android.content.Context
@@ -12,15 +11,13 @@ import android.os.Looper
 import com.github.devapro.pttdroid.domain.PhoneMedia
 import com.github.devapro.pttdroid.domain.PhoneMediaFactory
 import com.github.devapro.pttdroid.domain.PhoneSignal
-import io.ktor.client.webrtc.AndroidWebRtc
-import io.ktor.client.webrtc.WebRtcClient
 import kotlinx.coroutines.flow.MutableStateFlow
 
 internal class AndroidPhoneMediaFactory(context:Context):PhoneMediaFactory {
     private val app=context.applicationContext
     override suspend fun open(config:PhoneSignal):PhoneMedia {
         val route=AndroidPhoneRoute(app.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-        return KtorPhoneMedia.open(config,route){WebRtcClient(AndroidWebRtc){context=app}}
+        return NativePhoneMedia.open(app,config,route)
     }
 }
 @Suppress("DEPRECATION")
@@ -31,6 +28,7 @@ private class AndroidPhoneRoute(private val manager:AudioManager):PhoneAudioRout
     private val originalDevice=if(Build.VERSION.SDK_INT>=31)manager.communicationDevice else null
     private var focus:AudioFocusRequest?=null
     private var focused=false
+    private var ownsMode=false
     private val listener=AudioManager.OnAudioFocusChangeListener { change->
         if(change==AudioManager.AUDIOFOCUS_LOSS || change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)failed.value=true
     }
@@ -46,6 +44,7 @@ private class AndroidPhoneRoute(private val manager:AudioManager):PhoneAudioRout
             focused=result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             check(focused){"Audio focus unavailable"}
             manager.mode=AudioManager.MODE_IN_COMMUNICATION
+            ownsMode=true
             speaker(false)
         }catch(e:Throwable){close();throw e}
     }
@@ -60,10 +59,10 @@ private class AndroidPhoneRoute(private val manager:AudioManager):PhoneAudioRout
         }else manager.isSpeakerphoneOn=value
     }
     override fun close(){
-        if(manager.mode==AudioManager.MODE_IN_COMMUNICATION){
+        if(ownsMode && manager.mode==AudioManager.MODE_IN_COMMUNICATION){
             if(Build.VERSION.SDK_INT>=31){
                 runCatching{manager.clearCommunicationDevice()}
-                if(originalDevice!=null)runCatching{manager.setCommunicationDevice(originalDevice)}
+                originalDevice?.let{device->runCatching{manager.setCommunicationDevice(device)}}
             }else runCatching{manager.isSpeakerphoneOn=originalSpeaker}
             runCatching{manager.mode=originalMode}
         }
@@ -72,5 +71,6 @@ private class AndroidPhoneRoute(private val manager:AudioManager):PhoneAudioRout
             else manager.abandonAudioFocus(listener)
         }
         focused=false
+        ownsMode=false
     }
 }

@@ -49,6 +49,7 @@ internal class PhoneCallController(
     private var timeout:Job?=null
     private var ringing:Job?=null
     private var monitor:Job?=null
+    private var signalingLost=false
     private fun update(s:PhoneState){current=s;onState(s)}
     private fun signal(type:String,sdp:String="")=PhoneSignal(current.tenant,current.id,type,sdp=sdp)
     private fun arm(ms:Long,id:String=current.id) {
@@ -96,7 +97,23 @@ internal class PhoneCallController(
     }}}
     suspend fun event(e:PhoneSignal)=lock.withLock {
         if(e.type=="phone_disconnected"){
-            if(current.busy && current.tenant==e.tenant)finish("disconnected",false)
+            if(current.busy && current.tenant==e.tenant && current.phase!=PhonePhase.ENDING){
+                if(current.connectedAt!=null){
+                    signalingLost=true
+                    update(current.copy(phase=PhonePhase.RECONNECTING))
+                    arm(18_000)
+                }else finish("disconnected",false)
+            }
+            return@withLock
+        }
+        if(e.type=="phone_resumed"){
+            if(!current.busy || current.id!=e.id || current.tenant!=e.tenant || current.phase==PhonePhase.ENDING){
+                send(e.copy(type="phone_end"));return@withLock
+            }
+            signalingLost=false
+            if(media?.status?.value==PhoneMediaStatus.CONNECTED){
+                timeout?.cancel();timeout=null;update(current.copy(phase=PhonePhase.CONNECTED))
+            }else arm(15_000)
             return@withLock
         }
         if(e.type=="phone_ring"){
@@ -164,11 +181,11 @@ internal class PhoneCallController(
     private suspend fun mediaStatus(id:String,status:PhoneMediaStatus)=lock.withLock{
         if(id!=current.id || !current.busy || current.phase==PhonePhase.ENDING)return@withLock
         when(status){
-            PhoneMediaStatus.CONNECTED -> {
+            PhoneMediaStatus.CONNECTED -> if(!signalingLost){
                 timeout?.cancel();timeout=null
                 update(current.copy(phase=PhonePhase.CONNECTED,connectedAt=current.connectedAt ?: Clock.System.now().toEpochMilliseconds()))
             }
-            PhoneMediaStatus.DISCONNECTED -> if(current.connectedAt!=null){
+            PhoneMediaStatus.DISCONNECTED -> if(current.connectedAt!=null && !signalingLost && current.phase!=PhonePhase.RECONNECTING){
                 update(current.copy(phase=PhonePhase.RECONNECTING));arm(15_000)
             }
             PhoneMediaStatus.FAILED -> finish("media",true)
@@ -181,7 +198,7 @@ internal class PhoneCallController(
         if(notify)send(signal(if(ended.phase==PhonePhase.RINGING)"phone_decline" else "phone_end"))
         update(ended.copy(phase=PhonePhase.ENDING))
         val oldWork=work;val oldMonitor=monitor;val oldRing=ringing;val oldTimeout=timeout;val oldMedia=media
-        work=null;monitor=null;ringing=null;timeout=null;media=null;config=null
+        work=null;monitor=null;ringing=null;timeout=null;media=null;config=null;signalingLost=false
         // Cancel immediately; do not join the calling coroutine while holding the state mutex.
         oldWork?.cancel();oldMonitor?.cancel();oldRing?.cancel();oldTimeout?.cancel()
         scope.launch {

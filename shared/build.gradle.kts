@@ -112,7 +112,6 @@ kotlin {
             implementation(libs.kermit)
         }
         jvmCommonMain.dependencies {
-            implementation(libs.network.ktor.webrtc)
             implementation("io.github.jaredmdobson:concentus:1.0.2")
             implementation("com.google.zxing:core:3.5.3")
             implementation(libs.network.ktor.okhttp)
@@ -120,6 +119,7 @@ kotlin {
             implementation(libs.network.ktor.server.websockets)
         }
         androidMain.get().dependencies {
+            implementation("io.github.webrtc-sdk:android:150.7871.10")
             // Compose Multiplatform 1.12.0 requests androidx.compose.* android artifacts at
             // version 1.12.0 directly, which requires compileSdk 37 (hard rule caps us at 36).
             // The app pins the same group to 1.11.4 via androidx-compose-bom 2026.06.01; force
@@ -134,6 +134,7 @@ kotlin {
             // this module.
         }
         desktopMain.dependencies {
+            implementation(libs.network.ktor.webrtc)
             val os = System.getProperty("os.name").lowercase()
             val arch = System.getProperty("os.arch").lowercase()
             val cpu = if (arch in listOf("aarch64", "arm64")) "aarch64" else "x86_64"
