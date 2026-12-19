@@ -1,6 +1,8 @@
 package com.github.devapro.pttdroid.audio
 
 import android.content.Context
+import android.util.Log
+import androidx.annotation.Keep
 import com.github.devapro.pttdroid.domain.PhoneMedia
 import com.github.devapro.pttdroid.domain.PhoneMediaStatus
 import com.github.devapro.pttdroid.domain.PhoneSignal
@@ -52,8 +54,10 @@ internal class NativePhoneMedia private constructor(
     }
     private suspend fun gather(description:SessionDescription):String {
         set(description,true)
-        withTimeoutOrNull(12_000){observer.gathering.first{it==PeerConnection.IceGatheringState.COMPLETE}}
-        return requireNotNull(peer.localDescription).description.also(::validate)
+        val complete=withTimeoutOrNull(12_000){observer.gathering.first{it==PeerConnection.IceGatheringState.COMPLETE};true}==true
+        val sdp=completePhoneSdp(requireNotNull(peer.localDescription).description,observer.candidates.value)
+        Log.i("WTPhone","ICE gathered | complete=$complete | candidates=${sdp.lineSequence().count{it.startsWith("a=candidate:")}}")
+        return sdp
     }
     override suspend fun offer()=gather(create(true))
     override suspend fun answer(sdp:String):String{
@@ -78,9 +82,11 @@ internal class NativePhoneMedia private constructor(
         runCatching{device.release()}
         runCatching{route.close()}
     }
+    @Keep
     private class Observer:PeerConnection.Observer {
         val status=MutableStateFlow(PhoneMediaStatus.CONNECTING)
         val gathering=MutableStateFlow(PeerConnection.IceGatheringState.NEW)
+        val candidates=MutableStateFlow<List<String>>(emptyList())
         override fun onSignalingChange(state:PeerConnection.SignalingState){}
         override fun onIceConnectionChange(state:PeerConnection.IceConnectionState){
             status.value=when(state){
@@ -92,7 +98,7 @@ internal class NativePhoneMedia private constructor(
         }
         override fun onIceConnectionReceivingChange(receiving:Boolean){}
         override fun onIceGatheringChange(state:PeerConnection.IceGatheringState){gathering.value=state}
-        override fun onIceCandidate(candidate:IceCandidate){}
+        override fun onIceCandidate(candidate:IceCandidate){candidates.update{old->if(old.size>=64)old else old+candidate.sdp}}
         override fun onIceCandidatesRemoved(candidates:Array<out IceCandidate>){}
         override fun onAddStream(stream:MediaStream){}
         override fun onRemoveStream(stream:MediaStream){}
@@ -115,8 +121,11 @@ internal class NativePhoneMedia private constructor(
             var source:AudioSource?=null
             var track:AudioTrack?=null
             try {
+                Log.i("WTPhone","Native media: initialize")
                 initialize(context)
+                Log.i("WTPhone","Native media: audio module")
                 val adm=JavaAudioDeviceModule.builder(context).createAudioDeviceModule();device=adm
+                Log.i("WTPhone","Native media: factory")
                 val f=PeerConnectionFactory.builder().setAudioDeviceModule(adm).createPeerConnectionFactory();factory=f
                 val ice=config.iceUrls.take(4).map{url->
                     require(url.length<=512 && url.substringBefore(':') in setOf("stun","stuns","turn","turns"))
@@ -127,12 +136,14 @@ internal class NativePhoneMedia private constructor(
                 require(ice.isNotEmpty())
                 val rtc=PeerConnection.RTCConfiguration(ice).apply{sdpSemantics=PeerConnection.SdpSemantics.UNIFIED_PLAN}
                 val observer=Observer()
+                Log.i("WTPhone","Native media: peer connection")
                 val p=requireNotNull(f.createPeerConnection(rtc,observer));peer=p
                 val constraints=MediaConstraints().apply{
                     mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation","true"))
                     mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression","true"))
                     mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl","true"))
                 }
+                Log.i("WTPhone","Native media: audio track")
                 val a=f.createAudioSource(constraints);source=a
                 val t=f.createAudioTrack("wt-audio",a);track=t
                 requireNotNull(p.addTrack(t,listOf("wt")))

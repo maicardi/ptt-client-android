@@ -597,4 +597,7 @@
     <string name="phone_log_outgoing">Outgoing</string>
     <string name="phone_log_close">Close</string>
     <string name="phone_log_clear">Clear</string>
+    <string name="release_notes_261_phone">Preserve native WebRTC JNI bindings in signed Android packages.</string>
+    <string name="release_notes_261_ice">Include gathered ICE candidates in the audio session description.</string>
+    <string name="release_notes_261_diagnostics">Improve call setup diagnostics and prevent ringtone overlap.</string>
 </resources>

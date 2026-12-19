@@ -47,3 +47,10 @@
 # newInstance() fails). Keeping the whole class, not just its constructor, fixes it.
 -keep class * extends androidx.room.RoomDatabase { *; }
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
+
+# WebRTC JNI calls Java methods/classes by name in signed/minified builds.
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-keep class * implements org.webrtc.PeerConnection$Observer { *; }
+-keep class * implements org.webrtc.SdpObserver { *; }
+-keepattributes SourceFile,LineNumberTable

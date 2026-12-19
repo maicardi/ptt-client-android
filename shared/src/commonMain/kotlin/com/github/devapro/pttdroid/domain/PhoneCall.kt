@@ -1,5 +1,6 @@
 package com.github.devapro.pttdroid.domain
 
+import com.github.devapro.pttdroid.PttLog
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -51,7 +52,10 @@ internal class PhoneCallController(
     private var ringing:Job?=null
     private var monitor:Job?=null
     private var signalingLost=false
-    private fun update(s:PhoneState){current=s;onState(s)}
+    private fun update(s:PhoneState){
+        if(current.phase!=s.phase)PttLog.i { "PHONE STATE | id=${s.id} | ${current.phase}->${s.phase} | reason=${s.reason.orEmpty()}" }
+        current=s;onState(s)
+    }
     private fun signal(type:String,sdp:String="")=PhoneSignal(current.tenant,current.id,type,sdp=sdp)
     private fun arm(ms:Long,id:String=current.id) {
         timeout?.cancel()
@@ -75,7 +79,8 @@ internal class PhoneCallController(
         lock.withLock {
             if(id!=current.id || current.phase!=PhonePhase.RINGING)return@withLock
             if(!canStart()){finish("busy",true);return@withLock}
-            ringing?.cancel();ringing=null
+            // Keep the cancelled job until negotiation joins it; no ringtone/audio overlap.
+            ringing?.cancel()
             update(current.copy(phase=PhonePhase.CONNECTING))
             if(!send(signal("phone_accept")))finish("disconnected",false) else arm(50_000)
         }
@@ -123,7 +128,7 @@ internal class PhoneCallController(
                 send(e.copy(type="phone_decline",sdp="",iceUrls=emptyList(),iceUser="",icePassword=""));return@withLock
             }
             update(PhoneState(PhonePhase.RINGING,e.id,e.tenant,e.peer,incoming=true,startedAt=Clock.System.now().toEpochMilliseconds()))
-            ringing=scope.launch {while(isActive){try{ring()}catch(ex:CancellationException){throw ex}catch(_:Exception){};delay(2500)}}
+            ringing=scope.launch {while(isActive){try{ring()}catch(ex:CancellationException){throw ex}catch(ex:Exception){PttLog.w { "PHONE RING AUDIO | error=${ex::class.simpleName}" }};delay(2500)}}
             arm(35_000)
             return@withLock
         }
@@ -146,7 +151,8 @@ internal class PhoneCallController(
                 work=scope.launch {
                     try{withTimeout(15_000){m.applyAnswer(e.sdp)}}
                     catch(ex:CancellationException){if(!isActive)throw ex;fail(id,"timeout")}
-                    catch(_:Exception){fail(id,"media")}
+                    catch(ex:Exception){PttLog.e { "PHONE ANSWER FAILED | id=$id | type=${ex::class.simpleName}" };fail(id,"media")}
+                    catch(ex:LinkageError){PttLog.e { "PHONE ANSWER FAILED | id=$id | type=${ex::class.simpleName}" };fail(id,"media")}
                 }
             }
         }
@@ -154,11 +160,17 @@ internal class PhoneCallController(
     private suspend fun fail(id:String,reason:String){lock.withLock{if(current.id==id && current.busy)finish(reason,true)}}
     private fun negotiate(c:PhoneSignal,offer:String?){
         val id=current.id
+        val ringJob=ringing
         work=scope.launch {
             var opened:PhoneMedia?=null
+            var stage="radio_release"
             try {
                 withTimeout(25_000) {
+                    ringJob?.cancelAndJoin()
+                    PttLog.i { "PHONE NEGOTIATION | id=$id | stage=$stage" }
                     check(prepare()){"Radio audio unavailable"}
+                    stage="media_open"
+                    PttLog.i { "PHONE NEGOTIATION | id=$id | stage=$stage" }
                     val m=requireNotNull(mediaFactory).open(c)
                     opened=m
                     val valid=lock.withLock {
@@ -166,6 +178,8 @@ internal class PhoneCallController(
                         else {media=m;opened=null;true}
                     }
                     if(!valid)return@withTimeout
+                    stage=if(offer==null)"create_offer" else "create_answer"
+                    PttLog.i { "PHONE NEGOTIATION | id=$id | stage=$stage" }
                     val sdp=if(offer==null)m.offer() else m.answer(offer)
                     check(sdp.length in 1..12000)
                     lock.withLock {
@@ -174,9 +188,9 @@ internal class PhoneCallController(
                         monitor=scope.launch {m.status.collect{status->mediaStatus(id,status)}}
                     }
                 }
-            }catch(ex:CancellationException){if(!isActive)throw ex;fail(id,"timeout")}
-            catch(_:Exception){fail(id,"media")}
-            catch(_:LinkageError){fail(id,"media")}
+            }catch(ex:CancellationException){if(!isActive)throw ex;PttLog.w { "PHONE NEGOTIATION FAILED | id=$id | stage=$stage | timeout" };fail(id,"timeout")}
+            catch(ex:Exception){PttLog.e { "PHONE NEGOTIATION FAILED | id=$id | stage=$stage | type=${ex::class.simpleName}" };fail(id,"media")}
+            catch(ex:LinkageError){PttLog.e { "PHONE NEGOTIATION FAILED | id=$id | stage=$stage | type=${ex::class.simpleName}" };fail(id,"media")}
             finally{opened?.let{runCatching{it.close()}}}
         }
     }

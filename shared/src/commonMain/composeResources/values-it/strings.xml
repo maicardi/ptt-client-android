@@ -577,4 +577,7 @@
     <string name="phone_log_outgoing">In uscita</string>
     <string name="phone_log_close">Chiudi</string>
     <string name="phone_log_clear">Cancella</string>
+    <string name="release_notes_261_phone">Protezione dei binding nativi WebRTC nei pacchetti Android firmati.</string>
+    <string name="release_notes_261_ice">Inclusione dei candidati ICE raccolti nella negoziazione audio.</string>
+    <string name="release_notes_261_diagnostics">Diagnostica della connessione e separazione della suoneria dall\'audio telefonico.</string>
 </resources>

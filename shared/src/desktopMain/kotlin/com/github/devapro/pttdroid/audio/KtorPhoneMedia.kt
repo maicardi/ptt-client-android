@@ -2,6 +2,7 @@
 package com.github.devapro.pttdroid.audio
 
 import com.github.devapro.pttdroid.domain.PhoneMedia
+import com.github.devapro.pttdroid.PttLog
 import com.github.devapro.pttdroid.domain.PhoneMediaStatus
 import com.github.devapro.pttdroid.domain.PhoneSignal
 import io.ktor.client.webrtc.*
@@ -34,12 +35,18 @@ internal class KtorPhoneMedia private constructor(
         val media=sdp.lineSequence().filter{it.startsWith("m=")}.toList()
         require(media.size==1 && media.single().startsWith("m=audio "))
     }
-    private suspend fun gather(description:WebRtc.SessionDescription):String {
-        peer.setLocalDescription(description)
-        withTimeoutOrNull(12_000){peer.awaitIceGatheringComplete()}
-        val sdp=requireNotNull(peer.localDescription).sdp
-        validate(sdp)
-        return sdp
+    private suspend fun gather(description:WebRtc.SessionDescription):String = coroutineScope {
+        val candidates=MutableStateFlow<List<String>>(emptyList())
+        val collector=launch(start=CoroutineStart.UNDISPATCHED){
+            peer.iceCandidates.collect{candidate->candidates.update{old->if(old.size>=64)old else old+candidate.candidate}}
+        }
+        try {
+            peer.setLocalDescription(description)
+            val complete=withTimeoutOrNull(12_000){peer.awaitIceGatheringComplete();true}==true
+            val sdp=completePhoneSdp(requireNotNull(peer.localDescription).sdp,candidates.value)
+            PttLog.i { "PHONE ICE | platform=desktop | complete=$complete | candidates=${sdp.lineSequence().count{it.startsWith("a=candidate:")}}" }
+            sdp
+        }finally{collector.cancelAndJoin()}
     }
     override suspend fun offer()=gather(peer.createOffer())
     override suspend fun answer(sdp:String):String {
@@ -68,6 +75,7 @@ internal class KtorPhoneMedia private constructor(
             var audio:WebRtcMedia.AudioTrack?=null
             val scope=CoroutineScope(SupervisorJob()+Dispatchers.Default)
             try {
+                PttLog.i { "PHONE MEDIA | platform=desktop | stage=client" }
                 val r=client();rtc=r
                 val ice=config.iceUrls.take(4).map { url->
                     require(url.length<=512 && url.substringBefore(':') in setOf("stun","stuns","turn","turns"))
@@ -75,6 +83,7 @@ internal class KtorPhoneMedia private constructor(
                 }
                 require(ice.isNotEmpty())
                 val pc=r.createPeerConnection { iceServers=ice };peer=pc
+                PttLog.i { "PHONE MEDIA | platform=desktop | stage=track" }
                 val mic=r.createAudioTrack { echoCancellation=true;noiseSuppression=true;autoGainControl=true };audio=mic
                 pc.addTrack(mic)
                 scope.launch(start=CoroutineStart.UNDISPATCHED){
