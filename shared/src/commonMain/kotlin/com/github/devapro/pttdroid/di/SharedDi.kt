@@ -124,6 +124,7 @@ private fun Module.domainDi() {
             enforceInviteActivation = true,
             deliverySession = getOrNull<com.github.devapro.pttdroid.domain.DeliverySession>(),
             latestReplay = get(),
+            phoneMediaFactory = getOrNull<com.github.devapro.pttdroid.domain.PhoneMediaFactory>(),
             alertOutput = getOrNull<com.github.devapro.pttdroid.domain.RadioAlertOutput>() ?: com.github.devapro.pttdroid.domain.SilentRadioAlertOutput,
         )
     }

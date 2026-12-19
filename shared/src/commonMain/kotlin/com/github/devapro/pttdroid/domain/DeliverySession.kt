@@ -9,7 +9,7 @@ enum class ContactPresence { ONLINE, RECENT, OFFLINE, UNKNOWN }
 data class DirectPresence(val status:ContactPresence,val mobileOnline:Boolean=false,val desktopOnline:Boolean=false,val dndState:String?=null,val dndSinceMs:Long?=null,val directUnheardCount:Int?=null)
 data class PendingVoiceSummary(val id:String,val tenantId:String,val kind:String,val destination:String,val createdAt:Long,val pcmBytes:Long,val attention:Boolean=false,val interrupted:Boolean=false)
 
-data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val senderName:String="",val pcm:ByteArray?=null,val verification:kotlinx.coroutines.CompletableDeferred<Boolean>?=null,val tone:Int=0,val recipients:Int=0,val complete:Boolean=true)
+data class DirectLiveEvent(val tenant:String,val id:String,val type:String,val senderName:String="",val pcm:ByteArray?=null,val verification:kotlinx.coroutines.CompletableDeferred<Boolean>?=null,val tone:Int=0,val recipients:Int=0,val complete:Boolean=true,val phoneSignal:PhoneSignal?=null)
 
 interface LocalVoiceDraft {
     val isLive:Boolean get()=false
@@ -27,6 +27,8 @@ interface DeliverySession {
     suspend fun sync(settings: AppSettings): List<VoiceRecord>
     suspend fun runDirectLive(receive:suspend (DirectLiveEvent)->Boolean) {}
     fun stopDirectLive() {}
+    val phoneTenants:kotlinx.coroutines.flow.StateFlow<Set<String>> get()=kotlinx.coroutines.flow.MutableStateFlow(emptySet())
+    fun sendPhone(signal:PhoneSignal):Boolean=false
     suspend fun sendCall(target:DirectTarget,tone:Int):Boolean=false
     fun drainIncomingAlerts():List<VoiceRecord> = emptyList()
     val directContacts: kotlinx.coroutines.flow.StateFlow<Map<String,List<DirectTarget>>>

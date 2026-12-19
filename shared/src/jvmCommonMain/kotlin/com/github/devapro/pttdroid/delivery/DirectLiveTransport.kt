@@ -1,6 +1,7 @@
 package com.github.devapro.pttdroid.delivery
 
 import com.github.devapro.pttdroid.domain.DirectLiveEvent
+import com.github.devapro.pttdroid.domain.PhoneSignal
 import com.github.devapro.pttdroid.network.PttEndpoint
 import com.github.devapro.pttdroid.network.TenantCredential
 import com.github.devapro.pttdroid.network.createPttHttpClient
@@ -22,6 +23,7 @@ import java.security.MessageDigest
     val type:String,val id:String="",val recipient:String="",val createdAt:Long=0,
     val senderId:String="",val senderName:String="",val slot:String="",val pcm:String="",
     val sequence:Int=0,val recipients:Int=0,val codec:String=PCM_CODEC,val recipientId:String?=null,val alerts:Boolean=false,val tone:Int=0,
+    val phone:Boolean=false,val sdp:String="",val reason:String="",val iceUrls:List<String> = emptyList(),val iceUser:String="",val icePassword:String="",
 )
 
 /** Best-effort live path, independent of durable upload. Never blocks microphone capture. */
@@ -29,11 +31,14 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
     private val json=Json { ignoreUnknownKeys=true;encodeDefaults=true }
     private val desired=MutableStateFlow<Map<String,TenantCredential>>(emptyMap())
     private val peers=mutableMapOf<String,Peer>()
+    private val _phoneTenants=MutableStateFlow<Set<String>>(emptySet())
+    val phoneTenants=_phoneTenants.asStateFlow()
     private class Peer(val tenant:String,val credential:TenantCredential) {
         val queue=Channel<DirectLivePacket>(64)
         var ready=false
         var opus=false
         var alerts=false
+        var phone=false
         var send:LiveSend?=null
     }
     class LiveSend internal constructor(private val enqueue:(DirectLivePacket)->Boolean,val id:String,private val codec:String) {
@@ -59,6 +64,14 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         val p=peers[target.tenantId]?.takeIf { it.ready && it.alerts && it.credential.deviceId==owner } ?: return false
         return p.queue.trySend(DirectLivePacket("call_alert",UUID.randomUUID().toString(),target.nickname,recipientId=target.recipientId,tone=tone.coerceIn(0,5))).isSuccess
     }
+    @Synchronized fun sendPhone(e:PhoneSignal):Boolean {
+        val p=peers[e.tenant]?.takeIf { it.ready && it.phone } ?: return false
+        if(e.type !in setOf("phone_invite","phone_accept","phone_decline","phone_end","phone_offer","phone_answer"))return false
+        if(e.sdp.length>12000)return false
+        val ok=p.queue.trySend(DirectLivePacket(e.type,e.id,recipient=e.target?.nickname.orEmpty(),recipientId=e.target?.recipientId,sdp=e.sdp)).isSuccess
+        if(!ok)p.queue.cancel()
+        return ok
+    }
     @Synchronized fun begin(m:OutgoingVoice):LiveSend? {
         val p=peers[m.tenantId]?.takeIf{it.ready && it.credential.deviceId==m.senderDeviceId && it.send==null && (m.codec==PCM_CODEC || it.opus)} ?: return null
         val send=LiveSend({ packet ->
@@ -76,13 +89,13 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         peers.put(p.tenant,p)?.let {old->old.send?.lost();old.queue.cancel()}
     }
     @Synchronized private fun detach(p:Peer) {
-        if(peers[p.tenant]===p) peers.remove(p.tenant)
+        if(peers[p.tenant]===p){peers.remove(p.tenant);_phoneTenants.value=_phoneTenants.value-p.tenant}
         p.ready=false;p.send?.lost();p.send=null;p.queue.cancel()
     }
     @Synchronized private fun started(p:Peer,packet:DirectLivePacket) {
         p.send?.takeIf{it.id==packet.id}?.audience(packet.recipients)
     }
-    @Synchronized private fun ready(p:Peer,packet:DirectLivePacket) { if(peers[p.tenant]===p){p.ready=true;p.opus=packet.codec==OPUS_CODEC;p.alerts=packet.alerts} }
+    @Synchronized private fun ready(p:Peer,packet:DirectLivePacket) { if(peers[p.tenant]===p){p.ready=true;p.opus=packet.codec==OPUS_CODEC;p.alerts=packet.alerts;p.phone=packet.phone;_phoneTenants.value=if(p.phone)_phoneTenants.value+p.tenant else _phoneTenants.value-p.tenant} }
     @Synchronized private fun ended(p:Peer,id:String) {
         if(p.send?.id==id){p.send?.lost();p.send=null}
     }
@@ -120,7 +133,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         val verificationScope=CoroutineScope(currentCoroutineContext())
         try {
             http.webSocket(urlString="wss://ptt.0lim.it/api/v3/tenants/$tenant/delivery/live",
-                request={header(PttEndpoint.TOKEN_HEADER,credential.token);header(DELIVERY_OPUS_HEADER,"1");header("X-PTT-Alerts","1")}) {
+                request={header(PttEndpoint.TOKEN_HEADER,credential.token);header(DELIVERY_OPUS_HEADER,"1");header("X-PTT-Alerts","1");header("X-PTT-Phone","1")}) {
                 attach(peer)
                 val writer=launch {
                     try {
@@ -132,10 +145,14 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                 }
                 try {
                     for(frame in incoming) {
-                        if(frame !is Frame.Text || frame.data.size>4096) break
+                        if(frame !is Frame.Text || frame.data.size>(if(peer.phone)16384 else 4096)) break
                         val p=json.decodeFromString(DirectLivePacket.serializer(),frame.readText())
                         when(p.type) {
                             "ready"->ready(peer,p)
+                            "phone_ring","phone_ringing","phone_accepted","phone_offer","phone_answer","phone_end" -> {
+                                if(!peer.phone)break
+                                receive(DirectLiveEvent(tenant,p.id,p.type,phoneSignal=PhoneSignal(tenant,p.id,p.type,p.senderName,sdp=p.sdp,reason=p.reason,iceUrls=p.iceUrls,iceUser=p.iceUser,icePassword=p.icePassword)))
+                            }
                             "started","audience"->started(peer,p)
                             "call_alert"->receive(DirectLiveEvent(tenant,p.id,"call_alert",p.senderName,tone=p.tone))
                             "call_result"->receive(DirectLiveEvent(tenant,p.id,"call_result",recipients=p.recipients))
@@ -188,6 +205,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
         } finally {
             detach(peer)
             http.close()
+            if(peer.phone)withContext(NonCancellable){receive(DirectLiveEvent(tenant,"","phone_disconnected",phoneSignal=PhoneSignal(tenant,"","phone_disconnected")))}
             preview?.let { v ->
                 evidence.end(tenant,credential.deviceId,v.begin.id,v.begin.slot,v.begin.senderId)
                 withContext(NonCancellable) { receive(DirectLiveEvent(tenant,v.begin.id,"end",v.begin.senderName,complete=false)) }

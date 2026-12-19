@@ -65,6 +65,8 @@ class ManagedDeliverySession(
     private var liveTenants=emptySet<String>()
     private val opusTenants=MutableStateFlow<Set<String>>(emptySet())
     override suspend fun runDirectLive(receive:suspend (com.github.devapro.pttdroid.domain.DirectLiveEvent)->Boolean) = liveTransport.run(receive)
+    override val phoneTenants get()=liveTransport.phoneTenants
+    override fun sendPhone(signal:com.github.devapro.pttdroid.domain.PhoneSignal)=liveTransport.sendPhone(signal)
     override fun stopDirectLive() { liveTransport.configure(emptySet(),null);_manualBacklog.value=emptyList();_directPresence.value=emptyMap() }
     private val _groupEnabled=MutableStateFlow<Set<String>>(emptySet())
     override val groupEnabled=_groupEnabled.asStateFlow()

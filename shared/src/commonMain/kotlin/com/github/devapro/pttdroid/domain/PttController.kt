@@ -90,6 +90,7 @@ class PttController(
     private val deliverySession: DeliverySession? = null,
     private val alertOutput: RadioAlertOutput = SilentRadioAlertOutput,
     private val latestReplay:LatestRadioReplay=LatestRadioReplay(),
+    private val phoneMediaFactory:PhoneMediaFactory?=null,
 ) {
     private val alertLock=Mutex()
     private val seenAlerts=LinkedHashSet<String>()
@@ -122,7 +123,7 @@ class PttController(
         if(historyPlayback.playingId.value==HistoryPlayback.QUICK_REPLAY_ID){stopHistoryPlayback();return}
         fun busy():Boolean {
             val s=_state.value
-            return s.automaticDnd || s.isTransmitting || s.isRequestingFloor || s.isRecordingDirect || s.isReceiving ||
+            return phoneBusy() || s.phoneMode || s.automaticDnd || s.isTransmitting || s.isRequestingFloor || s.isRecordingDirect || s.isReceiving ||
                 historyPlayback.isPlaying || multiRx?.state?.value?.busy==true || microphoneTestOwner.value!=null
         }
         if(busy())return
@@ -145,7 +146,7 @@ class PttController(
     fun previewVibration(pattern:Int) { alertOutput.vibrate(pattern) }
     fun previewCallTone(tone:Int,volume:Int) {
         val s=_state.value
-        if(s.isTransmitting||s.isRequestingFloor||s.isRecordingDirect||s.isReceiving||s.automaticDnd||historyPlayback.isPlaying||multiRx?.state?.value?.busy==true)return
+        if(phoneBusy()||s.isTransmitting||s.isRequestingFloor||s.isRecordingDirect||s.isReceiving||s.automaticDnd||historyPlayback.isPlaying||multiRx?.state?.value?.busy==true)return
         playTone(tone,volume)
     }
     fun callSelected() {
@@ -170,19 +171,53 @@ class PttController(
                 noticeJob?.cancel();_radioNotice.value=RadioAlertNotice(sender.orEmpty(),call)
                 noticeJob=scope.launch { delay(if(call) 5000 else 2500);_radioNotice.value=null }
             }
-            if(call && (!cfg.doNotDisturb||prefs.toneInDnd) && !_state.value.automaticDnd &&
+            if(!phoneBusy() && call && (!cfg.doNotDisturb||prefs.toneInDnd) && !_state.value.automaticDnd &&
                 !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !_state.value.isReceiving && !historyPlayback.isPlaying && multiRx?.state?.value?.busy!=true) {
                 playTone(tone,prefs.toneVolume)
             }
         }
     }
     private val _state = MutableStateFlow(PttState())
+    val phoneTenants=deliverySession?.phoneTenants ?: MutableStateFlow<Set<String>>(emptySet()).asStateFlow()
+    private fun phoneBusy()=_state.value.phone.busy
+    private fun phoneCanStart():Boolean {
+        val s=_state.value
+        return phoneMediaFactory!=null && !player.callActivity.value && !s.isTransmitting && !s.isRequestingFloor && !s.isRecordingDirect && directCaptureJob?.isCompleted!=false && !audioSettings.value.doNotDisturb
+    }
+    private val phoneController by lazy { PhoneCallController(scope,phoneMediaFactory,{deliverySession?.sendPhone(it)==true},::phoneCanStart,
+        prepare={
+            if(_state.value.isTransmitting || _state.value.isRequestingFloor || _state.value.isRecordingDirect)false else {
+                toneJob?.cancel();cancelMicrophoneTest();stopHistoryPlayback();interruptDirectRx();multiRx?.pauseForTalk()
+                voxJob?.cancelAndJoin();voxJob=null
+                captureMutex.withLock { recorder.release() }
+                player.interruptPriority();player.setCallBlocked(true);player.release();livePlaybackReady=false
+                true
+            }
+        },restored={
+            player.setCallBlocked(callDnd(settingsProvider()))
+            if(sessionJob?.isActive==true){val cfg=settingsProvider();player.setOutput(cfg.audioOutput);player.setPreferredVolume(cfg.playbackVolume);livePlaybackReady=player.prepare();if(cfg.voxEnabled && !callDnd(cfg) && voxJob?.isActive!=true)voxJob=scope.launch{runVox()}}
+        },onState={phone ->
+            _state.update { it.copy(phone=phone) }
+            if(phone.busy){toneJob?.cancel();cancelMicrophoneTest();stopHistoryPlayback()}
+        },ring={val cfg=settingsProvider().radioAlerts;alertOutput.vibrate(cfg.pattern);alertOutput.tone(cfg.tone,cfg.toneVolume.coerceAtLeast(70))}) }
+    fun selectPhone(target:DirectTarget?) {
+        val s=_state.value
+        if(phoneBusy() || s.isTransmitting || s.isRequestingFloor || s.isRecordingDirect)return
+        if(target!=null && (target.tenantId !in phoneTenants.value || target !in directContacts.value[target.tenantId].orEmpty()))return
+        _state.update { it.copy(phoneMode=true,phoneTarget=target,directTarget=null) }
+    }
+    fun dialPhone(){val t=_state.value.phoneTarget ?: return;if(t.tenantId in phoneTenants.value)phoneController.dial(t)}
+    fun acceptPhone(id:String)=phoneController.accept(id)
+    fun endPhone(id:String)=phoneController.end(id)
+    fun togglePhoneMute()=phoneController.toggleMute()
+    fun togglePhoneSpeaker()=phoneController.toggleSpeaker()
+    fun clearPhoneResult()=phoneController.clear()
     val state: StateFlow<PttState> = _state.asStateFlow()
     val audioDiagnostics get() = connection.audioDiagnostics
     val deviceVolume get()=player.deviceVolume
     val automaticVolumeAvailable get()=player.automaticVolumeAvailable
-    private fun callDnd(settings:AppSettings)=settings.autoCallDnd && player.callActivity.value
-    private fun effectiveAudio(settings:AppSettings)=settings.copy(doNotDisturb=settings.doNotDisturb||callDnd(settings))
+    private fun callDnd(settings:AppSettings)=settings.autoCallDnd && !phoneBusy() && player.callActivity.value
+    private fun effectiveAudio(settings:AppSettings)=settings.copy(doNotDisturb=settings.doNotDisturb||phoneBusy()||callDnd(settings))
     private val _txMeter = MutableStateFlow<RadioAudioSample?>(null)
     val txMeter = _txMeter.asStateFlow()
     private val _rxMeter = MutableStateFlow<RadioAudioSample?>(null)
@@ -243,7 +278,7 @@ class PttController(
     suspend fun testMicrophone(settings:AppSettings,onLevel:(Float)->Unit,onReplay:()->Unit):Boolean {
         val owner=currentCoroutineContext()[Job] ?: return false
         fun busy():Boolean { val s=_state.value;return s.isTransmitting || s.isRequestingFloor || s.isRecordingDirect || s.isReceiving || historyPlayback.isPlaying || multiRx?.state?.value?.busy==true }
-        if(_state.value.automaticDnd || settingsProvider().childMode || busy() || !microphoneTestOwner.compareAndSet(null,owner)) return false
+        if(phoneBusy() || _state.value.automaticDnd || settingsProvider().childMode || busy() || !microphoneTestOwner.compareAndSet(null,owner)) return false
         val samples=ArrayList<ByteArray>(75)
         try {
             captureMutex.withLock {
@@ -369,7 +404,7 @@ class PttController(
     fun start() {
         if (sessionJob?.isActive == true) return
         if (settingsChanges != null) multiRx?.start(settingsChanges.combine(player.callActivity){cfg,call->cfg.copy(doNotDisturb=cfg.doNotDisturb||(cfg.autoCallDnd&&call))},
-            canPlay = { !_state.value.automaticDnd && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !_state.value.isReceivingDirect && !historyPlayback.isPlaying },
+            canPlay = { !phoneBusy() && !_state.value.automaticDnd && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !_state.value.isReceivingDirect && !historyPlayback.isPlaying },
             onIncoming = {
                 toneJob?.cancel()
                 cancelMicrophoneTest()
@@ -414,7 +449,7 @@ class PttController(
                     for(record in service.drainIncomingAlerts()) radioAlert(record.delivery?.messageId ?: record.id,record.senderName)
                     val settings=settingsProvider()
                     val current=_state.value
-                    if(!player.hasPendingPlayback() && microphoneTestOwner.value==null && settings.tenantId!=null && !effectiveAudio(settings).doNotDisturb && !current.isTransmitting &&
+                    if(!phoneBusy() && !player.hasPendingPlayback() && microphoneTestOwner.value==null && settings.tenantId!=null && !effectiveAudio(settings).doNotDisturb && !current.isTransmitting &&
                         !current.isRequestingFloor && !current.isRecordingDirect && !current.isReceivingDirect && !current.isFloorHeldByOther && !historyPlayback.isPlaying &&
                         multiRx?.state?.value?.busy!=true) {
                         ready.firstOrNull()?.let { record ->
@@ -468,7 +503,7 @@ class PttController(
                     recorder.setEchoCancellation(settings.antiFeedback && settings.echoCancellation &&
                         !manualFloorInUse() && !voxManualHold.value)
                     (player as? EnhancingVoicePlayer)?.configure(settings)
-                    if (settings.voxEnabled && !auto) {
+                    if (settings.voxEnabled && !auto && !phoneBusy()) {
                         if (voxJob?.isActive != true) voxJob = scope.launch { runVox() }
                     } else {
                         if (voxOwnsFloor.value) releaseTalk()
@@ -484,6 +519,7 @@ class PttController(
     fun stop() = stopInternal(false)
 
     private fun stopInternal(preserveRx: Boolean) {
+        phoneController.stop()
         cancelMicrophoneTest()
         val oldAdmission=lastGroupAdmission.value
         val oldSession=clientId
@@ -501,7 +537,7 @@ class PttController(
         stopDirectCapture()
         lastGroupAdmission.value=null
         groupCapabilityJob?.cancel(); groupCapabilityJob=null
-        _state.update { it.copy(directTarget=null,offlineGroupReady=false) }
+        _state.update { it.copy(directTarget=null,offlineGroupReady=false,phoneMode=false,phoneTarget=null) }
         val oldChannel = _state.value.channel
         val oldTenant = _state.value.tenantId
         presenceJob?.cancel();presenceJob=null
@@ -550,6 +586,7 @@ class PttController(
 
     /** Reconnects onto [channel], persisting it first. */
     fun setChannel(channel: Int) {
+        if(phoneBusy())return
         scope.launch {
             val cfg = settingsProvider()
             if (cfg.childMode) return@launch
@@ -588,7 +625,7 @@ class PttController(
      * back, where this one only has to reach the speaker.
      */
     fun setAudioOutput(output: AudioOutput) {
-        player.setOutput(output)
+        if(!phoneBusy())player.setOutput(output)
     }
 
     /** Linear 0..1 gain, applied at once so a slider is audible while it is still moving. */
@@ -602,9 +639,10 @@ class PttController(
      * confirming it is ours, so two people pressing at once cannot both transmit.
      */
     fun requestTalk() {
+        if(phoneBusy() || _state.value.phoneMode)return
         toneJob?.cancel()
         stopHistoryPlayback()
-        if(_state.value.automaticDnd)return
+        if(phoneBusy() || _state.value.automaticDnd)return
         if(microphoneTestOwner.value!=null) return
         if(directCaptureJob?.isCompleted==false) return
         val direct = _state.value.directTarget
@@ -627,6 +665,7 @@ class PttController(
     }
 
     private fun requestFloor(automatic: Boolean): Boolean {
+        if(phoneBusy() || _state.value.phoneMode)return false
         if(directCaptureJob?.isCompleted==false) return false
         while (true) {
             val current = _state.value
@@ -683,9 +722,9 @@ class PttController(
     fun selectDirect(target: DirectTarget?) {
         while(true) {
             val current=_state.value
-            if(current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect) return
+            if(phoneBusy() || current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect) return
             if(target!=null && target !in directContacts.value[target.tenantId].orEmpty()) return
-            if(_state.compareAndSet(current,current.copy(directTarget=target))) {
+            if(_state.compareAndSet(current,current.copy(directTarget=target,phoneMode=false,phoneTarget=null))) {
                 if(current.directTarget!=target) clearCallResult()
                 return
             }
@@ -819,12 +858,14 @@ class PttController(
         }
     }
 
-    private suspend fun receiveDirectLive(event:DirectLiveEvent):Boolean = directRxLock.withLock {
+    private suspend fun receiveDirectLive(event:DirectLiveEvent):Boolean {
+        event.phoneSignal?.let {phoneController.event(it);return true}
+        return directRxLock.withLock {
         val key=event.tenant to event.id
         val source=LatestRadioReplay.Source(event.tenant,null,true)
         fun allowed():Boolean {
             val s=_state.value
-            return microphoneTestOwner.value==null && directLiveJob?.isActive==true && !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
+            return !phoneBusy() && microphoneTestOwner.value==null && directLiveJob?.isActive==true && !audioSettings.value.doNotDisturb && !s.isTransmitting && !s.isRequestingFloor &&
                 !s.isRecordingDirect && !s.isFloorHeldByOther && !historyPlayback.isPlaying &&
                 multiRx?.state?.value?.busy!=true
         }
@@ -880,6 +921,7 @@ class PttController(
             else -> false
         }
     }
+    }
 
     /**
      * Drops the last error. It is only ever a record of something that already happened, and
@@ -904,7 +946,7 @@ class PttController(
         scope.launch {
             val record=historyPlayback.firstUnheard(manualBacklog.value) ?: return@launch
             val now=_state.value
-            if(now.automaticDnd || now.isTransmitting || now.isRequestingFloor || now.isRecordingDirect || now.isReceiving || historyPlayback.isPlaying || multiRx?.state?.value?.busy==true)return@launch
+            if(phoneBusy() || now.automaticDnd || now.isTransmitting || now.isRequestingFloor || now.isRecordingDirect || now.isReceiving || historyPlayback.isPlaying || multiRx?.state?.value?.busy==true)return@launch
             automaticHistoryId=null
             historyPlayback.play(record,onlyIfUnheard=true)
         }
@@ -914,7 +956,7 @@ class PttController(
         if(_state.value.automaticDnd)return
         if(microphoneTestOwner.value!=null) return
         val current = _state.value
-        if (current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceivingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
+        if (phoneBusy() || current.isTransmitting || current.isRequestingFloor || current.isRecordingDirect || current.isReceivingDirect || current.isFloorHeldByOther || multiRx?.state?.value?.busy == true) return
         automaticHistoryId = null
         historyPlayback.play(record)
     }
@@ -941,7 +983,7 @@ class PttController(
             // and never sees DataStore itself, so this is where a restored preference reaches
             // it — before `welcome` can prepare the track, let alone before any audio arrives.
             (player as? EnhancingVoicePlayer)?.configure(settings)
-            player.setOutput(settings.audioOutput)
+            if(!phoneBusy())player.setOutput(settings.audioOutput)
             player.setPreferredVolume(AppSettings.clampVolume(settings.playbackVolume))
             _state.update {
                 it.copy(status = ConnectionStatus.Connecting, channel = settings.channel, tenantId = settings.tenantId, listeners = emptyList(), peers = 0)
@@ -1044,7 +1086,7 @@ class PttController(
                     // silenced rather than ducked, and the rest of the transmission is heard.
                     stopHistoryPlayback()
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
-                        val audible=!_state.value.automaticDnd && !audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect && !_state.value.isTransmitting
+                        val audible=!phoneBusy() && !_state.value.automaticDnd && !audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect && !_state.value.isTransmitting
                         latestReplay.frame(LatestRadioReplay.Source(_state.value.tenantId,_state.value.channel),event.pcm)
                         val before=if(audible && livePlaybackReady)player.playbackCheckpoint() else null
                         if (audible) {
@@ -1144,9 +1186,9 @@ class PttController(
                 clientId = message.clientId
                 val tenant=_state.value.tenantId
                 lastGroupAdmission.value=tenant?.let { com.github.devapro.pttdroid.network.TenantChannel(it,message.channel) }
-                val playbackReady = player.prepare()
+                val playbackReady = !phoneBusy() && player.prepare()
                 livePlaybackReady=playbackReady
-                if (!playbackReady) {
+                if (!playbackReady && !phoneBusy()) {
                     PttLog.e { "Playback device setup failed on welcome; audio will not be heard" }
                 }
                 _state.update {
@@ -1159,7 +1201,7 @@ class PttController(
                         protocolVersion = message.protocolVersion,
                         nextEncoding = message.nextEncoding ?: if (message.protocolVersion == 1) "pcm16le" else null,
                         activeEncoding = null,
-                        lastError = if (playbackReady) it.lastError else PLAYBACK_UNAVAILABLE,
+                        lastError = if (playbackReady || phoneBusy()) it.lastError else PLAYBACK_UNAVAILABLE,
                     )
                 }
                 PttLog.i { "Joined channel ${message.channel} as ${message.clientId} (${message.peers} peers)" }
@@ -1218,15 +1260,15 @@ class PttController(
             if(holder!=null && key!=lastAlertHolder)radioAlert(audioFloor.deliveryId,audioFloor.holderName)
             lastAlertHolder=key.takeIf { holder!=null }
             val cue = historyCapture.onFloor(audioFloor.holderId, audioFloor.holderName, heldByUs, _state.value.tenantId,
-                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = cfg.doNotDisturb || _state.value.isRecordingDirect,
+                _state.value.channel.takeIf { _state.value.tenantId != null }, deferred = phoneBusy() || cfg.doNotDisturb || _state.value.isRecordingDirect,
                 deliveryId=audioFloor.deliveryId,deliveryStartedAtMs=audioFloor.deliveryStartedAtMs)
-            if (cue && !_state.value.automaticDnd && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && player.prepare()) {
+            if (cue && !phoneBusy() && !_state.value.automaticDnd && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && player.prepare()) {
                 stopHistoryPlayback()
                 AudioConfig.broadcastStartBipFrames().forEach { player.play(it) }
             }
         } else historyCapture.onSessionClosed()
 
-        if(heldByUs && _state.value.automaticDnd){connection.send(TalkRelease);return}
+        if(heldByUs && (phoneBusy() || _state.value.phoneMode || _state.value.automaticDnd)){connection.send(TalkRelease);return}
         if (heldByUs && _state.value.isRequestingFloor) {
             // Taking the floor is also "answering" for the history's purposes: messages the user
             // replies to within the window leave the list — they were handled, not missed.
@@ -1398,7 +1440,7 @@ class PttController(
 
     private fun voxAllowed(): Boolean {
         if(toneJob?.isActive==true)return false
-        if(_state.value.automaticDnd)return false
+        if(phoneBusy() || _state.value.phoneMode || _state.value.automaticDnd)return false
         if(microphoneTestOwner.value!=null) return false
         val s = _state.value
         val cfg = audioSettings.value
@@ -1445,7 +1487,7 @@ class PttController(
         if(toneJob?.isActive==true)return false
         val s = _state.value
         val cfg = audioSettings.value
-        if (s.automaticDnd || microphoneTestOwner.value != null || deliverySession == null ||
+        if (phoneBusy() || s.phoneMode || s.automaticDnd || microphoneTestOwner.value != null || deliverySession == null ||
             s.directTarget != target || target !in directContacts.value[target.tenantId].orEmpty() ||
             directCaptureJob?.isCompleted == false || !cfg.voxEnabled ||
             (!cfg.voxBackground && !foregroundProvider.isForeground() && !directVoxHeld.value) ||
