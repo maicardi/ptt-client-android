@@ -124,6 +124,7 @@ fun MainScreen(
     occupiedChannels: Map<Int, List<String>> = emptyMap(),
     tenantSelector: (@Composable () -> Unit)? = null,
     directSelector: (@Composable () -> Unit)? = null,
+    phoneControl: (@Composable (Modifier) -> Unit)? = null,
     radioNotice: com.github.devapro.pttdroid.domain.RadioAlertNotice? = null,
     onCall: (() -> Unit)? = null,
     callEnabled: Boolean = false,
@@ -148,7 +149,7 @@ fun MainScreen(
 ) {
     val ptt = state.ptt
     val status = PttUiStatus.of(ptt)
-    val canPress = status.isControlLive && state.micPermissionGranted && !ptt.automaticDnd
+    val canPress = status.isControlLive && state.micPermissionGranted && !ptt.automaticDnd && !ptt.phone.busy && !ptt.phoneMode
     val historyPlaying = ptt.historyPlayingId != null && !ptt.isTransmitting && !ptt.isRecordingDirect
     val meterSample = when {
         ptt.isTransmitting || ptt.isRecordingDirect -> txMeter
@@ -244,7 +245,7 @@ fun MainScreen(
                     Header(status, ptt, endpoint, onAction, childMode = true)
                     Spacer(Modifier.height(12.dp))
                     channelAccess?.invoke()
-                    if (ptt.directTarget == null) Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
+                    if (ptt.directTarget == null && !ptt.phoneMode) Text(if (channelName.isBlank()) stringResource(Res.string.main_channel_number, ptt.channel) else ptt.channel.toString().padStart(2, '0') + " – " + channelName,
                         style = MaterialTheme.typography.titleMedium, color = Color(0xFF20252A))
                     directSelector?.invoke()
                     if(onPlayBacklog!=null && childBacklogCount>0) {
@@ -253,7 +254,7 @@ fun MainScreen(
                         }
                     }
                     Spacer(Modifier.height(18.dp))
-                    TalkControl(
+                    if(ptt.phoneMode && phoneControl!=null)phoneControl(Modifier.fillMaxWidth()) else TalkControl(
                         status = status, enabled = canPress,
                         diameter = minOf(discDiameter(availableWidth * 0.65f, availableHeight * 0.50f), 240.dp),
                         micPermissionGranted = state.micPermissionGranted,
@@ -301,18 +302,18 @@ fun MainScreen(
                         if (voxEnabled) voxGate?.invoke()
                         tenantSelector?.invoke()
                         directSelector?.invoke()
-                        if (ptt.directTarget == null) ChannelSelector(
+                        if (ptt.directTarget == null && !ptt.phoneMode) ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
                             channelNames = channelNames,
                             occupiedChannels = occupiedChannels,
                             availableChannels = availableChannels,
-                            enabled = !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
+                            enabled = !ptt.phone.busy && !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
                         )
                         rxPanel?.invoke()
                     }
-                    TalkControl(
+                    if(ptt.phoneMode && phoneControl!=null)phoneControl(Modifier.weight(1f).fillMaxHeight()) else TalkControl(
                         status = status,
                         enabled = canPress,
                         diameter = (availableWidth * 0.40f).coerceIn(100.dp, 340.dp),
@@ -369,20 +370,20 @@ fun MainScreen(
                         if (voxEnabled) voxGate?.invoke()
                         tenantSelector?.invoke()
                             directSelector?.invoke()
-                        if (ptt.directTarget == null) ChannelSelector(
+                        if (ptt.directTarget == null && !ptt.phoneMode) ChannelSelector(
                             channel = ptt.channel,
                             channelName = channelName,
                             channelNames = channelNames,
                             occupiedChannels = occupiedChannels,
                             availableChannels = availableChannels,
                             // Switching channels mid-transmission would strand the floor.
-                            enabled = !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
+                            enabled = !ptt.phone.busy && !ptt.isTransmitting && !ptt.isRequestingFloor && !ptt.isRecordingDirect,
                             onChannelChange = { onAction(MainAction.SetChannel(it)) },
                         )
                         rxPanel?.invoke()
     
                     }
-                    TalkControl(
+                    if(ptt.phoneMode && phoneControl!=null)phoneControl(Modifier.weight(1f).fillMaxWidth()) else TalkControl(
                         status = status,
                         enabled = canPress,
                         diameter = (availableWidth * 0.86f).coerceIn(100.dp, 340.dp),

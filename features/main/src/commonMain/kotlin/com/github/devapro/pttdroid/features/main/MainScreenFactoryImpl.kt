@@ -97,6 +97,11 @@ class MainScreenFactoryImpl : MainScreenFactory {
         val historyRecords by koinInject<com.github.devapro.pttdroid.history.HistoryStore>().records.collectAsState(initial=emptyList())
         val unreadIds=historyRecords.filter { it.unheard }.map { it.id }.toSet()
         var showDirect by remember { mutableStateOf(false) }
+        var showPhoneChoices by remember { mutableStateOf(false) }
+        val phoneTenants by controller.phoneTenants.collectAsState()
+        val phoneSupported=settings.tenantId in phoneTenants
+        val phone=state.ptt.phone
+        PhoneCallDialog(phone,controller,state.micPermissionGranted)
         val directChoices = directContacts[settings.tenantId].orEmpty().sortedWith(compareBy({ directPresence[it]?.status?.ordinal ?: ContactPresence.UNKNOWN.ordinal },{it.nickname.lowercase()}))
         LaunchedEffect(showDirect,settings.tenantId) { if(showDirect) controller.refreshDirectPresence() }
         val directory = koinInject<ChannelDirectoryClient>()
@@ -199,9 +204,9 @@ class MainScreenFactoryImpl : MainScreenFactory {
         }
         if(showDirect) AlertDialog(
             onDismissRequest={showDirect=false},
-            title={Text(stringResource(Res.string.direct_select))},
+            title={Text(stringResource(if(showPhoneChoices)Res.string.phone_select else Res.string.direct_select))},
             text={Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())) {
-                TextButton(onClick={controller.selectDirect(null);showDirect=false}) { Text(stringResource(Res.string.direct_group)) }
+                if(!showPhoneChoices)TextButton(onClick={controller.selectDirect(null);showDirect=false}) { Text(stringResource(Res.string.direct_group)) }
                 directChoices.forEach { target ->
                     val presence=directPresence[target]
                     val status=presence?.status ?: ContactPresence.UNKNOWN
@@ -217,7 +222,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
                         ContactPresence.OFFLINE -> Res.string.direct_offline
                         ContactPresence.UNKNOWN -> Res.string.direct_unknown
                     })
-                    TextButton(onClick={controller.selectDirect(target);showDirect=false;scope.launch { controller.refreshDirectPresence() }},modifier=Modifier.fillMaxWidth()) {
+                    TextButton(onClick={if(showPhoneChoices)controller.selectPhone(target) else controller.selectDirect(target);showDirect=false;scope.launch { controller.refreshDirectPresence() }},modifier=Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth()) {
                             Text(target.nickname,color=tint)
                             Text(label + (if(presence?.mobileOnline==true) " · "+stringResource(Res.string.direct_mobile) else "") + (if(presence?.desktopOnline==true) " · "+stringResource(Res.string.direct_desktop) else ""),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -229,7 +234,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         )
         // Bind only on the radio destination, never inside settings/history or PIN dialogs.
         LocalRadioKeyboardShortcuts.current?.Bind(
-            enabled = !unlock && !showPin && !showRx && !showDirect && rxPin == null,
+            enabled = !phone.busy && !state.ptt.phoneMode && !unlock && !showPin && !showRx && !showDirect && rxPin == null,
             onStep = { direction ->
                 val live = controller.state.value
                 if (!settings.childMode && !live.isTransmitting && !live.isRequestingFloor && !live.isRecordingDirect) {
@@ -270,7 +275,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
             childMode = settings.childMode,
             childDisplayName = settings.displayName,
             tenantSelector = if (!settings.childMode && settings.tenantId != null && memberships.size > 1) ({
-                TenantSelector(memberships, settings.tenantId!!, !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect) { id ->
+                TenantSelector(memberships, settings.tenantId!!, !phone.busy && !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect) { id ->
                     scope.launch {
                         val remembered = profile.forTenant(id)
                         val channels = tenantCatalogs[id]?.channels?.filter { it.enabled }.orEmpty()
@@ -279,19 +284,23 @@ class MainScreenFactoryImpl : MainScreenFactory {
                     }
                 }
             }) else null,
-            directSelector = if(settings.tenantId!=null && (directChoices.isNotEmpty() || state.ptt.directTarget!=null)) ({
-                val enabled=!state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect
+            directSelector = if(settings.tenantId!=null && (directChoices.isNotEmpty() || state.ptt.directTarget!=null || state.ptt.phoneMode)) ({
+                val enabled=!phone.busy && !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect
                 val direct=state.ptt.directTarget
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(Res.string.direct_tx_destination),style=MaterialTheme.typography.labelMedium)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        val groupSelected=direct==null
+                        val groupSelected=direct==null && !state.ptt.phoneMode
                         if(groupSelected) Button(onClick={controller.selectDirect(null)},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF166534),contentColor=Color.White)) { Text(stringResource(Res.string.direct_group)) }
                         else OutlinedButton(onClick={controller.selectDirect(null)},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled) { Text(stringResource(Res.string.direct_group)) }
-                        if(!groupSelected) Button(onClick={showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF166534),contentColor=Color.White)) { Text(stringResource(Res.string.direct_mode)) }
-                        else OutlinedButton(onClick={showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled) { Text(stringResource(Res.string.direct_mode)) }
+                        if(direct!=null && !state.ptt.phoneMode) Button(onClick={showPhoneChoices=false;showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF166534),contentColor=Color.White)) { Text(stringResource(Res.string.direct_mode)) }
+                        else OutlinedButton(onClick={showPhoneChoices=false;showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled) { Text(stringResource(Res.string.direct_mode)) }
+                        if(phoneSupported || state.ptt.phoneMode){
+                            if(state.ptt.phoneMode)Button(onClick={showPhoneChoices=true;showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled && phoneSupported,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF166534),contentColor=Color.White)){Text(stringResource(Res.string.phone_mode))}
+                            else OutlinedButton(onClick={controller.selectPhone(null);showPhoneChoices=true;showDirect=true},modifier=Modifier.weight(1f).height(48.dp),enabled=enabled && phoneSupported){Text(stringResource(Res.string.phone_mode))}
+                        }
                     }
-                    Text(direct?.nickname?.let { stringResource(Res.string.direct_target,it) } ?: stringResource(Res.string.main_channel_number,state.ptt.channel),maxLines=1,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.height(22.dp))
+                    if(!state.ptt.phoneMode)Text(direct?.nickname?.let { stringResource(Res.string.direct_target,it) } ?: stringResource(Res.string.main_channel_number,state.ptt.channel),maxLines=1,style=MaterialTheme.typography.bodyMedium,modifier=Modifier.height(22.dp))
                     if(direct!=null) {
                         val info=directPresence[direct]
                         val status=info?.status ?: ContactPresence.UNKNOWN
@@ -310,15 +319,16 @@ class MainScreenFactoryImpl : MainScreenFactory {
                         Text(statusText+" · "+dnd,style=MaterialTheme.typography.bodySmall,color=if(info?.dndState in setOf("ON","PARTIAL")) Color(0xFFB36B00) else MaterialTheme.colorScheme.onSurfaceVariant)
                         info?.directUnheardCount?.let { Text(stringResource(Res.string.direct_unheard_count,it),style=MaterialTheme.typography.bodySmall) }
                     }
-                    Text(stringResource(Res.string.direct_rx_both),style=MaterialTheme.typography.labelSmall)
+                    if(!state.ptt.phoneMode)Text(stringResource(Res.string.direct_rx_both),style=MaterialTheme.typography.labelSmall)
                 }
             }) else null,
+            phoneControl={modifier -> PhoneDialPanel(modifier,state.ptt.phoneTarget,phone,phoneSupported && state.micPermissionGranted,controller,{showPhoneChoices=true;showDirect=true})},
             radioNotice = alertNotice,
             onCall = if (settings.tenantId != null) controller::callSelected else null,
-            callEnabled = state.ptt.directTarget != null && !state.ptt.automaticDnd && !state.ptt.isReceiving && !rxState.busy,
+            callEnabled = !phone.busy && state.ptt.directTarget != null && !state.ptt.automaticDnd && !state.ptt.isReceiving && !rxState.busy,
             callResult = callResult.takeIf { state.ptt.directTarget != null },
             onReplay = controller::replayLastReceived,
-            replayEnabled = hasReplay && !state.ptt.automaticDnd && !state.ptt.isReceiving && !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect && state.ptt.historyPlayingId==null && !rxState.busy,
+            replayEnabled = !phone.busy && hasReplay && !state.ptt.automaticDnd && !state.ptt.isReceiving && !state.ptt.isTransmitting && !state.ptt.isRequestingFloor && !state.ptt.isRecordingDirect && state.ptt.historyPlayingId==null && !rxState.busy,
             replayPlaying = replayPlaying,
             childTenantName = activeTenant?.name.orEmpty(),
             occupiedChannels = if (state.ptt.isConnected && state.ptt.tenantId == settings.tenantId) presence + (if (settings.tenantId == null) rxState.listeners else rxState.tenantListeners.filterKeys { it.tenantId == settings.tenantId }.mapKeys { it.key.channel }).filterValues { it.isNotEmpty() } + (state.ptt.channel to state.ptt.listeners.ifEmpty { presence[state.ptt.channel].orEmpty() }) else emptyMap(),

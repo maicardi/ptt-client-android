@@ -47,6 +47,7 @@ class PttForegroundService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var started = false
+    private var lastPhone:com.github.devapro.pttdroid.domain.PhoneState?=null
     private var mediaSession: MediaSession? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -85,6 +86,8 @@ class PttForegroundService : Service() {
             }
 
             PttServiceCommands.ACTION_STOP_TALK -> controller.releaseTalk()
+            PttServiceCommands.ACTION_PHONE_ACCEPT -> intent.getStringExtra(PttServiceCommands.EXTRA_PHONE_ID)?.let(controller::acceptPhone)
+            PttServiceCommands.ACTION_PHONE_END -> intent.getStringExtra(PttServiceCommands.EXTRA_PHONE_ID)?.let(controller::endPhone)
 
             PttServiceCommands.ACTION_SET_CHANNEL -> {
                 val channel = intent.getIntExtra(
@@ -253,6 +256,11 @@ class PttForegroundService : Service() {
 
         runCatching {
             manager.notify(PttNotifications.NOTIFICATION_ID, PttNotifications.build(this, state, settingsRepository.settings.first().childMode))
+            if(lastPhone!=state.phone){
+                lastPhone=state.phone
+                if(state.phone.busy){PttNotifications.ensurePhoneChannel(this);manager.notify(PttNotifications.PHONE_NOTIFICATION_ID,PttNotifications.buildPhone(this,state.phone))}
+                else manager.cancel(PttNotifications.PHONE_NOTIFICATION_ID)
+            }
         }.onFailure { Timber.d("Notification update rejected: %s", it.toString()) }
     }
 
@@ -269,6 +277,7 @@ class PttForegroundService : Service() {
         syncHeadsetButton(enabled = false)
         overlayController.hide()
         controller.shutdown()
+        NotificationManagerCompat.from(this).cancel(PttNotifications.PHONE_NOTIFICATION_ID)
         scope.cancel()
         super.onDestroy()
     }

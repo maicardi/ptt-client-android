@@ -12,6 +12,8 @@ import androidx.core.content.getSystemService
 import com.github.devapro.pttdroid.MainActivity
 import com.github.devapro.pttdroid.R
 import com.github.devapro.pttdroid.domain.PttState
+import com.github.devapro.pttdroid.domain.PhoneState
+import com.github.devapro.pttdroid.domain.PhonePhase
 import com.github.devapro.pttdroid.shared.resources.*
 import com.github.devapro.pttdroid.ui.PttUiStatus
 import org.jetbrains.compose.resources.getPluralString
@@ -29,6 +31,26 @@ object PttNotifications {
 
     const val CHANNEL_ID = "ptt_session"
     const val NOTIFICATION_ID = 1001
+    const val PHONE_NOTIFICATION_ID = 1002
+    private const val PHONE_CHANNEL_ID = "wt_phone_calls"
+    suspend fun ensurePhoneChannel(context:Context){
+        if(Build.VERSION.SDK_INT<26)return
+        val manager=context.getSystemService<NotificationManager>() ?: return
+        if(manager.getNotificationChannel(PHONE_CHANNEL_ID)!=null)return
+        manager.createNotificationChannel(NotificationChannel(PHONE_CHANNEL_ID,getString(Res.string.phone_mode),NotificationManager.IMPORTANCE_HIGH).apply {setSound(null,null);enableVibration(false);lockscreenVisibility=Notification.VISIBILITY_PRIVATE})
+    }
+    suspend fun buildPhone(context:Context,phone:PhoneState):Notification {
+        val open=PendingIntent.getActivity(context,1002,Intent(context,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val ringing=phone.phase==PhonePhase.RINGING
+        val builder=NotificationCompat.Builder(context,PHONE_CHANNEL_ID).setSmallIcon(R.drawable.ic_ptt_notification)
+            .setContentTitle(phone.peer).setContentText(getString(when(phone.phase){PhonePhase.RINGING->Res.string.phone_incoming;PhonePhase.DIALING->Res.string.phone_dialing;PhonePhase.CONNECTED->Res.string.phone_connected;PhonePhase.RECONNECTING->Res.string.phone_reconnecting;PhonePhase.ENDING->Res.string.phone_ending;else->Res.string.phone_connecting}))
+            .setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+        if(ringing)builder.addAction(0,getString(Res.string.phone_answer),PttServiceCommands.phonePendingIntent(context,PttServiceCommands.ACTION_PHONE_ACCEPT,phone.id))
+        builder.addAction(0,getString(if(ringing)Res.string.phone_decline else Res.string.phone_hangup),PttServiceCommands.phonePendingIntent(context,PttServiceCommands.ACTION_PHONE_END,phone.id))
+        phone.connectedAt?.let{builder.setWhen(it).setUsesChronometer(true)}
+        return builder.build()
+    }
 
     suspend fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -89,7 +111,7 @@ object PttNotifications {
 
         // A notification action is a discrete tap, so transmit is a toggle here — the same
         // constraint as the widget. Press-and-hold only works in the app and the overlay.
-        if (state.isConnected || state.directTarget!=null || state.isRecordingDirect) {
+        if (!state.phone.busy && !state.phoneMode && (state.isConnected || state.directTarget!=null || state.isRecordingDirect)) {
             val toggleLabel = if (state.isTransmitting || state.isRecordingDirect) {
                 Res.string.action_stop_talking
             } else {

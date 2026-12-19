@@ -14,6 +14,9 @@ object PttServiceCommands {
     const val ACTION_START = "com.github.devapro.pttdroid.action.START"
     const val ACTION_STOP = "com.github.devapro.pttdroid.action.STOP"
     const val ACTION_TOGGLE_TALK = "com.github.devapro.pttdroid.action.TOGGLE_TALK"
+    const val ACTION_PHONE_ACCEPT = "com.github.devapro.pttdroid.action.PHONE_ACCEPT"
+    const val ACTION_PHONE_END = "com.github.devapro.pttdroid.action.PHONE_END"
+    const val EXTRA_PHONE_ID = "phone_id"
     const val ACTION_START_TALK = "com.github.devapro.pttdroid.action.START_TALK"
     const val ACTION_STOP_TALK = "com.github.devapro.pttdroid.action.STOP_TALK"
     const val ACTION_SET_CHANNEL = "com.github.devapro.pttdroid.action.SET_CHANNEL"
@@ -31,6 +34,8 @@ object PttServiceCommands {
             intent(context, action),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+    fun phonePendingIntent(context:Context,action:String,id:String):PendingIntent = PendingIntent.getService(context,(action+id).hashCode(),intent(context,action).putExtra(EXTRA_PHONE_ID,id),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /**
      * Starts the service in the foreground.
