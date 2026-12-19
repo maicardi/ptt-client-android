@@ -559,4 +559,7 @@
     <string name="release_notes_248_tone">Fixed call tone playback and added playback error reporting.</string>
     <string name="release_notes_248_ui">Moved the call bell beside the PTT button.</string>
     <string name="release_notes_248_replay">Replay the last received radio message directly from the main screen.</string>
+    <string name="release_notes_250_capture">Local recording is independent of the live preview, with interrupted drafts preserved.</string>
+    <string name="release_notes_250_playback">Reliable messages require verified complete playback before listening confirmation; network timeouts retry.</string>
+    <string name="release_notes_250_volume">Improved Android speaker volume control and delivery diagnostics.</string>
 </resources>

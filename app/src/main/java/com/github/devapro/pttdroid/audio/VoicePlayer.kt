@@ -196,7 +196,11 @@ class VoicePlayer(context: Context, private val scope:CoroutineScope) : VoicePla
         track.addOnRoutingChangedListener(android.media.AudioRouting.OnRoutingChangedListener { router ->
             val next=router.routedDevice?.id
             if(next!=null){
-                if(lastRoute!=null && lastRoute!=next) { progress.invalidate();scope.launch { priority.interrupt() } }
+                if(lastRoute!=next) {
+                    // The initial route may appear only after the first native write.
+                    if(lastRoute!=null)progress.invalidate()
+                    scope.launch { priority.interrupt();refreshLevel() }
+                }
                 lastRoute=next
                 scope.launch { runCatching { backend.recover() };refreshLevel() }
             }

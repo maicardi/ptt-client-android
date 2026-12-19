@@ -9,7 +9,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.*
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
@@ -50,7 +50,7 @@ class DirectDeliveryApi {
         require(url.startsWith(SERVER_KEY + "/tenants/"))
         val http = createPttHttpClient(trust)
         try {
-            return withTimeout(60_000) {
+            return withTimeoutOrNull(60_000) {
                 http.prepareRequest(url) {
                     this.method = method
                     header(PttEndpoint.TOKEN_HEADER,credential.token)
@@ -70,7 +70,7 @@ class DirectDeliveryApi {
                     }
                     out.toByteArray()
                 }
-            }
+            } ?: throw java.io.IOException("Delivery request timed out")
         } finally { http.close() }
     }
     private inline fun <reified T> decode(raw: ByteArray): T = json.decodeFromString<T>(raw.decodeToString())

@@ -4,7 +4,7 @@ import com.github.devapro.pttdroid.data.settings.SettingsRepository
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -109,7 +109,7 @@ class TenantApi {
         session: TenantAdminSession? = null, body: String? = null, pins: String? = null, version: Int = 3): String {
         val http = createPttHttpClient(trust)
         try {
-            return withTimeout(12_000) {
+            return withTimeoutOrNull(12_000) {
                 val response = http.request(origin + "v" + version + path) {
                     this.method = method
                     if (token != null) header(PttEndpoint.TOKEN_HEADER, token)
@@ -119,7 +119,7 @@ class TenantApi {
                 }
                 if (response.status.value !in 200..299) throw TenantApiException(response.status.value)
                 response.bodyAsText()
-            }
+            } ?: error("Tenant API request timed out")
         } finally { http.close() }
     }
     private inline fun <reified T> decode(raw: String): T = json.decodeFromString<T>(raw)

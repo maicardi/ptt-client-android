@@ -402,7 +402,7 @@ class PttController(
         presenceJob?.cancel()
         presenceJob=deliverySession?.let { scope.launch {
             while(isActive) {
-                try { refreshDirectPresence() } catch(e:CancellationException) { throw e } catch(_:Exception) { /* retry */ }
+                try { refreshDirectPresence() } catch(e:CancellationException) { currentCoroutineContext().ensureActive() } catch(_:Exception) { /* retry */ }
                 delay(20_000)
             }
         } }
@@ -422,8 +422,11 @@ class PttController(
                             historyPlayback.play(record,onlyIfUnheard=true)
                         }
                     }
-                } catch(e: CancellationException) { throw e }
-                catch(_: Exception) { /* network or storage unavailable; retry next pass */ }
+                } catch(e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    PttLog.w { "Delivery sync timed out; retrying" }
+                }
+                catch(e: Exception) { PttLog.w { "Delivery sync retry: ${e::class.simpleName}" } }
                 delay(5_000)
             }
         } }
@@ -1463,6 +1466,7 @@ class PttController(
         val buffer = VoxPreRoll()
         var draft: LocalVoiceDraft? = null
         var ownsRecording = false
+        var captureComplete=true
         voxCapturing.value = true
         try {
             while(recorder.frames.tryReceive().isSuccess) Unit
@@ -1472,7 +1476,7 @@ class PttController(
             recorder.setEchoCancellation(initial.antiFeedback && initial.echoCancellation)
             resetMicLevel()
             recorder.start()
-            while(currentCoroutineContext().isActive && directVoxAllowed(target, ownsRecording)) {
+            while(currentCoroutineContext().isActive && recorder.captureError==null && directVoxAllowed(target, ownsRecording)) {
                 val raw = withTimeoutOrNull(200) { recorder.frames.receiveCatching().getOrNull() } ?: break
                 if (!directVoxAllowed(target, ownsRecording)) break
                 if (raw.size != AudioConfig.FRAME_BYTES) continue
@@ -1504,14 +1508,15 @@ class PttController(
                     var accepted = true
                     while (directVoxAllowed(target,true)) {
                         val buffered = buffer.next() ?: break
-                        if (draft?.append(buffered) != true) { accepted=false; break }
+                        if (withContext(NonCancellable){draft?.append(buffered)} != true) { accepted=false;captureComplete=false; break }
                     }
                     if (!accepted) {
                         _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                         break
                     }
                 } else {
-                    if (draft?.append(safe) != true) {
+                    if (withContext(NonCancellable){draft?.append(safe)} != true) {
+                        captureComplete=false
                         _state.update { it.copy(lastError="Recording limit or storage capacity reached") }
                         break
                     }
@@ -1520,18 +1525,17 @@ class PttController(
                 _txMeter.value = RadioAudioSample(safe)
                 if (!directVoxHeld.value && detector.quietMs >= cfg.voxHangMs) break
             }
-        } catch(e: CancellationException) { throw e }
+        } catch(e: CancellationException) { captureComplete=false;throw e }
         catch(e: Exception) {
+            captureComplete=false
             PttLog.w(e) { "Direct VOX recording failed" }
             _state.update { it.copy(lastError="Local recording failed") }
         } finally {
             withContext(NonCancellable) {
                 runCatching { recorder.stop() }
-                try { draft?.finish() }
-                catch(e: Exception) {
-                    PttLog.w(e) { "Direct VOX finalization failed" }
-                    _state.update { it.copy(lastError="Local recording could not be finalized") }
-                }
+                if(recorder.captureError!=null)captureComplete=false
+                if(!captureComplete && ownsRecording)_state.update { it.copy(lastError=recorder.captureError ?: "Recording incomplete; saved for recovery") }
+                finalizeReliableDraft(draft,captureComplete)
                 if (ownsRecording) {
                     directVoxActive.value=false
                     directVoxHeld.value=false
@@ -1582,7 +1586,7 @@ class PttController(
             recorder.setEchoCancellation(initial.antiFeedback && initial.echoCancellation)
             resetMicLevel()
             recorder.start()
-            while (kotlinx.coroutines.currentCoroutineContext().isActive && voxAllowed() && !manualFloorInUse()) {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive && recorder.captureError==null && voxAllowed() && !manualFloorInUse()) {
                 if (requestedAt != null && !voxOwnsFloor.value) break
                 val raw = withTimeoutOrNull(200) { recorder.frames.receiveCatching().getOrNull() }
                 // A receive, history playback, disconnect or manual request may have raced the read.

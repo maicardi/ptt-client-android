@@ -539,4 +539,7 @@
     <string name="release_notes_248_tone">Corretta la riproduzione dei toni di chiamata e aggiunta la segnalazione degli errori audio.</string>
     <string name="release_notes_248_ui">Campanella di chiamata spostata accanto al PTT.</string>
     <string name="release_notes_248_replay">Riascolto rapido dell’ultimo messaggio ricevuto dalla schermata principale.</string>
+    <string name="release_notes_250_capture">Registrazione locale indipendente dallo streaming; le bozze interrotte vengono conservate.</string>
+    <string name="release_notes_250_playback">Conferma di ascolto solo dopo la verifica della riproduzione integrale; i timeout di rete vengono ritentati.</string>
+    <string name="release_notes_250_volume">Miglioramento del volume dell'altoparlante Android e della diagnostica del recapito.</string>
 </resources>

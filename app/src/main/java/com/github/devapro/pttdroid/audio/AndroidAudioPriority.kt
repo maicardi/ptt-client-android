@@ -12,6 +12,7 @@ import android.os.Looper
 import com.github.devapro.pttdroid.data.settings.AppSettings
 import com.github.devapro.pttdroid.data.settings.AudioOutput
 import kotlin.math.roundToInt
+import timber.log.Timber
 
 /** Changes only the selected audio stream, and never raises a headset or an unknown route automatically. */
 internal class AndroidAudioPriority(
@@ -29,7 +30,9 @@ internal class AndroidAudioPriority(
         track()?.routedDevice?.let { return it }
         if(output()!=AudioOutput.SPEAKER)return null
         val outputs=manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        if(outputs.any { it.type!=AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && it.type!=AudioDeviceInfo.TYPE_BUILTIN_EARPIECE })return null
+        // TELEPHONY and the built-in earpiece are commonly enumerated even when
+        // nothing is plugged in. They do not make the media loudspeaker unsafe.
+        if(outputs.any { it.type !in setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,AudioDeviceInfo.TYPE_TELEPHONY) })return null
         return outputs.firstOrNull { it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     }
     private fun route():Int?=device()?.id
@@ -107,15 +110,10 @@ internal class AndroidAudioPriority(
                 }
                 focused=result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
-            // Focus is advisory on older Android. Never boost a competing stream whose pause
-            // has not taken effect. Bound the wait and play at the user's current system level.
-            if(focused && settings.autoDeviceVolume && s==AudioManager.STREAM_MUSIC) {
-                val deadline=System.nanoTime()+60_000_000L
-                while(manager.isMusicActive && System.nanoTime()<deadline && !callMode())Thread.sleep(5)
-            }
+            // Focus and volume are independent. If the user enabled automatic volume,
+            // set the selected built-in speaker stream even if another player ignores focus.
             val safeRoute=device?.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-            if(settings.autoDeviceVolume && !manager.isVolumeFixed && !callMode() && safeRoute &&
-                (!settings.pauseOtherMedia||focused) && !manager.isMusicActive) {
+            if(settings.autoDeviceVolume && !manager.isVolumeFixed && !callMode() && safeRoute) {
                 original=manager.getStreamVolume(s)
                 val desired=index(s,target)
                 if(desired!=original && journal.edit().putInt("stream",s).putInt("route",device!!.id)
@@ -126,9 +124,12 @@ internal class AndroidAudioPriority(
                     manager.setStreamVolume(s,desired,0)
                     applied=manager.getStreamVolume(s)
                     journal.edit().putInt("applied",applied).apply()
+                    Timber.i("WT volume: stream=%d before=%d requested=%d actual=%d",s,original,desired,applied)
+                    if(applied!=desired)Timber.w("Android did not apply the requested WT volume")
                 }
-            }
+            } else if(settings.autoDeviceVolume) Timber.w("WT automatic volume unavailable: route=%s fixed=%s call=%s",device?.type,manager.isVolumeFixed,callMode())
         } catch(e:Exception) {
+            Timber.w(e,"WT audio priority failed")
             runCatching { restore() }
             runCatching { abandon() }
             return null

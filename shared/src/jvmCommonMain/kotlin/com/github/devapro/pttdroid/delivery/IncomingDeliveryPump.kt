@@ -4,6 +4,8 @@ import com.github.devapro.pttdroid.network.TenantApiException
 import com.github.devapro.pttdroid.network.TenantCredential
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -44,7 +46,7 @@ class IncomingDeliveryPump(
                         InboxEntry(m,true)
                     }
                     if(persistReceived(m,pcm) && inbox.remove(confirmed)) committed++
-                } catch(e: CancellationException) { throw e }
+                } catch(e: CancellationException) { currentCoroutineContext().ensureActive() }
                 catch(_: Exception) { /* Staged copy remains retryable. */ }
             }
             val existing=inbox.entries().filter { it.metadata.tenant==tenant && it.metadata.deviceId==credential.deviceId }.take(bound)
@@ -58,7 +60,7 @@ class IncomingDeliveryPump(
                         if(liveInProgress(m))continue
                         val pcm=download(tenant,credential,d)
                         if(inbox.stage(m,pcm)) complete(InboxEntry(m,false))
-                    } catch(e: CancellationException) { throw e }
+                    } catch(e: CancellationException) { currentCoroutineContext().ensureActive() }
                     catch(_: Exception) { /* Never ACK a failed download or disk write. */ }
                 }
             }

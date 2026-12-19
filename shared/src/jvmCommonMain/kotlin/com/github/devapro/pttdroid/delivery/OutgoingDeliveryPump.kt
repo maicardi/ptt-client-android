@@ -48,7 +48,9 @@ class OutgoingDeliveryPump(
                         com.github.devapro.pttdroid.PttLog.i { "DELIVERY UPLOAD | id=$id | kind=${queued.message.kind} | acknowledged=$complete | bytes=${pcm.size}" }
                         results.add(OutgoingAttempt(id,if(complete) OutgoingAttemptState.ACKNOWLEDGED else OutgoingAttemptState.RETRY_PENDING))
                     } catch (e: CancellationException) {
-                        throw e
+                        currentCoroutineContext().ensureActive()
+                        com.github.devapro.pttdroid.PttLog.w { "DELIVERY UPLOAD RETRY | id=$id | timeout" }
+                        results.add(OutgoingAttempt(id,OutgoingAttemptState.RETRY_PENDING))
                     } catch (e: TenantApiException) {
                         val state = if(e.status in setOf(400,403,404,409,413)) OutgoingAttemptState.REQUIRES_ATTENTION else OutgoingAttemptState.RETRY_PENDING
                         com.github.devapro.pttdroid.PttLog.w { "DELIVERY UPLOAD FAILED | id=$id | HTTP=${e.status} | state=$state" }
