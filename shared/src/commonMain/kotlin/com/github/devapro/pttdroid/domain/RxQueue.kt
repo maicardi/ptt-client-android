@@ -1,11 +1,12 @@
 package com.github.devapro.pttdroid.domain
 
 import com.github.devapro.pttdroid.audio.AudioConfig
+import com.github.devapro.pttdroid.audio.PlaybackCheckpoint
 
 data class RxSpeaker(val channel: Int, val channelName: String, val sender: String?, val tenantId: String? = null, val tenantName: String? = null)
 internal data class RxSource(val channel: Int, val primary: Boolean, val tenantId: String? = null)
 internal data class RxFrame(val speaker: RxSpeaker, val pcm: ByteArray)
-internal data class RxArchive(val speaker: RxSpeaker, val startedAt: Long, val frames: List<ByteArray>, val unheard: Boolean = false, val deliveryId: String? = null)
+internal data class RxArchive(val speaker: RxSpeaker, val startedAt: Long, val frames: List<ByteArray>, val unheard: Boolean = false, val deliveryId: String? = null, val playbackEnd:PlaybackCheckpoint?=null)
 
 /**
  * FIFO of transmissions (ordered by floor arrival, not completion). Only the head can play.
@@ -26,10 +27,14 @@ internal class RxQueue(
         var skipped = false
         var incomplete = false
         var saved = false
+        var playbackEnd:PlaybackCheckpoint?=null
+        var playbackFrames=0
+        var proofValid=true
     }
     private val open = mutableMapOf<RxSource, Message>()
     private val fifo = ArrayDeque<Message>()
     private var buffered = 0
+    private var lastDequeued:Message?=null
 
     val current: RxSpeaker? get() { prune(); return fifo.firstOrNull()?.speaker }
     val waiting: Int get() { prune(); return (fifo.size - 1).coerceAtLeast(0) }
@@ -90,7 +95,8 @@ internal class RxQueue(
     private fun save(message: Message) {
         if (message.recording.isEmpty() || message.saved) return
         val unheard=message.deferred || (message.deliveryId!=null && (message.incomplete || message.skipped || message.pending.isNotEmpty()))
-        archive(RxArchive(message.speaker, message.started, message.recording.toList(), unheard,message.deliveryId))
+        val proof=message.playbackEnd.takeIf { !unheard && message.proofValid && message.playbackFrames==message.recording.size }
+        archive(RxArchive(message.speaker, message.started, message.recording.toList(), unheard,message.deliveryId,proof))
         if(message.deliveryId!=null) message.saved=true
         message.recording.clear()
         message.started = now()
@@ -108,7 +114,17 @@ internal class RxQueue(
         val message = fifo.firstOrNull() ?: return null
         val pcm = message.pending.removeFirstOrNull() ?: return null
         buffered--
+        lastDequeued=message
         return RxFrame(message.speaker, pcm)
+    }
+
+    fun notePlayback(before:PlaybackCheckpoint?,after:PlaybackCheckpoint?) {
+        val message=lastDequeued ?: return
+        lastDequeued=null
+        if(before==null || after==null || before.epoch!=after.epoch || after.sequence-before.sequence!=1L ||
+            (message.playbackFrames>0 && message.playbackEnd!=before))message.proofValid=false
+        message.playbackFrames++
+        message.playbackEnd=after
     }
 
     fun interruptPlayback() { fifo.firstOrNull()?.incomplete=true }

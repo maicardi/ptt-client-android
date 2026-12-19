@@ -94,6 +94,7 @@ private fun Module.domainDi() {
             clock = get(),
             isForeground = get(),
             scope = get(SESSION_SCOPE),
+            player = get<EnhancingVoicePlayer>(),
         )
     }
     single {

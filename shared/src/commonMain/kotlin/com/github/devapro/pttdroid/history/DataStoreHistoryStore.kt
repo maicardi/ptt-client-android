@@ -53,25 +53,25 @@ class DataStoreHistoryStore(
         // A delayed live-capture write must not overwrite an already accepted full message.
         if(record.liveDeliveryId!=null && previous?.delivery?.messageId==record.liveDeliveryId) {
             // Multi-RX may finish draining just after the canonical upload arrives. Only a
-            // byte-exact, non-muted live copy can suppress a still-unheard canonical record.
-            if(!record.unheard && previous.unheard && previous.tenantId==record.tenantId &&
+            // byte-exact and playback-verified live copy can suppress a still-unheard canonical record.
+            if(record.livePlaybackVerified && !record.unheard && previous.unheard && previous.tenantId==record.tenantId &&
                 previous.channel==record.channel && fileStorage.read(previous.fileName)?.contentEquals(wav)==true) {
                 edit { prefs -> writeRecords(prefs,readRecords(prefs).map {
                     if(it.id==previous.id && it.unheard && it.delivery?.messageId==record.liveDeliveryId)
-                        it.copy(unheard=false,delivery=it.delivery.copy(livePlaybackUnverified=true)) else it
+                        it.copy(unheard=false,delivery=it.delivery.copy(livePlaybackUnverified=false)) else it
                 }) }
             }
             return@withLock true
         }
         var replacement=record
         // Match only the same relay message AND original tenant/channel. A partial or muted
-        // live capture is replaced and remains eligible for replay. A byte-exact, audible live
-        // capture suppresses automatic replay, but is not a confirmed listening receipt.
+        // live capture is replaced and remains eligible for replay. Only byte-exact live audio with a completed native playback checkpoint
+        // suppresses automatic replay and permits a listening receipt.
         if(record.delivery?.direction=="IN" && record.delivery.kind=="GROUP" && previous?.liveDeliveryId==record.delivery.messageId &&
             previous.tenantId==record.tenantId && previous.channel==record.channel) {
             val oldWav=fileStorage.read(previous.fileName)
-            if(!previous.unheard && oldWav?.contentEquals(wav)==true)
-                replacement=record.copy(unheard=false,delivery=record.delivery.copy(livePlaybackUnverified=true),receivedAtMs=previous.receivedAtMs ?: previous.endedAtMs)
+            if(previous.livePlaybackVerified && !previous.unheard && oldWav?.contentEquals(wav)==true)
+                replacement=record.copy(unheard=false,delivery=record.delivery.copy(livePlaybackUnverified=false),receivedAtMs=previous.receivedAtMs ?: previous.endedAtMs)
         }
         // Reliable retries must not reset listened state, duplicate index rows or overwrite
         // a different message with the same ID. Restore a missing file only for a matching record.

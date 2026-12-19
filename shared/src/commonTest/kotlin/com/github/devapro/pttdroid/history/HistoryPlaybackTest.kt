@@ -139,6 +139,19 @@ class HistoryPlaybackTest {
     }
 
     @Test
+    fun `canonical record without native playback proof stays unheard`() = runTest(UnconfinedTestDispatcher()) {
+        val (store, original)=storeWith(3)
+        val record=original.copy(unheard=true,delivery=VoiceDeliveryMetadata("message","IN","DIRECT","peer","device","sha"))
+        store.deleteRecord(original.id)
+        store.addRecord(record,Wav.toWav(ByteArray(3*AudioConfig.FRAME_BYTES)))
+        val playback=HistoryPlayback(RecordingPlayer(),store,this)
+        playback.play(record,onlyIfUnheard=true)
+        advanceTimeBy(1000)
+        testScheduler.runCurrent()
+        assertTrue(store.recordsNow().single().unheard)
+    }
+
+    @Test
     fun `starting a second record cuts over from the first`() {
         runTest(UnconfinedTestDispatcher()) {
             val (store, first) = storeWith(frames = 4)

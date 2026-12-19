@@ -224,7 +224,9 @@ class MultiRxCoordinator(
                 if (running.value === run && state.value.enabled && !run.dnd && run.canPlay() &&
                     run.queue.current != null && player.prepare()) {
                     run.queue.next()?.let {
+                        val before=player.playbackCheckpoint()
                         player.play(it.pcm)
+                        run.queue.notePlayback(before,player.playbackCheckpoint())
                         _rxMeter.value = RadioAudioSample(it.pcm)
                     }
                     run.publish()
@@ -334,8 +336,9 @@ class MultiRxCoordinator(
             val label = (speaker.tenantName?.let { "$it · " }.orEmpty()) + "CH " + speaker.channel.toString().padStart(2, '0') +
                 (if (speaker.channelName.isBlank()) "" else " – " + speaker.channelName) +
                 (speaker.sender?.let { " · $it" } ?: "")
+            val verified=record.deliveryId!=null && !record.unheard && record.playbackEnd?.let { player.awaitPlayback(it) }==true
             val item = VoiceRecord(id, if(record.deliveryId!=null) "$id-live.wav" else "$id.wav", record.startedAt, clock.nowMs(),
-                pcm.size * 1000L / 32_000L, pcm.size.toLong(), label, speaker.tenantId, speaker.channel.takeIf { speaker.tenantId != null }, unheard = record.unheard,liveDeliveryId=record.deliveryId)
+                pcm.size * 1000L / 32_000L, pcm.size.toLong(), label, speaker.tenantId, speaker.channel.takeIf { speaker.tenantId != null }, unheard = if(record.deliveryId!=null)!verified else record.unheard,liveDeliveryId=record.deliveryId,livePlaybackVerified=verified)
             if (!history.addRecord(item, Wav.toWav(pcm))) PttLog.w { "Could not archive RX message $id" }
         }
     }

@@ -31,6 +31,8 @@ data class VoiceRecord(
     val receipt: VoiceDeliveryReceipt? = null,
     /** Local arrival time for deferred deliveries; absent in previous versions. */
     val receivedAtMs:Long?=null,
+    /** Provisional live PCM was fully written and drained on this device. */
+    val livePlaybackVerified:Boolean=false,
 )
 
 @Serializable

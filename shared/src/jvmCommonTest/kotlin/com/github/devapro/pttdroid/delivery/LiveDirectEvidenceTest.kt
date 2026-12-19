@@ -13,11 +13,12 @@ class LiveDirectEvidenceTest {
         val m=StagedDelivery("family","phone",d)
         val history=com.github.devapro.pttdroid.history.FakeHistoryStore()
         val delivery=DeliveryHistory(history,cache)
-        // Old evidence suppresses duplicate playback but must not fabricate a receipt.
+        // Old evidence is not proof of playback; the canonical copy must be replayed.
         cache.remember(m.tenant,m.deviceId,d.id,d.slot,d.senderId,sha,pcm.size)
         assertFalse(cache.verified(m))
         assertTrue(delivery.received(m,pcm))
-        assertTrue(history.recordsNow().first().delivery!!.livePlaybackUnverified)
+        assertTrue(history.recordsNow().first().unheard)
+        assertFalse(history.recordsNow().first().delivery!!.livePlaybackUnverified)
         // New evidence requires the same recipient, codec, hash and exact length.
         val next=m.copy(delivery=d.copy(id="new-id"))
         cache.remember(next.tenant,next.deviceId,next.delivery.id,d.slot,d.senderId,sha,pcm.size,verifiedPlayback=true)

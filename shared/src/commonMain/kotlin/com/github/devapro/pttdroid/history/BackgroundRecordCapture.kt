@@ -2,6 +2,8 @@ package com.github.devapro.pttdroid.history
 
 import com.github.devapro.pttdroid.PttLog
 import com.github.devapro.pttdroid.audio.AudioConfig
+import com.github.devapro.pttdroid.audio.PlaybackCheckpoint
+import com.github.devapro.pttdroid.audio.VoicePlayerContract
 import com.github.devapro.pttdroid.domain.ForegroundProvider
 import com.github.devapro.pttdroid.domain.UtcClock
 import kotlin.random.Random
@@ -27,6 +29,7 @@ class BackgroundRecordCapture(
     private val isForeground: ForegroundProvider,
     private val scope: CoroutineScope,
     private val maxFrames: Int = DEFAULT_MAX_FRAMES,
+    private val player:VoicePlayerContract?=null,
 ) {
     private class InProgress(
         val holderId: String,
@@ -37,6 +40,8 @@ class BackgroundRecordCapture(
         var unheard: Boolean = false,
         val deliveryId: String? = null,
         val frames: MutableList<ByteArray> = mutableListOf(),
+        var playbackEnd:PlaybackCheckpoint?=null,
+        var proofValid:Boolean=true,
     )
 
     private var inProgress: InProgress? = null
@@ -61,7 +66,7 @@ class BackgroundRecordCapture(
         }
         // The previous speaker's hold ended without a release, or the floor switched hands
         // directly: close the old record before opening the new one.
-        finish()
+        finish(complete=false)
         val foreground=isForeground.isForeground()
         if (reliableId==null && !deferred && foreground) return false
         inProgress = InProgress(remoteSpeaker, holderName, deliveryStartedAtMs?.takeIf { reliableId!=null } ?: clock.nowMs(), tenantId, channel, deferred || (reliableId!=null && !foreground), reliableId)
@@ -69,14 +74,19 @@ class BackgroundRecordCapture(
     }
 
     /** Forward every inbound audio frame; cheap no-op whenever nothing is being captured. */
-    fun onAudioFrame(pcm: ByteArray, audible: Boolean = true) {
+    fun onAudioFrame(pcm: ByteArray, audible: Boolean = true,before:PlaybackCheckpoint?=null,after:PlaybackCheckpoint?=null) {
         val active = inProgress ?: return
-        if(active.deliveryId!=null && !audible) active.unheard=true
+        if(active.deliveryId!=null) {
+            if(!audible)active.unheard=true
+            if(!audible || before==null || after==null || before.epoch!=after.epoch || after.sequence-before.sequence!=1L ||
+                (active.frames.isNotEmpty() && active.playbackEnd!=before))active.proofValid=false
+            active.playbackEnd=after
+        }
         active.frames += pcm
         if (active.frames.size >= maxFrames) {
             // The cap is a runaway guard, not an edit: the record is kept, it just ends here.
             // Playback keeps hearing the rest of the transmission live.
-            finish()
+            finish(complete=false)
             if (active.unheard && active.deliveryId==null) inProgress = InProgress(active.holderId, active.senderName, clock.nowMs(), active.tenantId, active.channel, true)
         }
     }
@@ -85,7 +95,7 @@ class BackgroundRecordCapture(
     fun onSessionClosed() {
         // A socket loss can cut the queued audio tail. Do not claim it was heard.
         inProgress?.takeIf { it.deliveryId!=null }?.unheard=true
-        finish()
+        finish(complete=false)
     }
 
     /**
@@ -99,7 +109,7 @@ class BackgroundRecordCapture(
         }
     }
 
-    private fun finish() {
+    private fun finish(complete:Boolean=true) {
         val active = inProgress ?: return
         inProgress = null
         if (active.frames.isEmpty()) return
@@ -128,7 +138,10 @@ class BackgroundRecordCapture(
             liveDeliveryId = active.deliveryId,
         )
         scope.launch {
-            if (!store.addRecord(record, Wav.toWav(pcm))) {
+            val end=active.playbackEnd
+            val verified=active.deliveryId!=null && complete && !active.unheard && active.proofValid && end!=null && player?.awaitPlayback(end)==true
+            val result=if(active.deliveryId!=null)record.copy(unheard=!verified,livePlaybackVerified=verified) else record
+            if (!store.addRecord(result, Wav.toWav(pcm))) {
                 PttLog.w { "Could not write history record ${record.id}; dropped" }
             }
         }

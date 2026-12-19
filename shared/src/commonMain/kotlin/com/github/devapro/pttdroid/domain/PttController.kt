@@ -861,7 +861,7 @@ class PttController(
                 if(directRxKey!=key){event.verification?.complete(false);return@withLock false}
                 val start=directRxStart
                 val end=player.playbackCheckpoint()
-                val complete=start!=null && end!=null && start.epoch==end.epoch && directRxFrames>0 && end.sequence-start.sequence==directRxFrames.toLong() && allowed()
+                val complete=event.complete && start!=null && end!=null && start.epoch==end.epoch && directRxFrames>0 && end.sequence-start.sequence==directRxFrames.toLong() && allowed()
                 event.verification?.let { result ->
                     if(complete && end!=null)scope.launch {
                         try {result.complete(player.awaitPlayback(end))} finally {result.complete(false)}
@@ -1043,11 +1043,12 @@ class PttController(
                     if (multiRx?.primaryAudio(_state.value.channel, event.pcm, _state.value.tenantId) != true) {
                         val audible=!_state.value.automaticDnd && !audioSettings.value.doNotDisturb && !_state.value.isRecordingDirect && !_state.value.isTransmitting
                         latestReplay.frame(LatestRadioReplay.Source(_state.value.tenantId,_state.value.channel),event.pcm)
-                        historyCapture.onAudioFrame(event.pcm,audible && livePlaybackReady)
+                        val before=if(audible && livePlaybackReady)player.playbackCheckpoint() else null
                         if (audible) {
                             player.play(event.pcm)
                             _rxMeter.value = RadioAudioSample(event.pcm)
                         } else _rxMeter.value = null
+                        historyCapture.onAudioFrame(event.pcm,audible && livePlaybackReady,before,player.playbackCheckpoint())
                     }
                 }
 

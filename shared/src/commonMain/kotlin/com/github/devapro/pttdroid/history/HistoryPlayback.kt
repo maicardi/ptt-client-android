@@ -94,7 +94,7 @@ class HistoryPlayback(
             }
             // Let the last queued wire frame play before acknowledging completion.
             if (record.unheard || record.delivery?.livePlaybackUnverified==true) delay(FRAME_INTERVAL_MS)
-            val completed=if(verifyCompletion){
+            val completed=if(verifyCompletion || record.delivery?.direction=="IN" || record.liveDeliveryId!=null){
                 val end=player.playbackCheckpoint()
                 start!=null && end!=null && start.epoch==end.epoch && end.sequence-start.sequence==(pcm.size+AudioConfig.FRAME_BYTES-1L)/AudioConfig.FRAME_BYTES && player.awaitPlayback(end)
             }else true
