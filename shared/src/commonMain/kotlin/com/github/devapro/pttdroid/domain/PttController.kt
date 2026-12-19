@@ -45,6 +45,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -160,6 +162,7 @@ class PttController(
     private fun radioAlert(id:String?,sender:String?,call:Boolean=false,tone:Int=0) {
         scope.launch {
             val cfg=effectiveAudio(settingsProvider())
+            if(phoneBusy())return@launch
             val prefs=cfg.radioAlerts
             val show=alertLock.withLock {
                 if(id!=null && !seenAlerts.add(id)) false
@@ -182,7 +185,7 @@ class PttController(
     private fun phoneBusy()=_state.value.phone.busy
     private fun phoneCanStart():Boolean {
         val s=_state.value
-        return phoneMediaFactory!=null && !player.callActivity.value && !s.isTransmitting && !s.isRequestingFloor && !s.isRecordingDirect && directCaptureJob?.isCompleted!=false && !audioSettings.value.doNotDisturb
+        return phoneMediaFactory!=null && !player.callActivity.value && !s.isTransmitting && !s.isRequestingFloor && !s.isRecordingDirect && directCaptureJob?.isCompleted!=false && (s.phone.phase==PhonePhase.RINGING || !audioSettings.value.doNotDisturb)
     }
     private val phoneController by lazy { PhoneCallController(scope,phoneMediaFactory,{deliverySession?.sendPhone(it)==true},::phoneCanStart,
         prepare={
@@ -194,11 +197,11 @@ class PttController(
                 true
             }
         },restored={
-            player.setCallBlocked(callDnd(settingsProvider()))
+            player.setCallBlocked(false)
             if(sessionJob?.isActive==true){val cfg=settingsProvider();player.setOutput(cfg.audioOutput);player.setPreferredVolume(cfg.playbackVolume);livePlaybackReady=player.prepare();if(cfg.voxEnabled && !callDnd(cfg) && voxJob?.isActive!=true)voxJob=scope.launch{runVox()}}
         },onState={phone ->
             _state.update { it.copy(phone=phone) }
-            if(phone.busy){toneJob?.cancel();cancelMicrophoneTest();stopHistoryPlayback()}
+            if(phone.phase in setOf(PhonePhase.RINGING,PhonePhase.DIALING)){toneJob?.cancel();cancelMicrophoneTest();stopHistoryPlayback()}
         },ring={val cfg=settingsProvider().radioAlerts;alertOutput.vibrate(cfg.pattern);alertOutput.tone(cfg.tone,cfg.toneVolume.coerceAtLeast(70))}) }
     fun selectPhone(target:DirectTarget?) {
         val s=_state.value
@@ -403,7 +406,7 @@ class PttController(
 
     fun start() {
         if (sessionJob?.isActive == true) return
-        if (settingsChanges != null) multiRx?.start(settingsChanges.combine(player.callActivity){cfg,call->cfg.copy(doNotDisturb=cfg.doNotDisturb||(cfg.autoCallDnd&&call))},
+        if (settingsChanges != null) multiRx?.start(settingsChanges.combine(player.callActivity){cfg,call->cfg.copy(doNotDisturb=cfg.doNotDisturb||(cfg.autoCallDnd&&call))}.combine(_state.map{it.phone.busy}.distinctUntilChanged()){cfg,busy->cfg.copy(doNotDisturb=cfg.doNotDisturb||busy)},
             canPlay = { !phoneBusy() && !_state.value.automaticDnd && !_state.value.isTransmitting && !_state.value.isRequestingFloor && !_state.value.isRecordingDirect && !_state.value.isReceivingDirect && !historyPlayback.isPlaying },
             onIncoming = {
                 toneJob?.cancel()
@@ -475,7 +478,7 @@ class PttController(
         } }
         audioSettingsJob = settingsChanges?.let { changes ->
             scope.launch {
-                changes.combine(player.callActivity){cfg,_->cfg}.collect { stored ->
+                changes.combine(player.callActivity){cfg,_->cfg}.combine(_state.map{it.phone.busy}.distinctUntilChanged()){cfg,_->cfg}.collect { stored ->
                     val auto=callDnd(stored)
                     val settings=effectiveAudio(stored)
                     val wasAuto=_state.value.automaticDnd

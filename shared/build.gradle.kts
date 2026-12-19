@@ -112,6 +112,7 @@ kotlin {
             implementation(libs.kermit)
         }
         jvmCommonMain.dependencies {
+            implementation(libs.network.ktor.webrtc)
             implementation("io.github.jaredmdobson:concentus:1.0.2")
             implementation("com.google.zxing:core:3.5.3")
             implementation(libs.network.ktor.okhttp)
@@ -133,6 +134,16 @@ kotlin {
             // this module.
         }
         desktopMain.dependencies {
+            val os = System.getProperty("os.name").lowercase()
+            val arch = System.getProperty("os.arch").lowercase()
+            val cpu = if (arch in listOf("aarch64", "arm64")) "aarch64" else "x86_64"
+            val platform = when {
+                os.contains("linux") -> "linux-$cpu"
+                os.contains("mac") -> "macos-$cpu"
+                os.contains("win") && cpu=="x86_64" -> "windows-x86_64"
+                else -> null
+            }
+            if(platform!=null) runtimeOnly("dev.onvoid.webrtc:webrtc-java:0.16.0:$platform")
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutines.swing)
         }

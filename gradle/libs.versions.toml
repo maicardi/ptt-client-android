@@ -4,7 +4,7 @@ kotlin = "2.4.10"
 coreKtx = "1.18.0"
 junit = "4.13.2"
 koin = "4.2.2"
-ktor = "3.5.2"
+ktor = "3.6.3"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
 lifecycle = "2.10.0"
@@ -43,6 +43,7 @@ androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidge
 androidx-glance = { group = "androidx.glance", name = "glance", version.ref = "glance" }
 di-koin = { group = "io.insert-koin", name = "koin-android", version.ref = "koin" }
 di-koin-androidx-compose = { group = "io.insert-koin", name = "koin-androidx-compose", version.ref = "koin" }
+network-ktor-webrtc = { group = "io.ktor", name = "ktor-client-webrtc", version.ref = "ktor" }
 network-ktor-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 network-ktor-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
 network-ktor-websockets = { group = "io.ktor", name = "ktor-client-websockets", version.ref = "ktor" }

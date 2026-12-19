@@ -28,6 +28,7 @@ import java.io.File
  * its own together at `startKoin`.
  */
 val sharedAndroidModule = module {
+    single<com.github.devapro.pttdroid.domain.PhoneMediaFactory> { com.github.devapro.pttdroid.audio.AndroidPhoneMediaFactory(androidContext()) }
     single<DataStore<Preferences>> { createAndroidSettingsDataStore(androidContext()) }
     single(HISTORY_DATA_STORE) { createAndroidHistoryDataStore(androidContext()) }
     single<UtcClock> { JvmUtcClock() }
