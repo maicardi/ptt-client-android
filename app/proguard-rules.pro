@@ -50,7 +50,10 @@
 
 # WebRTC JNI calls Java methods/classes by name in signed/minified builds.
 -keep class org.webrtc.** { *; }
--keep class org.jni_zero.** { *; }
+# Keep the JNI registration entry point, not the entire Chromium helper package.
+# JniZero.setJniClassLoader references JniZeroJni, absent in the WebRTC AAR;
+# its unused code must remain eligible for shrinking.
+-keep class org.jni_zero.JniInit { *; }
 -keep class * implements org.webrtc.PeerConnection$Observer { *; }
 -keep class * implements org.webrtc.SdpObserver { *; }
 -keepattributes SourceFile,LineNumberTable
