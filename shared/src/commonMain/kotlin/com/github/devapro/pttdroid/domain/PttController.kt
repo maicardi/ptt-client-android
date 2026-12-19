@@ -1171,7 +1171,7 @@ class PttController(
      */
     private fun onKeepaliveTimeout() {
         _state.update { it.copy(lastError = RELAY_SILENT) }
-        if(reliableLiveId.value!=null || _state.value.isRecordingDirect || _state.value.offlineGroupReady) {
+        if(phoneBusy() || reliableLiveId.value!=null || _state.value.isRecordingDirect || _state.value.offlineGroupReady) {
             scope.launch { connection.disconnect() }
             return
         }

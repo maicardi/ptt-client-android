@@ -149,7 +149,7 @@ class DirectLiveTransport(private val evidence:LiveDirectEvidence) {
                         val p=json.decodeFromString(DirectLivePacket.serializer(),frame.readText())
                         when(p.type) {
                             "ready"->ready(peer,p)
-                            "phone_ring","phone_ringing","phone_accepted","phone_offer","phone_answer","phone_end" -> {
+                            "phone_ring","phone_ringing","phone_accepted","phone_offer","phone_answer","phone_end","phone_resumed" -> {
                                 if(!peer.phone)break
                                 receive(DirectLiveEvent(tenant,p.id,p.type,phoneSignal=PhoneSignal(tenant,p.id,p.type,p.senderName,sdp=p.sdp,reason=p.reason,iceUrls=p.iceUrls,iceUser=p.iceUser,icePassword=p.icePassword)))
                             }

@@ -99,7 +99,7 @@ class MainScreenFactoryImpl : MainScreenFactory {
         var showDirect by remember { mutableStateOf(false) }
         var showPhoneChoices by remember { mutableStateOf(false) }
         val phoneTenants by controller.phoneTenants.collectAsState()
-        val phoneSupported=settings.tenantId in phoneTenants
+        val phoneSupported=settings.tenantId?.let { it in phoneTenants }==true
         val phone=state.ptt.phone
         PhoneCallDialog(phone,controller,state.micPermissionGranted)
         val directChoices = directContacts[settings.tenantId].orEmpty().sortedWith(compareBy({ directPresence[it]?.status?.ordinal ?: ContactPresence.UNKNOWN.ordinal },{it.nickname.lowercase()}))
