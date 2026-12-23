@@ -600,4 +600,7 @@
     <string name="release_notes_261_phone">Preserve native WebRTC JNI bindings in signed Android packages.</string>
     <string name="release_notes_261_ice">Include gathered ICE candidates in the audio session description.</string>
     <string name="release_notes_261_diagnostics">Improve call setup diagnostics and prevent ringtone overlap.</string>
+    <string name="release_notes_262_phone">Temporarily disable Android code shrinking to isolate a native WebRTC startup crash.</string>
+    <string name="release_notes_262_ice">Preserve the ICE candidate gathering fixes.</string>
+    <string name="release_notes_262_diagnostics">Telephone diagnostics remain enabled.</string>
 </resources>
