@@ -583,4 +583,8 @@
     <string name="release_notes_262_phone">Minificazione Android temporaneamente disattivata per isolare il crash nativo WebRTC.</string>
     <string name="release_notes_262_ice">Mantenute le correzioni della raccolta dei candidati ICE.</string>
     <string name="release_notes_262_diagnostics">Diagnostica telefonica mantenuta attiva.</string>
+    <string name="phone_diagnostics">Diagnostica</string>
+    <string name="phone_packet_loss">Pacchetti persi</string>
+    <string name="phone_copy_diagnostics">Copia diagnostica</string>
+    <string name="release_notes_263_diagnostics">Diagnostica in tempo reale della connessione telefonica.</string>
 </resources>

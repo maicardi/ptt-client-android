@@ -603,4 +603,8 @@
     <string name="release_notes_262_phone">Temporarily disable Android code shrinking to isolate a native WebRTC startup crash.</string>
     <string name="release_notes_262_ice">Preserve the ICE candidate gathering fixes.</string>
     <string name="release_notes_262_diagnostics">Telephone diagnostics remain enabled.</string>
+    <string name="phone_diagnostics">Diagnostics</string>
+    <string name="phone_packet_loss">Packet loss</string>
+    <string name="phone_copy_diagnostics">Copy diagnostics</string>
+    <string name="release_notes_263_diagnostics">Live telephone connection diagnostics.</string>
 </resources>

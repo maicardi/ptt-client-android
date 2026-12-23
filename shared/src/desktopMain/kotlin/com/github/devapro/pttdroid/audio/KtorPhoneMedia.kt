@@ -2,6 +2,7 @@
 package com.github.devapro.pttdroid.audio
 
 import com.github.devapro.pttdroid.domain.PhoneMedia
+import com.github.devapro.pttdroid.domain.PhoneStat
 import com.github.devapro.pttdroid.PttLog
 import com.github.devapro.pttdroid.domain.PhoneMediaStatus
 import com.github.devapro.pttdroid.domain.PhoneSignal
@@ -48,6 +49,7 @@ internal class KtorPhoneMedia private constructor(
             sdp
         }finally{collector.cancelAndJoin()}
     }
+    override suspend fun statistics():List<PhoneStat> = peer.getStatistics().map { PhoneStat(it.id,it.type,it.props) }
     override suspend fun offer()=gather(peer.createOffer())
     override suspend fun answer(sdp:String):String {
         validate(sdp)

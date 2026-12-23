@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,9 @@ fun PhoneDialPanel(modifier:Modifier,target:DirectTarget?,phone:PhoneState,avail
 @Composable
 fun PhoneCallDialog(phone:PhoneState,controller:PttController,micGranted:Boolean){
     if(!phone.busy)return
+    var showDiagnostics by remember(phone.id){mutableStateOf(false)}
+    val diagnostics by controller.phoneDiagnostics.collectAsState()
+    val clipboard=LocalClipboardManager.current
     var seconds by remember(phone.id,phone.connectedAt){mutableStateOf(0L)}
     LaunchedEffect(phone.connectedAt){
         val start=phone.connectedAt ?: return@LaunchedEffect
@@ -77,11 +82,18 @@ fun PhoneCallDialog(phone:PhoneState,controller:PttController,micGranted:Boolean
     AlertDialog(
         onDismissRequest={},
         title={Text(phone.peer)},
-        text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+        text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){
             Text(phonePhaseLabel(phone),style=MaterialTheme.typography.titleMedium)
             if(phone.connectedAt!=null)Text("${seconds/60}:${(seconds%60).toString().padStart(2,'0')}")
             Text(stringResource(Res.string.phone_radio_paused),style=MaterialTheme.typography.bodySmall)
             if(phone.phase in setOf(PhonePhase.CONNECTED,PhonePhase.RECONNECTING)){
+                TextButton(onClick={showDiagnostics=!showDiagnostics}){Text(stringResource(Res.string.phone_diagnostics)+(if(showDiagnostics) " −" else " +"))}
+                if(showDiagnostics){
+                    fun metric(v:Double?,unit:String)=v?.let{ "${kotlin.math.round(it*10)/10} $unit" } ?: "—"
+                    val report=listOf("RTT: "+metric(diagnostics.rttMs,"ms"),"Jitter: "+metric(diagnostics.jitterMs,"ms"),"Jitter buffer: "+metric(diagnostics.bufferMs,"ms"),stringResource(Res.string.phone_packet_loss)+": "+metric(diagnostics.lossPercent,"%"),"Codec: "+(diagnostics.codec ?: "—"),"Transport: "+(diagnostics.transport ?: "—"),"ICE: "+(diagnostics.path ?: "—")).joinToString("\n")
+                    Text(report,style=MaterialTheme.typography.bodySmall)
+                    TextButton(onClick={clipboard.setText(AnnotatedString(report))}){Text(stringResource(Res.string.phone_copy_diagnostics))}
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     OutlinedButton(onClick=controller::togglePhoneMute){Text(stringResource(if(phone.muted)Res.string.phone_unmute else Res.string.phone_mute))}
                     if(canRouteAudioOutput)OutlinedButton(onClick=controller::togglePhoneSpeaker){Text(stringResource(if(phone.speaker)Res.string.phone_earpiece else Res.string.phone_speaker))}

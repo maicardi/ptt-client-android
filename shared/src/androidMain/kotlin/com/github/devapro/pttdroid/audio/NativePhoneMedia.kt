@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.annotation.Keep
 import com.github.devapro.pttdroid.domain.PhoneMedia
+import com.github.devapro.pttdroid.domain.PhoneStat
 import com.github.devapro.pttdroid.domain.PhoneMediaStatus
 import com.github.devapro.pttdroid.domain.PhoneSignal
 import kotlinx.coroutines.*
@@ -58,6 +59,11 @@ internal class NativePhoneMedia private constructor(
         val sdp=completePhoneSdp(requireNotNull(peer.localDescription).description,observer.candidates.value)
         Log.i("WTPhone","ICE gathered | complete=$complete | candidates=${sdp.lineSequence().count{it.startsWith("a=candidate:")}}")
         return sdp
+    }
+    override suspend fun statistics():List<PhoneStat> {
+        val result=CompletableDeferred<List<PhoneStat>>()
+        peer.getStats { report -> result.complete(report.statsMap.values.map { PhoneStat(it.id,it.type,it.members) }) }
+        return result.await()
     }
     override suspend fun offer()=gather(create(true))
     override suspend fun answer(sdp:String):String{

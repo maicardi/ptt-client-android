@@ -19,6 +19,7 @@ data class PhoneSignal(val tenant:String,val id:String,val type:String,val peer:
     val sdp:String="",val reason:String="",val iceUrls:List<String> = emptyList(),val iceUser:String="",val icePassword:String="")
 interface PhoneMedia {
     val status:StateFlow<PhoneMediaStatus>
+    suspend fun statistics():List<PhoneStat> = emptyList()
     suspend fun offer():String
     suspend fun answer(sdp:String):String
     suspend fun applyAnswer(sdp:String)
@@ -52,6 +53,9 @@ internal class PhoneCallController(
     private var ringing:Job?=null
     private var monitor:Job?=null
     private var signalingLost=false
+    private val _diagnostics=MutableStateFlow(PhoneDiagnostics())
+    val diagnostics=_diagnostics.asStateFlow()
+    private var statsJob:Job?=null
     private fun update(s:PhoneState){
         if(current.phase!=s.phase)PttLog.i { "PHONE STATE | id=${s.id} | ${current.phase}->${s.phase} | reason=${s.reason.orEmpty()}" }
         current=s;onState(s)
@@ -186,6 +190,18 @@ internal class PhoneCallController(
                         if(current.id!=id || current.phase!=PhonePhase.CONNECTING)return@withLock
                         if(!send(signal(if(offer==null)"phone_offer" else "phone_answer",sdp))){finish("disconnected",false);return@withLock}
                         monitor=scope.launch {m.status.collect{status->mediaStatus(id,status)}}
+                        statsJob=scope.launch {
+                            var previous=emptyList<PhoneStat>()
+                            while(isActive){
+                                delay(1000)
+                                if(m.status.value!=PhoneMediaStatus.CONNECTED)continue
+                                try {
+                                    val rows=withTimeoutOrNull(900){m.statistics()} ?: emptyList()
+                                    val sample=phoneDiagnostics(rows,previous);previous=rows
+                                    lock.withLock {if(current.id==id && current.phase!=PhonePhase.ENDING)_diagnostics.value=sample}
+                                }catch(e:CancellationException){throw e}catch(_:Exception){}
+                            }
+                        }
                     }
                 }
             }catch(ex:CancellationException){if(!isActive)throw ex;PttLog.w { "PHONE NEGOTIATION FAILED | id=$id | stage=$stage | timeout" };fail(id,"timeout")}
@@ -213,12 +229,13 @@ internal class PhoneCallController(
         if(!ended.busy || ended.phase==PhonePhase.ENDING)return
         if(notify)send(signal(if(ended.phase==PhonePhase.RINGING)"phone_decline" else "phone_end"))
         update(ended.copy(phase=PhonePhase.ENDING))
+        val oldStats=statsJob;statsJob=null;oldStats?.cancel();_diagnostics.value=PhoneDiagnostics()
         val oldWork=work;val oldMonitor=monitor;val oldRing=ringing;val oldTimeout=timeout;val oldMedia=media
         work=null;monitor=null;ringing=null;timeout=null;media=null;config=null;signalingLost=false
         // Cancel immediately; do not join the calling coroutine while holding the state mutex.
         oldWork?.cancel();oldMonitor?.cancel();oldRing?.cancel();oldTimeout?.cancel()
         scope.launch {
-            oldWork?.join();oldMonitor?.join();oldRing?.join()
+            oldStats?.join();oldWork?.join();oldMonitor?.join();oldRing?.join()
             runCatching { oldMedia?.close() }
             runCatching { restored() }
             runCatching { onEnded(ended,reason) }

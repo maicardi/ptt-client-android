@@ -212,6 +212,7 @@ class PttController(
         if(target!=null && (target.tenantId !in phoneTenants.value || target !in directContacts.value[target.tenantId].orEmpty()))return
         _state.update { it.copy(phoneMode=true,phoneTarget=target,directTarget=null) }
     }
+    val phoneDiagnostics get()=phoneController.diagnostics
     fun dialPhone(){val t=_state.value.phoneTarget ?: return;if(t.tenantId in phoneTenants.value)phoneController.dial(t)}
     fun acceptPhone(id:String)=phoneController.accept(id)
     fun endPhone(id:String)=phoneController.end(id)
