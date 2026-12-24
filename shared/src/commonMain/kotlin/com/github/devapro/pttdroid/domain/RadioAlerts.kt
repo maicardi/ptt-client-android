@@ -8,7 +8,11 @@ data class RadioAlertSettings(
     val toneVolume: Int = 70,
     val toneInDnd: Boolean = false,
     val visual: Boolean = true,
-)
+    val muteVibrationInForeground: Boolean = true,
+) {
+    fun shouldVibrate(call:Boolean, foreground:Boolean, dnd:Boolean):Boolean =
+        vibration && (!dnd || vibrationInDnd) && (call || !foreground || !muteVibrationInForeground)
+}
 
 object RadioAlertPatterns {
     val vibration = listOf(listOf(150L,150L),listOf(450L,450L),listOf(150L,150L,150L,450L),

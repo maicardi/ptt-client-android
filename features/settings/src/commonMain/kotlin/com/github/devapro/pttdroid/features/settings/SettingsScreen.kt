@@ -768,6 +768,7 @@ private fun RadioAlertSection(form:SettingsFormState,onAction:(SettingsAction)->
         if(controller?.vibrationAvailable==true) {
             ToggleRow(stringResource(Res.string.radio_vibration),"",cfg.vibration,{edit(cfg.copy(vibration=it))})
             if(cfg.vibration) {
+                ToggleRow(stringResource(Res.string.radio_vibration_foreground_mute),stringResource(Res.string.radio_vibration_foreground_summary),cfg.muteVibrationInForeground,{edit(cfg.copy(muteVibrationInForeground=it))})
                 ToggleRow(stringResource(Res.string.radio_vibration_dnd),"",cfg.vibrationInDnd,{edit(cfg.copy(vibrationInDnd=it))})
                 val patterns=listOf("··","−−","···−","··· −−− ···","·−·")
                 Text(stringResource(Res.string.radio_pattern))

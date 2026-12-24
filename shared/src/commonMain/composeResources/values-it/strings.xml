@@ -589,4 +589,7 @@
     <string name="release_notes_263_diagnostics">Diagnostica in tempo reale della connessione telefonica.</string>
     <string name="release_notes_264_dnd">Evita che l’audio radio venga scambiato per una telefonata di sistema.</string>
     <string name="release_notes_264_layout">Migliora il layout dei pulsanti di modalità nelle finestre strette.</string>
+    <string name="radio_vibration_foreground_mute">Disattiva vibrazione in primo piano</string>
+    <string name="radio_vibration_foreground_summary">Non vibrare per i messaggi in arrivo quando l’app è in primo piano.</string>
+    <string name="release_notes_265_vibration">Nuova opzione per disattivare la vibrazione dei messaggi in primo piano, attiva di default.</string>
 </resources>

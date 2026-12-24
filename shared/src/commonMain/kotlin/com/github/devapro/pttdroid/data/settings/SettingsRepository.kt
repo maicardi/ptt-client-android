@@ -80,7 +80,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             pttToggle = prefs[KEY_PTT_TOGGLE] ?: false,
             radioAlerts = com.github.devapro.pttdroid.domain.RadioAlertSettings(
                 prefs[KEY_ALERT_VIB] ?: true, prefs[KEY_ALERT_DND_VIB] ?: true, (prefs[KEY_ALERT_PATTERN] ?: 2).coerceIn(0,4),
-                (prefs[KEY_ALERT_TONE] ?: 0).coerceIn(0,5), (prefs[KEY_ALERT_VOLUME] ?: 70).coerceIn(0,100), prefs[KEY_ALERT_DND_TONE] ?: false, prefs[KEY_ALERT_VISUAL] ?: true),
+                (prefs[KEY_ALERT_TONE] ?: 0).coerceIn(0,5), (prefs[KEY_ALERT_VOLUME] ?: 70).coerceIn(0,100), prefs[KEY_ALERT_DND_TONE] ?: false, prefs[KEY_ALERT_VISUAL] ?: true, prefs[KEY_ALERT_FOREGROUND_MUTE] ?: true),
             doNotDisturb = prefs[KEY_CHILD_MODE] != true && prefs[KEY_DND] == true,
             replayDirectAlreadyListened = prefs[KEY_REPLAY_DIRECT_LISTENED] ?: true,
             offlineGroupRecordingEnabled = prefs[KEY_OFFLINE_GROUP] ?: true,
@@ -108,7 +108,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
      */
     suspend fun save(settings: AppSettings) = edit { prefs ->
         val alerts=settings.radioAlerts
-        prefs[KEY_ALERT_VIB]=alerts.vibration; prefs[KEY_ALERT_DND_VIB]=alerts.vibrationInDnd; prefs[KEY_ALERT_PATTERN]=alerts.pattern
+        prefs[KEY_ALERT_FOREGROUND_MUTE]=alerts.muteVibrationInForeground; prefs[KEY_ALERT_VIB]=alerts.vibration; prefs[KEY_ALERT_DND_VIB]=alerts.vibrationInDnd; prefs[KEY_ALERT_PATTERN]=alerts.pattern
         prefs[KEY_ALERT_TONE]=alerts.tone; prefs[KEY_ALERT_VOLUME]=alerts.toneVolume; prefs[KEY_ALERT_DND_TONE]=alerts.toneInDnd; prefs[KEY_ALERT_VISUAL]=alerts.visual
         prefs[KEY_SERVER_MODE] = settings.serverMode.name
         // The custom address is written in both modes: it is what Custom comes back to.
@@ -373,6 +373,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     private companion object {
+        val KEY_ALERT_FOREGROUND_MUTE=booleanPreferencesKey("radio_alert_foreground_mute")
         val KEY_ALERT_VIB=booleanPreferencesKey("radio_alert_vibration")
         val KEY_ALERT_DND_VIB=booleanPreferencesKey("radio_alert_vibration_dnd")
         val KEY_ALERT_PATTERN=intPreferencesKey("radio_alert_pattern")

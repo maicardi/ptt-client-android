@@ -609,4 +609,7 @@
     <string name="release_notes_263_diagnostics">Live telephone connection diagnostics.</string>
     <string name="release_notes_264_dnd">Prevent radio audio from being mistaken for a system call.</string>
     <string name="release_notes_264_layout">Improve transmission mode button layout in narrow windows.</string>
+    <string name="radio_vibration_foreground_mute">Disable vibration in foreground</string>
+    <string name="radio_vibration_foreground_summary">Do not vibrate for incoming messages while the app is in the foreground.</string>
+    <string name="release_notes_265_vibration">New option to mute incoming message vibration in the foreground, enabled by default.</string>
 </resources>

@@ -170,7 +170,7 @@ class PttController(
                 else {while(seenAlerts.size>1024)seenAlerts.remove(seenAlerts.first());true}
             }
             if(!show)return@launch
-            if(prefs.vibration && (!cfg.doNotDisturb||prefs.vibrationInDnd)) alertOutput.vibrate(prefs.pattern)
+            if(prefs.shouldVibrate(call,foregroundProvider.isForeground(),cfg.doNotDisturb)) alertOutput.vibrate(prefs.pattern)
             if(prefs.visual){
                 noticeJob?.cancel();_radioNotice.value=RadioAlertNotice(sender.orEmpty(),call)
                 noticeJob=scope.launch { delay(if(call) 5000 else 2500);_radioNotice.value=null }
