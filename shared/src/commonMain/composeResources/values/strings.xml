@@ -607,4 +607,6 @@
     <string name="phone_packet_loss">Packet loss</string>
     <string name="phone_copy_diagnostics">Copy diagnostics</string>
     <string name="release_notes_263_diagnostics">Live telephone connection diagnostics.</string>
+    <string name="release_notes_264_dnd">Prevent radio audio from being mistaken for a system call.</string>
+    <string name="release_notes_264_layout">Improve transmission mode button layout in narrow windows.</string>
 </resources>

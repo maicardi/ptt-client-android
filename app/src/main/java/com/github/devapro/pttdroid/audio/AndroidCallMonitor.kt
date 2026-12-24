@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * No caller identity is read or stored. Telecom's aggregate state includes ringing, dialing,
- * holding and active calls. Audio mode is a best-effort fallback for non-Telecom VoIP apps.
+ * holding and active calls. Only telephony-specific audio modes are a fallback; communication mode is also used by radio capture.
  * The receiver is application-lifetime, so it also operates while the foreground radio service
  * is running without an Activity.
  */
@@ -55,8 +55,7 @@ internal class AndroidCallMonitor(context:Context,private val audio:AudioManager
         val hasPermission=ContextCompat.checkSelfPermission(app,Manifest.permission.READ_PHONE_STATE)==PackageManager.PERMISSION_GRANTED
         val inTelecom=if(hasPermission)runCatching { telecom?.isInCall==true }.getOrDefault(false) else false
         val mode=runCatching { audio.mode }.getOrDefault(AudioManager.MODE_NORMAL)
-        val externalMode=mode==AudioManager.MODE_RINGTONE||mode==AudioManager.MODE_IN_CALL||
-            (mode==AudioManager.MODE_IN_COMMUNICATION&&!ownsCommunicationRoute())
+        val externalMode=mode==AudioManager.MODE_RINGTONE||mode==AudioManager.MODE_IN_CALL
         active.value=inTelecom||ringingHint||externalMode
     }
 }

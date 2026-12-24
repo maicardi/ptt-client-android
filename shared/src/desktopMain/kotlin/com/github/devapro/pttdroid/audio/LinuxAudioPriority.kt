@@ -78,7 +78,10 @@ internal class LinuxAudioPriority(private val scope:CoroutineScope):AudioPriorit
         if(!detectCalls){call.value=false;return}
         val end=deadline()
         fun phone(stream:JsonObject):Boolean {
-            if(own(stream)||bool(stream["corked"])==true)return false
+            // An unidentified stream can be our own native audio backend. Do not infer a call from it.
+            val owner=str(obj(stream["properties"])?.get("application.process.id"))?.toLongOrNull() ?: return false
+            if(owner<=0 || own(stream)||bool(stream["corked"])!=false)return false
+            if(ProcessHandle.of(owner).orElse(null)?.let { process -> generateSequence(process){it.parent().orElse(null)}.any{it.pid().toString()==pid} }==true)return false
             val role=str(obj(stream["properties"])?.get("media.role"))?.lowercase()
             return role=="phone" || role=="communication"
         }
